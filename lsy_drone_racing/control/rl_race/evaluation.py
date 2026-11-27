@@ -16,6 +16,7 @@ from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.observations import ObsConfig
 from .env_wrapper.rewards import RewardConfig
 from .env_wrapper.starts import StartConfig
+from .env_wrapper.thrust_curve import ThrustCurveConfig
 from .export import policy_arrays
 
 
@@ -26,6 +27,15 @@ def ranking_score(
     if success_rate >= minimum_success and lap_time is not None:
         return float(lap_time)
     return 100.0 + 100.0 * max(minimum_success - success_rate, 0.0)
+
+
+def thrust_curve_config(stored: dict | None) -> ThrustCurveConfig:
+    """Rebuild the thrust-curve config from a stage config (JSON lists back to tuples)."""
+    if stored is None:  # runs from before the thrust-curve model
+        return ThrustCurveConfig()
+    return ThrustCurveConfig(
+        **{k: tuple(v) if isinstance(v, list) else v for k, v in stored.items()}
+    )
 
 
 def evaluate(
@@ -52,6 +62,7 @@ def evaluate(
         obs=ObsConfig(**c["obs"]),
         reward=RewardConfig(**c["reward"]),
         start=StartConfig(official_prob=1.0),
+        thrust_curve=thrust_curve_config(c.get("thrust_curve")),
     )
     arrays = jax.tree.map(
         jnp.asarray,

@@ -37,6 +37,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig
+from lsy_drone_racing.control.rl_race.env_wrapper.thrust_curve import ThrustCurveConfig
 from lsy_drone_racing.control.rl_race.network import NetworkConfig
 from lsy_drone_racing.control.rl_race.optim import iteration_updates, lr_schedules, separate_lr
 
@@ -61,6 +62,8 @@ def env_config(
     thrust_min_fraction: float = 0.0,
     thrust_max_fraction: float = 1.0,
     track_bounds: bool = False,
+    thrust: ThrustCurveConfig | None = None,
+    obs_battery: bool = False,
 ) -> EnvConfig:
     """Environment configuration of a stage (``pretrain`` or ``race``).
 
@@ -81,9 +84,10 @@ def env_config(
             thrust_min_fraction=thrust_min_fraction,
             thrust_max_fraction=thrust_max_fraction,
         ),
-        obs=ObsConfig(n_gates=n_gates),
+        obs=ObsConfig(n_gates=n_gates, battery=obs_battery),
         reward=reward,
         start=StartConfig(official_prob=official_prob),
+        thrust_curve=thrust or ThrustCurveConfig(),
     )
 
 
@@ -121,6 +125,12 @@ def train(
     # Problem.
     config: str = "level2.toml",
     track_bounds: bool = False,
+    # Real-thrust model (firmware chain, pack gain, battery); see env_wrapper/thrust_curve.py.
+    thrust_curve: bool = False,
+    obs_battery: bool = False,
+    tc_gain: tuple[float, float] = (0.85, 1.0),
+    tc_v_rest: tuple[float, float] = (3.6, 4.1),
+    tc_sag: tuple[float, float] = (0.6, 0.9),
     roll_limit_deg: float = 70.0,
     pitch_limit_deg: float = 70.0,
     yaw_limit_deg: float = 70.0,
@@ -240,6 +250,9 @@ def train(
         }.items()
         if value is not None
     }
+    thrust = ThrustCurveConfig(
+        enabled=thrust_curve, gain=tuple(tc_gain), v_rest=tuple(tc_v_rest), sag=tuple(tc_sag)
+    )
     step_offset = start_step
     params = load_params(start_params) if start_params else None
     stage_log: list[dict[str, Any]] = []
@@ -261,6 +274,8 @@ def train(
                 thrust_min_fraction,
                 thrust_max_fraction,
                 track_bounds,
+                thrust,
+                obs_battery,
             )
             eval_cfg = env_config(
                 stage,
@@ -275,6 +290,8 @@ def train(
                 thrust_min_fraction,
                 thrust_max_fraction,
                 track_bounds,
+                thrust,
+                obs_battery,
             )
             env = RaceEnv(num_envs, cfg, config_path=config, device=device, seed=seed)
             eval_env = RaceEnv(

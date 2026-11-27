@@ -20,13 +20,15 @@ class ObsConfig:
 
     n_gates: int = 2
     n_obstacles: int = 4
+    battery: bool = False  # append the normalised battery rest voltage (one feature)
 
     @property
     def size(self) -> int:
         """Flattened feature dimension for a ``action_dim``-free layout plus 4 previous actions."""
         # pos 3, rotation 9, body vel 3, ang vel 3, previous action 4, progress 1,
-        # per gate: center 3 + normal 3 + valid 1, per obstacle: relative position 3.
-        return 23 + 7 * self.n_gates + 3 * self.n_obstacles
+        # per gate: center 3 + normal 3 + valid 1, per obstacle: relative position 3,
+        # optionally battery 1.
+        return 23 + 7 * self.n_gates + 3 * self.n_obstacles + int(self.battery)
 
 
 def squeeze_drone_axis(raw: dict[str, Array]) -> dict[str, Array]:
@@ -34,14 +36,19 @@ def squeeze_drone_axis(raw: dict[str, Array]) -> dict[str, Array]:
     return {key: value[:, 0] for key, value in raw.items()}
 
 
-def encode(raw: dict[str, Array], previous_action: Array, cfg: ObsConfig) -> Array:
+def encode(
+    raw: dict[str, Array], previous_action: Array, cfg: ObsConfig, battery: Array | None = None
+) -> Array:
     """Encode one batch of squeezed observations into features of shape (n, cfg.size).
 
     Args:
         raw: Output of ``race_core.obs`` after ``squeeze_drone_axis``.
         previous_action: (n, 4) last policy action in [-1, 1].
         cfg: Feature layout.
+        battery: (n, 1) normalised battery rest voltage; required iff ``cfg.battery``.
     """
+    if cfg.battery != (battery is not None):
+        raise ValueError("Pass the battery feature exactly when the layout has one")
     pos = raw["pos"]
     count = pos.shape[0]
     rows = jnp.arange(count)
@@ -84,4 +91,6 @@ def encode(raw: dict[str, Array], previous_action: Array, cfg: ObsConfig) -> Arr
         if missing > 0:
             nearest = jnp.concatenate([nearest, jnp.zeros((count, missing, 3))], axis=1)
         features.append(nearest.reshape(count, -1))
+    if cfg.battery:
+        features.append(battery)
     return jnp.concatenate(features, axis=1).astype(jnp.float32)

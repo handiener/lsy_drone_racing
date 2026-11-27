@@ -21,7 +21,7 @@ import numpy as np
 from brax.envs.base import Env, State
 from jax import Array
 
-from lsy_drone_racing.control.rl_race.env_wrapper import path, rewards
+from lsy_drone_racing.control.rl_race.env_wrapper import path, rewards, thrust_curve
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
     ACTION_SIZE,
     ActionConfig,
@@ -75,6 +75,9 @@ class EnvConfig:
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
     start: StartConfig = field(default_factory=StartConfig)
+    thrust_curve: thrust_curve.ThrustCurveConfig = field(
+        default_factory=thrust_curve.ThrustCurveConfig
+    )
 
 
 class RaceEnv(Env):
@@ -93,6 +96,8 @@ class RaceEnv(Env):
         from lsy_drone_racing.utils import load_config
 
         self.cfg = cfg or EnvConfig()
+        if self.cfg.obs.battery and not self.cfg.thrust_curve.enabled:
+            raise ValueError("The battery observation needs the thrust curve (rest voltage)")
         self.n_envs = int(n_envs)
         self.config_path = resolve_config(config_path)
         config = load_config(self.config_path)
@@ -122,6 +127,8 @@ class RaceEnv(Env):
                     jnp.asarray(limits.pos_limit_high, jnp.float32), device_of
                 ),
             )
+        if self.cfg.thrust_curve.enabled:
+            thrust_curve.install(core)
         # Resets are done here (with path starts), not by the core.
         core.settings = core.settings.replace(autoreset=False)
         core._step = core.build_step_fn()
@@ -174,6 +181,11 @@ class RaceEnv(Env):
         data, _ = self._core._reset(data, None, None)
         everyone = jnp.ones(self.n_envs, dtype=bool)
         data, official = self._apply_starts(data, everyone, start_key)
+        tc = None
+        if self.cfg.thrust_curve.enabled:
+            key, tc_key = jax.random.split(key)
+            tc = thrust_curve.sample(tc_key, self.n_envs, self.cfg.thrust_curve)
+            data = thrust_curve.inject(data, tc)
         previous_action = jnp.zeros((self.n_envs, ACTION_SIZE), jnp.float32)
         raw = squeeze_drone_axis(race_obs(data))
         zeros = jnp.zeros(self.n_envs, jnp.float32)
@@ -187,9 +199,11 @@ class RaceEnv(Env):
             "episode_done": zeros,
             "episode_metrics": {"sum_reward": zeros, "length": zeros, **metrics},
         }
+        if tc is not None:
+            info["thrust_curve"] = tc
         return State(
             pipeline_state=data,
-            obs=encode(raw, previous_action, self.cfg.obs),
+            obs=encode(raw, previous_action, self.cfg.obs, self._battery(tc)),
             reward=zeros,
             done=zeros,
             metrics=metrics,
@@ -201,6 +215,9 @@ class RaceEnv(Env):
         from lsy_drone_racing.envs.race_core import obs as race_obs
 
         data = state.pipeline_state
+        tc = state.info.get("thrust_curve")
+        if tc is not None:
+            data = thrust_curve.inject(data, tc)
         prev = squeeze_drone_axis(race_obs(data))
         prev_passed = prev["n_gates_passed"].astype(jnp.int32)
         data, (raw, _, terminated, truncated, _) = self._core._step(
@@ -255,6 +272,11 @@ class RaceEnv(Env):
         key, start_key = jax.random.split(state.info["rng"])
         data, _ = self._core._reset(data, None, done)
         data, new_official = self._apply_starts(data, done, start_key)
+        if tc is not None:
+            key, tc_key = jax.random.split(key)
+            fresh = thrust_curve.sample(tc_key, self.n_envs, self.cfg.thrust_curve)
+            tc = thrust_curve.resample(tc, fresh, done)
+            data = thrust_curve.inject(data, tc)
         official = jnp.where(done, new_official.astype(jnp.float32), official)
         previous_action = jnp.where(done[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
         next_raw = squeeze_drone_axis(race_obs(data))
@@ -267,9 +289,11 @@ class RaceEnv(Env):
             "episode_done": donef,
             "episode_metrics": episode,
         }
+        if tc is not None:
+            info["thrust_curve"] = tc
         return State(
             pipeline_state=data,
-            obs=encode(next_raw, previous_action, self.cfg.obs),
+            obs=encode(next_raw, previous_action, self.cfg.obs, self._battery(tc)),
             reward=reward,
             done=donef,
             metrics=metrics,
@@ -277,6 +301,10 @@ class RaceEnv(Env):
         )
 
     # Helpers ------------------------------------------------------------------------------------
+
+    def _battery(self, tc: dict[str, Array] | None) -> Array | None:
+        """Battery observation feature, if the layout has one."""
+        return thrust_curve.battery_feature(tc) if self.cfg.obs.battery else None
 
     def _apply_starts(self, data: Any, mask: Array, key: Array) -> tuple[Any, Array]:
         """Turn a share of the freshly reset worlds in ``mask`` into path starts.
