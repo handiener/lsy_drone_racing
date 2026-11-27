@@ -22,7 +22,7 @@
 #
 # Host choice (scan, --top): known room layout, read-only probes (nvidia-smi, who, loadavg, tmux).
 # A GPU is free if nobody else has compute processes on it, its mean utilization is <= 10 % and
-# at least 20 GiB VRAM are free. Ranking: room 9 (RTX 5090) first, then free VRAM, fewer logged-in
+# at least 15000 MiB VRAM are free (an idle RTX 5080). Ranking: room 9 (RTX 5090) first, then free VRAM, fewer logged-in
 # users, lower load.
 
 set -u
@@ -30,7 +30,7 @@ ROOMS="${ROOMS:-9 10 11 12}"
 PARALLEL="${PARALLEL:-12}"
 CONNECT_TIMEOUT="${CONNECT_TIMEOUT:-5}"
 HARD_TIMEOUT="${HARD_TIMEOUT:-25}"
-MIN_FREE_MIB="${MIN_FREE_MIB:-20480}"
+MIN_FREE_MIB="${MIN_FREE_MIB:-15000}"  # an idle RTX 5080 (16 GB) shows ~15.8 GiB free
 MAX_UTIL="${MAX_UTIL:-10}"
 PROJECT="${PROJECT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 LOG_DIR="$PROJECT/lsy_drone_racing/control/rl_race/outputs/logs"

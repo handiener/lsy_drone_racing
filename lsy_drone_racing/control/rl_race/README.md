@@ -195,7 +195,7 @@ tools/cluster/sweep_agents.sh stop ENTITY/PROJECT/SWEEP_ID
 
 It needs `ssh nc-<room>-<row>-<pc>` to work without a password from where you run it: a room
 PC with a key in the shared `~/.ssh/authorized_keys`, or lxhalle / your Mac with a forwarded
-agent. A GPU counts as free with no other user's processes, ≤ 10 % utilization and ≥ 20 GiB free.
+agent. A GPU counts as free with no other user's processes, ≤ 10 % utilization and ≥ 15000 MiB free (an idle RTX 5080 qualifies).
 Logs go to `outputs/logs/<host>_<id8>.log`. Agents run whatever is checked out in this
 directory when a trial starts, so **do not switch branches while a sweep runs**.
 
