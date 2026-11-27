@@ -1,21 +1,20 @@
-"""Identify the real thrust curve from onboard logs.
+"""Identify how much thrust the real drone delivers, given the firmware's motor model.
 
-Model (specific thrust along body z, in g):
+The firmware chain from command to motor PWM is known exactly (see
+[firmware][lsy_drone_racing.analysis.firmware]) and is validated here against the logged
+motor PWM. Behind it, the firmware *assumes* motor ``i`` produces
+``T_fw,i = T(u_i * V)`` (its cubic model at motor voltage = PWM ratio x battery voltage).
+This module fits what the real drone delivers relative to that assumption:
 
-    a_z = c * sum_i lag_tau[(u_i * V / V_REF) ** gamma] + d * v_bz + e * v_h
+    a_z = sum_i lag_tau[gain * 0.2 N * (T_fw,i / 0.2 N) ** p] / (m_sim g) + d * v_bz + e * v_h
 
-where ``u_i = motor.m_i / 65535`` is the PWM the firmware sends to motor ``i``, ``V`` the
-battery voltage under load, ``v_bz`` the velocity along body z (axial inflow loss), ``v_h``
-the speed perpendicular to body z (translational lift) and ``lag_tau`` a first-order lag of
-motor plus accelerometer filter. ``4 c`` is the static maximum at ``V = V_REF``.
+in g, with ``a_z`` the onboard accelerometer (specific thrust along body z), ``v_bz`` the
+velocity along body z (inflow) and ``v_h`` the speed perpendicular to it (translational lift).
+``gain`` mixes real mass and propeller efficiency (the logs cannot separate them); the policy
+only feels their ratio. ``p < 1`` means relatively more thrust at low command.
 
-``motor.m_i`` is logged after the firmware's battery compensation
-(``motor = cmd * 3.87 V / V``, saturating at 65535), so below saturation thrust per command
-is about independent of the battery, and the battery sets the ceiling. The voltage under load
-is modelled per flight as ``V = V_open - sag * lag(mean_i u_i ** 1.5)``.
-
-The sim uses ``a_z = 4 * 0.2 N * u / (m g)`` for its nominal mass, i.e. linear in ``u``,
-independent of voltage, and 1.88 g at full PWM.
+Below saturation ``T_fw,i = cmd_i / 65535 * 0.2 N`` (that is what the compensation is for), so
+in command space ``a_z = gain * 1.88 g * (cmd / 65535) ** p`` for the sim's nominal mass.
 
 Usage:
     SCIPY_ARRAY_API=1 python -m lsy_drone_racing.analysis.thrust_id \
@@ -34,30 +33,39 @@ import numpy as np
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation as R
 
+from lsy_drone_racing.analysis import firmware as fw
 from lsy_drone_racing.analysis.flight_log import MOTORS, Flight, load_flight
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
 
-V_REF = 3.7  # V, nominal single-cell voltage the curve is referred to
 G = 9.81
 SIM_MASS = 0.0434  # kg, cf21B_500 in crazyflow first_principles params
 SIM_THRUST_MAX = 0.8  # N total
 SIM_AZ_MAX = SIM_THRUST_MAX / (SIM_MASS * G)
+SIM_HOVER_CMD = 65535 * SIM_MASS * G / SIM_THRUST_MAX
 
 
 @dataclass
 class Samples:
-    """Onboard samples of one flight that are usable for the fit."""
+    """Onboard samples of one flight; ``keep`` marks those used in the fit."""
 
     run_id: str
     t: NDArray  # s
-    u: NDArray  # (M, 4) motor PWM / 65535
-    volt: NDArray  # V
+    u: NDArray  # (M, 4) logged motor PWM / 65535 (after compensation and cap)
+    volt: NDArray  # V, raw battery voltage
+    cmd: NDArray  # (M, 4) controller output thrust, roll, pitch, yaw
     v_bz: NDArray  # m/s, velocity along body z
     v_h: NDArray  # m/s, speed perpendicular to body z
     az: NDArray  # g, measured specific thrust (acc.z)
-    keep: NDArray  # bool mask of samples used in the fit (lag needs the full series)
+    gyro: NDArray  # deg/s, norm of the body rates
+    t_race_end: float  # s, end of the policy loop (host recording)
+    keep: NDArray  # bool, in air, no contact; the lag filter runs over the full series
+
+    @property
+    def thrust_fw(self) -> NDArray:
+        """(M, 4) per-motor thrust the firmware's model assigns to the logged PWM, in N."""
+        return fw.motor_thrust(self.u * self.volt[:, None])
 
 
 def first_order_lag(x: NDArray, t: NDArray, tau: float) -> NDArray:
@@ -79,72 +87,110 @@ def extract(flight: Flight, min_height: float = 0.15) -> Samples | None:
     ob, t = flight.onboard, flight.t_onboard
     z = np.interp(t, flight.t_host, flight.pos[:, 2], left=0.0, right=0.0)
     vel = np.stack([np.interp(t, flight.t_host, flight.vel[:, i]) for i in range(3)], 1)
-    # Body z-axis from the onboard attitude estimate (degrees, pitch sign as in the firmware).
+    # Body z-axis from the onboard attitude; the logged pitch has the opposite sign
+    # (checked against mocap: 2.4 deg median error with the flip, 49 deg without).
     rpy = np.deg2rad(
         np.stack([ob["stabilizer.roll"], -ob["stabilizer.pitch"], ob["stabilizer.yaw"]], 1)
     )
     z_body = R.from_euler("xyz", rpy).as_matrix()[:, :, 2]
-    u = np.stack([ob[m] for m in MOTORS], 1) / 65535.0
+    u = np.stack([ob[m] for m in MOTORS], 1) / fw.PWM_MAX
     lateral = np.hypot(ob["acc.x"], ob["acc.y"])
     in_air = (z > min_height) & (t > 0) & (t < flight.t_host[-1])
     keep = in_air & (lateral < 1.0) & (u.min(1) > 0.15)  # no contact spikes or idling motors
     if keep.sum() < 50:
         return None
+    v_bz = np.einsum("ij,ij->i", vel, z_body)
     return Samples(
         run_id=flight.run_id,
         t=t,
         u=u,
         volt=ob["pm.vbatMV"] / 1000.0,
-        v_bz=(v_bz := np.einsum("ij,ij->i", vel, z_body)),
+        cmd=np.stack([ob[f"ctrlMel.cmd_{k}"] for k in ("thrust", "roll", "pitch", "yaw")], 1),
+        v_bz=v_bz,
         v_h=np.sqrt(np.maximum((vel**2).sum(1) - v_bz**2, 0.0)),
         az=ob["acc.z"],
+        gyro=np.linalg.norm(np.stack([ob[f"gyro.{a}"] for a in "xyz"], 1), axis=1),
+        t_race_end=float(flight.t_host[-1]),
         keep=keep,
     )
 
 
+def firmware_check(s: Samples) -> tuple[NDArray, NDArray]:
+    """Relative error of the replayed firmware chain vs logged PWM, and cap activity.
+
+    Uses the firmware's own filtered supply voltage. Only samples with motors running and a
+    collective command above 15000 are returned.
+    """
+    motors = s.u * fw.PWM_MAX
+    on = motors.min(1) >= fw.IDLE_THRUST - 1
+    v_filtered = fw.filter_supply(s.volt, s.t, on)
+    thrust, roll, pitch, yaw = s.cmd.T
+    predicted = fw.motor_pwm(thrust, roll, pitch, yaw, v_filtered)
+    uncapped = fw.compensate(fw.legacy_mix(thrust, roll, pitch, yaw), v_filtered[:, None])
+    sel = on & (thrust > 15000)
+    return (predicted[sel] - motors[sel]) / motors[sel], (uncapped.max(1) > fw.PWM_MAX)[sel]
+
+
 def predict(params: NDArray, s: Samples, tau: float) -> NDArray:
-    """Model specific thrust for all samples of one flight."""
-    c, gamma, d, e = params
-    drive = np.clip(s.u * (s.volt / V_REF)[:, None], 1e-6, None) ** gamma
-    return c * first_order_lag(drive, s.t, tau).sum(1) + d * s.v_bz + e * s.v_h
+    """Model specific thrust (g) for all samples of one flight."""
+    gain, power, d, e = params
+    per_motor = gain * fw.THRUST_MAX * np.clip(s.thrust_fw / fw.THRUST_MAX, 1e-6, None) ** power
+    lagged = first_order_lag(per_motor, s.t, tau).sum(1)
+    return lagged / (SIM_MASS * G) + d * s.v_bz + e * s.v_h
 
 
 def fit(samples: list[Samples], tau: float) -> tuple[NDArray, float]:
-    """Least-squares fit of (c, gamma, d, e) for a fixed lag; returns params and RMS error."""
+    """Least squares for (gain, p, d, e) at a fixed lag; returns params and RMS error (g)."""
 
-    def residuals(p: NDArray) -> NDArray:
-        return np.concatenate([(predict(p, s, tau) - s.az)[s.keep] for s in samples])
+    def residuals(q: NDArray) -> NDArray:
+        return np.concatenate([(predict(q, s, tau) - s.az)[s.keep] for s in samples])
 
     res = least_squares(
-        residuals, x0=[0.4, 1.5, -0.05, 0.0], bounds=([0, 0.5, -1, -1], [5, 4, 1, 1])
+        residuals, x0=[0.9, 1.0, -0.05, 0.03], bounds=([0.3, 0.5, -1, -1], [2, 1.5, 1, 1])
     )
     return res.x, float(np.sqrt(np.mean(res.fun**2)))
 
 
+def hover_cmd(params: NDArray) -> float:
+    """Collective command for a_z = 1 g at rest, below saturation."""
+    gain, power = params[:2]
+    return float(fw.PWM_MAX * (SIM_MASS * G / (4 * fw.THRUST_MAX * gain)) ** (1 / power))
+
+
+def measured_hover_cmd(s: Samples) -> tuple[float, int]:
+    """Median collective command while hovering after the race, and the sample count.
+
+    During the race a_z ~ 1 g only occurs at speed, so the hover before landing is used:
+    motors running, a_z within 0.03 g of 1 and body rates below 30 deg/s.
+    """
+    hover = (
+        (s.t > s.t_race_end + 0.5)
+        & (s.u.min(1) > 0.15)
+        & (np.abs(s.az - 1.0) < 0.03)
+        & (s.gyro < 30)
+    )
+    return (float(np.median(s.cmd[hover, 0])) if hover.sum() else np.nan), int(hover.sum())
+
+
 def battery_sag(s: Samples) -> tuple[float, float]:
-    """Per-flight open-circuit voltage and sag at full load, V = V_open - sag * load."""
+    """Per-flight rest voltage and sag at full load, from V = V_rest - sag * load."""
     load = first_order_lag((s.u**1.5).mean(1), s.t, 0.05)[s.keep]
     a = np.stack([np.ones_like(load), load], 1)
-    (v_open, slope), *_ = np.linalg.lstsq(a, s.volt[s.keep], rcond=None)
-    return float(v_open), float(-slope)
+    (v_rest, slope), *_ = np.linalg.lstsq(a, s.volt[s.keep], rcond=None)
+    return float(v_rest), float(-slope)
 
 
-def saturated_az(s: Samples) -> tuple[float, float, int]:
-    """Median measured a_z and voltage while all four motors are at full PWM for >= 30 ms."""
-    full = s.keep & (s.u.min(1) >= 0.99)
-    # Require the condition to have held for 3 samples, so the motors had time to spin up.
-    held = full & np.roll(full, 1) & np.roll(full, 2)
-    if held.sum() == 0:
-        return np.nan, np.nan, 0
-    return float(np.median(s.az[held])), float(np.median(s.volt[held])), int(held.sum())
+def session_of(run_id: str) -> str:
+    """Lab session of a 24 Nov run: single-drone track before 13:00 UTC, new track after."""
+    return "2026-11-24_single" if run_id < "deploy_20261124T13" else "2026-11-24_newtrack"
 
 
 def main(
     runs_dir: str = "../lsy_flight_logs/runs",
     out_dir: str = "lsy_drone_racing/analysis/results/thrust_id",
-    taus_ms: tuple[int, ...] = (0, 10, 20, 30, 40, 60, 80),
+    taus_ms: tuple[int, ...] = (20, 40, 60, 80),
 ) -> None:
-    """Fit the thrust curve on all runs with onboard logs and write a report."""
+    """Validate the firmware chain, fit the real-vs-model thrust and write the report data."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     samples = []
@@ -157,127 +203,109 @@ def main(
             samples.append(s)
     print(f"{len(samples)} flights with usable onboard data")
 
-    # Lag by grid search, then a hold-out check: fit on even runs, evaluate on odd runs.
+    # 1) Firmware chain replay.
+    checks = [firmware_check(s) for s in samples]
+    err = np.abs(np.concatenate([c[0].ravel() for c in checks]))
+    capped = np.concatenate([c[1] for c in checks])
+    firmware = {
+        "abs_rel_error_p50": float(np.median(err)),
+        "abs_rel_error_p90": float(np.percentile(err, 90)),
+        "abs_rel_error_p99": float(np.percentile(err, 99)),
+        "cap_active_fraction": float(capped.mean()),
+    }
+
+    # 2) Real thrust relative to the firmware model: lag scan, then per session.
     scans = {tau: fit(samples, tau / 1000) for tau in taus_ms}
     tau_ms = min(scans, key=lambda k: scans[k][1])
-    params, rms = scans[tau_ms]
     tau = tau_ms / 1000
+    params, rms = scans[tau_ms]
     train, test = samples[::2], samples[1::2]
     p_train, _ = fit(train, tau)
     test_rms = float(np.sqrt(np.mean(np.concatenate(
         [((predict(p_train, s, tau) - s.az)[s.keep]) ** 2 for s in test]
     ))))  # fmt: skip
-    c, gamma, d, e = params
 
-    def az_max(volt: float) -> float:
-        return 4 * c * (volt / V_REF) ** gamma
+    sessions = {}
+    for name in sorted({session_of(s.run_id) for s in samples}):
+        sub = [s for s in samples if session_of(s.run_id) == name]
+        q, q_rms = fit(sub, tau)
+        hovers = [measured_hover_cmd(s) for s in sub]
+        cmds = np.array([h for h, n in hovers if n >= 20])
+        measured = float(np.median(cmds)) if len(cmds) else None
+        sessions[name] = {
+            "n_flights": len(sub),
+            "gain": q[0],
+            "power": q[1],
+            "d_per_mps": q[2],
+            "e_per_mps": q[3],
+            "rms_g": q_rms,
+            "hover_cmd_model": hover_cmd(q),
+            "hover_cmd_measured": measured,
+            "hover_cmd_error": None if measured is None else hover_cmd(q) / measured - 1,
+            "az_full_cmd_unsaturated_g": q[0] * SIM_AZ_MAX,
+        }
 
     sags = np.array([battery_sag(s) for s in samples])
-    sag = float(np.median(sags[:, 1]))
-
-    per_run = []
-    for s in samples:
-        sat, sat_v, n_sat = saturated_az(s)
-        # Per-flight gain: how much this flight deviates from the common curve.
-        gain = float(np.median(s.az[s.keep] / np.maximum(predict(params, s, tau)[s.keep], 1e-3)))
-        v_open, run_sag = battery_sag(s)
-        per_run.append({
-            "volt_open": round(v_open, 3),
-            "sag_full_load": round(run_sag, 3),
-            "run_id": s.run_id,
-            "n_samples": int(s.keep.sum()),
-            "volt_start": round(float(s.volt[s.keep][:20].mean()), 3),
-            "volt_min": round(float(s.volt[s.keep].min()), 3),
-            "az_measured_max_p99": round(float(np.percentile(s.az[s.keep], 99)), 3),
-            "az_saturated": None if np.isnan(sat) else round(sat, 3),
-            "volt_saturated": None if np.isnan(sat_v) else round(sat_v, 3),
-            "n_saturated": n_sat,
-            "az_max_model_at_volt_min": round(az_max(float(s.volt[s.keep].min())), 3),
-            "gain_vs_common_fit": round(gain, 3),
-        })  # fmt: skip
-
     result = {
-        "model": "a_z[g] = c * sum_i lag_tau[(u_i * V / V_ref)^gamma] + d * v_bz + e * v_h",
-        "V_ref": V_REF,
-        "c": c,
-        "gamma": gamma,
-        "d_per_mps": d,
-        "e_per_mps": e,
-        "battery_sag_full_load_V": {
-            "median": sag,
-            "p10": float(np.percentile(sags[:, 1], 10)),
-            "p90": float(np.percentile(sags[:, 1], 90)),
-        },
-        "volt_open_range": [float(sags[:, 0].min()), float(sags[:, 0].max())],
-        "az_max_full_throttle_g_by_volt_open": {
-            f"{v:.1f}V": az_max(v - sag) for v in (4.1, 4.0, 3.9, 3.8, 3.7, 3.6, 3.5)
-        },
+        "model": (
+            "a_z[g] = sum_i lag_tau[gain*0.2N*(T_fw,i/0.2N)^p]/(m_sim g) + d*v_bz + e*v_h, "
+            "T_fw,i = firmware cubic at u_i*V"
+        ),
+        "firmware_chain": firmware,
         "tau_s": tau,
-        "rms_g": rms,
-        "holdout_rms_g": test_rms,
         "lag_scan_rms_g": {str(k): v[1] for k, v in scans.items()},
-        "az_max_g": {f"{v:.1f}V": az_max(v) for v in (4.0, 3.7, 3.5, 3.3, 3.1, 2.9)},
-        "sim_az_max_g": SIM_AZ_MAX,
-        "hover_pwm_at": {
-            f"{v:.1f}V": 65535 * (1 / (4 * c)) ** (1 / gamma) * V_REF / v for v in (3.9, 3.6, 3.3)
+        "all": {"gain": params[0], "power": params[1], "d_per_mps": params[2],
+                "e_per_mps": params[3], "rms_g": rms, "holdout_rms_g": test_rms},
+        "sessions": sessions,
+        "battery": {
+            "sag_full_load_V": {"median": float(np.median(sags[:, 1])),
+                                "p10": float(np.percentile(sags[:, 1], 10)),
+                                "p90": float(np.percentile(sags[:, 1], 90))},
+            "rest_V_range": [float(sags[:, 0].min()), float(sags[:, 0].max())],
+            "motor_limit_N_at_supply_V": {f"{v:.1f}": float(min(fw.motor_thrust(v), 0.2))
+                                          for v in (3.4, 3.2, 3.1, 3.0, 2.9, 2.8)},
         },
-        "sim_hover_pwm": 65535 * SIM_MASS * G / SIM_THRUST_MAX,
-        "runs": per_run,
-    }
+        "sim": {"mass": SIM_MASS, "az_max_g": SIM_AZ_MAX, "hover_cmd": SIM_HOVER_CMD},
+    }  # fmt: skip
     (out / "thrust_curve.json").write_text(json.dumps(result, indent=2))
-    _plots(samples, params, tau, result, out)
-    print(json.dumps({k: v for k, v in result.items() if k != "runs"}, indent=2))
+    _plots(samples, params, tau, checks, out)
+    print(json.dumps(result, indent=2))
 
 
-def _plots(samples: list[Samples], params: NDArray, tau: float, result: dict, out: Path) -> None:
+def _plots(samples: list[Samples], params: NDArray, tau: float, checks: list, out: Path) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    c, gamma = params[:2]
     fig, axes = plt.subplots(1, 3, figsize=(16, 4.5))
-    # 1) Thrust curve: measured a_z vs mean motor PWM, coloured by voltage, vs sim line.
+    # 1) Firmware chain replay: error distribution.
     ax = axes[0]
-    u_all = np.concatenate([s.u.mean(1)[s.keep] for s in samples])
-    az_all = np.concatenate([s.az[s.keep] for s in samples])
-    v_all = np.concatenate([s.volt[s.keep] for s in samples])
-    sc = ax.scatter(u_all * 65535, az_all, c=v_all, s=2, cmap="viridis", alpha=0.4)
-    fig.colorbar(sc, ax=ax, label="battery [V]")
-    u = np.linspace(0.1, 1, 100)
-    for volt, style in ((3.9, "-"), (3.5, "--"), (3.1, ":")):
-        ax.plot(u * 65535, 4 * c * (u * volt / V_REF) ** gamma, "k" + style, label=f"fit {volt} V")
-    ax.plot(u * 65535, SIM_AZ_MAX * u, "r-", label="sim (linear)")
-    ax.set(xlabel="mean motor PWM", ylabel="specific thrust a_z [g]", title="Thrust curve")
-    ax.legend(fontsize=8)
-    # 2) Max specific thrust at full throttle vs resting battery voltage (sag included).
+    err = np.concatenate([c[0].ravel() for c in checks]) * 100
+    ax.hist(np.clip(err, -15, 15), bins=120, color="0.3")
+    ax.set(xlabel="replayed - logged motor PWM [%]", ylabel="samples", yscale="log",
+           title="Firmware chain vs logs")  # fmt: skip
+    # 2) Measured a_z vs what the sim would give for the same motor PWM (firmware model).
     ax = axes[1]
-    sag = result["battery_sag_full_load_V"]
-    volts = np.linspace(3.4, 4.2, 50)
-    for key, style in (("median", "k-"), ("p10", "k:"), ("p90", "k:")):
-        label = "fit, full PWM, sag median (p10/p90 dotted)" if key == "median" else None
-        ax.plot(volts, 4 * c * ((volts - sag[key]) / V_REF) ** gamma, style, label=label)
-    ax.axhline(SIM_AZ_MAX, color="r", label="sim")
-    runs = result["runs"]
-    ax.plot(
-        [r["volt_open"] for r in runs],
-        [r["az_measured_max_p99"] for r in runs],
-        "o",
-        ms=4,
-        label="measured p99 per flight (lower bound)",
-    )
-    ax.set(xlabel="battery at rest [V]", ylabel="max a_z [g]", title="Max thrust vs battery")
+    sim_az = np.concatenate([s.thrust_fw.sum(1)[s.keep] / (SIM_MASS * G) for s in samples])
+    meas = np.concatenate([s.az[s.keep] for s in samples])
+    volt = np.concatenate([s.volt[s.keep] for s in samples])
+    sc = ax.scatter(sim_az, meas, c=volt, s=2, cmap="viridis", alpha=0.4)
+    fig.colorbar(sc, ax=ax, label="battery [V]")
+    x = np.linspace(0.3, 2.0, 50)
+    ax.plot(x, x, "r-", label="sim (gain 1)")
+    gain, power = params[:2]
+    ax.plot(x, gain * SIM_AZ_MAX * (x / SIM_AZ_MAX) ** power, "k-", label="fit (all)")
+    ax.set(xlabel="sim specific thrust for logged PWM [g]", ylabel="measured a_z [g]",
+           title="Real vs firmware/sim thrust")  # fmt: skip
     ax.legend(fontsize=8)
-    # 3) Typical flight (median fit error): measured vs fitted, and voltage.
+    # 3) Typical flight (median fit error).
     errors = [np.sqrt(np.mean((predict(params, s, tau) - s.az)[s.keep] ** 2)) for s in samples]
     s = samples[int(np.argsort(errors)[len(errors) // 2])]
     ax = axes[2]
     ax.plot(s.t, s.az, lw=0.8, label="measured acc.z")
-    ax.plot(s.t, np.where(s.t > 0, predict(params, s, tau), np.nan), lw=0.8, label="model")
+    ax.plot(s.t, np.where(s.keep, predict(params, s, tau), np.nan), lw=0.8, label="model")
     ax.set(xlabel="t [s]", ylabel="a_z [g]", title=s.run_id[7:30])
-    ax2 = ax.twinx()
-    ax2.plot(s.t, s.volt, "g", lw=0.8)
-    ax2.set_ylabel("battery [V]", color="g")
     ax.legend(fontsize=8, loc="upper left")
     fig.tight_layout()
     fig.savefig(out / "thrust_curve.png", dpi=130)
