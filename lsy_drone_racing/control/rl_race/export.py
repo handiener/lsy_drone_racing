@@ -85,6 +85,7 @@ def export(
         },
         "network": config["network"],
         "freq": config["freq"],
+        "track_config": config.get("config_path"),
         "source": {"run_dir": str(run), "stage": stage, "checkpoint": checkpoint},
     }
     (target / "config.json").write_text(json.dumps(bundle, indent=2) + "\n")

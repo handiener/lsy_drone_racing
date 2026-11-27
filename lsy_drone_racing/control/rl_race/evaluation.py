@@ -47,6 +47,7 @@ def evaluate(
     c = config["env"]
     cfg = EnvConfig(
         max_episode_steps=c["max_episode_steps"],
+        track_bounds=c.get("track_bounds", False),
         action=ActionConfig(**c["action"]),
         obs=ObsConfig(**c["obs"]),
         reward=RewardConfig(**c["reward"]),
@@ -57,7 +58,8 @@ def evaluate(
         policy_arrays(pickle.loads((run / "checkpoints" / f"{stage}_final.pkl").read_bytes())),
     )
     count = min(batch_size, episodes)
-    env = RaceEnv(count, cfg, device=device)
+    # Runs from before the --config flag trained on the default track (config_path missing).
+    env = RaceEnv(count, cfg, config_path=config.get("config_path"), device=device)
 
     @jax.jit
     def batch(key: jax.Array) -> tuple:

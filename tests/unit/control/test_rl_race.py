@@ -1,5 +1,7 @@
 """Pure functions of the Brax racing pipeline: path, observations, actions, rewards."""
 
+from pathlib import Path
+
 import jax.numpy as jnp
 import numpy as np
 import pytest
@@ -261,3 +263,19 @@ def test_network_config_factory_preserves_brax_networks():
         NetworkConfig((0,), (32,))
     with pytest.raises(ValueError, match="noise_scale"):
         NetworkConfig(noise_scale=0)
+
+
+def test_resolve_config_accepts_names_in_config_dir_and_paths(tmp_path: Path):
+    from lsy_drone_racing.control.rl_race.env_wrapper.env import (
+        CONFIG_DIR,
+        DEFAULT_CONFIG,
+        resolve_config,
+    )
+
+    assert resolve_config(None) == DEFAULT_CONFIG
+    assert resolve_config("level2.toml") == (CONFIG_DIR / "level2.toml").resolve()
+    own = tmp_path / "track.toml"
+    own.write_text("")
+    assert resolve_config(own) == own.resolve()
+    with pytest.raises(FileNotFoundError):
+        resolve_config("does_not_exist.toml")
