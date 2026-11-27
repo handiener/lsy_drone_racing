@@ -3,6 +3,11 @@
 Loads ``deploy_model/`` next to this file (or ``controller.model_dir`` from the level config),
 encodes the official observation exactly as in training, and applies the deterministic action.
 Requires only jax/flax, not Brax.
+
+Policies trained with the battery observation need the battery voltage at rest: the real env
+reports it as ``info["battery_rest_v"]`` (read before arming). In simulation there is none, so
+``controller.battery_rest_v`` in the config must be set explicitly. Without either, the
+controller refuses to start.
 """
 
 from __future__ import annotations
@@ -24,6 +29,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
     to_command,
 )
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig, encode
+from lsy_drone_racing.control.rl_race.env_wrapper.thrust_curve import battery_feature
 
 ACTIVATIONS = {"swish": jax.nn.swish, "elu": jax.nn.elu, "relu": jax.nn.relu, "tanh": jnp.tanh}
 
@@ -60,6 +66,25 @@ def load_policy(model_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return config, arrays
 
 
+def battery_rest_voltage(info: dict, config: Any) -> float:
+    """Battery voltage at rest for policies with the battery observation; refuse without one."""
+    volt = info.get("battery_rest_v") if info else None
+    source = "info (read before arming)"
+    if volt is None:
+        volt = config.controller.get("battery_rest_v")
+        source = "config controller.battery_rest_v"
+    if volt is None:
+        raise RuntimeError(
+            "This policy observes the battery voltage at rest, but none is available: the drone "
+            "did not report it (info['battery_rest_v']) and controller.battery_rest_v is not set."
+        )
+    volt = float(volt)
+    if not 3.0 <= volt <= 4.4:
+        raise RuntimeError(f"Implausible battery voltage at rest {volt:.2f} V from {source}")
+    print(f"[RaceController] battery observation: {volt:.2f} V at rest, from {source}")
+    return volt
+
+
 class RaceController(Controller):
     """Deterministic exported policy behind the official controller interface."""
 
@@ -82,10 +107,17 @@ class RaceController(Controller):
         action_cfg = ActionConfig(**bundle["action"])
         activation = bundle["network"]["activation"]
         policy = jax.tree.map(jnp.asarray, arrays)
+        self.battery_rest_v = battery_rest_voltage(info, config) if obs_cfg.battery else None
+        battery = (
+            battery_feature({"v_measured": jnp.array([self.battery_rest_v], jnp.float32)})
+            if obs_cfg.battery
+            else None
+        )
 
         def predict(observation: dict, previous: jax.Array) -> tuple[jax.Array, jax.Array]:
             batch = {key: jnp.asarray(value)[None] for key, value in observation.items()}
-            action = policy_mean_action(policy, encode(batch, previous[None], obs_cfg), activation)
+            features = encode(batch, previous[None], obs_cfg, battery)
+            action = policy_mean_action(policy, features, activation)
             return action[0], to_command(action, action_cfg)[0]
 
         self._predict = jax.jit(predict)

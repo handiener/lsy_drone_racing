@@ -272,8 +272,11 @@ class RealRaceCoreEnv:
         return np.zeros(self.n_drones, dtype=bool)
 
     def info(self) -> dict:
-        """Return an info dictionary containing additional information about the environment."""
-        return {}
+        """Return an info dictionary containing additional information about the environment.
+
+        ``battery_rest_v``: this drone's battery voltage read before arming (None if unavailable).
+        """
+        return {"battery_rest_v": self.drone.battery_rest_v}
 
     def _update_track_poses(self):
         """Update the track poses from the motion capture system."""
