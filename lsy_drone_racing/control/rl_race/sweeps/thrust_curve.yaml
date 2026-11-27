@@ -1,0 +1,80 @@
+# New course (config/real_track.toml, 20 gates = 2.5 laps): does modelling the real drone's
+# thrust help? Grid of 3 variants x 3 seeds = 9 trials, one GPU each.
+#   baseline   unchanged sim (linear thrust, per-motor clip)
+#   real       firmware motor chain + per-pack gain 0.85-1.0 + battery (rest 3.6-4.1 V, sag 0.6-0.9 V)
+#   real_batt  as real, plus the measured rest voltage as an observation
+# Everything else is identical, so differences come from the thrust model. The final evaluation
+# of each trial uses its own training env; compare all of them under the real model with
+# evaluation.py afterwards (step 6).
+# Shared settings follow the L2 sweep; race_time 0.05 follows the tuning for this longer track.
+name: thrust_curve_newtrack
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 9
+metric:
+  name: final/leaderboard_score
+  goal: minimize
+command:
+  - ${env}
+  - pixi
+  - run
+  - -e
+  - gpu
+  - python
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  seed:
+    values: [1, 2, 3]
+  experiment:
+    values:
+      - name: baseline
+        thrust_curve: false
+        obs_battery: false
+      - name: real
+        thrust_curve: true
+        obs_battery: false
+      - name: real_batt
+        thrust_curve: true
+        obs_battery: true
+  config: {value: real_track.toml}
+  track_bounds: {value: true}
+  max_episode_steps: {value: 2000}
+  tilt_limit_deg: {value: 80}
+  yaw_limit_deg: {value: 70}
+  n_gates: {value: 2}
+  tc_gain: {value: [0.85, 1.0]}
+  tc_v_rest: {value: [3.6, 4.1]}
+  tc_sag: {value: [0.6, 0.9]}
+  start_stage: {value: pretrain}
+  start_params: {value: null}
+  pretrain_max_steps: {value: 2013265920}
+  race_steps: {value: 12582912000}  # 3000 PPO iterations
+  anneal_steps: {value: 0}
+  switch_success: {value: 0.3}
+  num_envs: {value: 16384}
+  batch_size: {value: 4096}
+  num_minibatches: {value: 32}
+  unroll_length: {value: 32}
+  num_updates_per_batch: {value: 4}
+  policy_layers: {value: [256, 256, 256]}
+  value_layers: {value: [256, 256, 256, 256]}
+  activation: {value: swish}
+  official_start_prob: {value: 0.5}
+  learning_rate: {value: 0.0003}
+  policy_lr_after_switch: {value: 0.0001}
+  entropy_cost: {value: 0.005}
+  pretrain_time: {value: 0.2}
+  pretrain_crash: {value: 20}
+  race_gate: {value: 5}
+  race_lap: {value: 10}
+  race_time: {value: 0.05}
+  race_crash: {value: 20}
+  eval_every_steps: {value: 83886080}
+  num_eval_envs: {value: 512}
+  final_eval_episodes: {value: 1024}
+  final_eval_seeds: {value: [610000, 620000, 630000]}
+  final_eval_batch_size: {value: 256}
+  upload_checkpoint: {value: true}
+  sweep_trial_count: {value: 9}
+  cloud_checkpoint_budget_gb: {value: 50}

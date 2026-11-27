@@ -169,3 +169,24 @@ def test_incomplete_launcher_cannot_start_a_trial(args: list[str]):
     with pytest.raises(SystemExit) as result:
         sweep.main(args)
     assert result.value.code == 2
+
+
+@pytest.mark.parametrize("name", ["thrust_curve.yaml"])
+def test_sweep_yaml_only_uses_train_parameters(name: str):
+    """Catch misspelled parameters before a sweep spends GPU hours (run_trial rejects them)."""
+    import inspect
+
+    import yaml
+
+    from lsy_drone_racing.control.rl_race.train import train
+
+    spec = yaml.safe_load((sweep.RL_DIR / "sweeps" / name).read_text())
+    handled_by_sweep = {
+        "experiment", "tilt_limit_deg", "upload_checkpoint", "sweep_trial_count",
+        "cloud_checkpoint_budget_gb", "output_root",
+    }  # fmt: skip
+    allowed = set(inspect.signature(train).parameters) | handled_by_sweep
+    keys = set(spec["parameters"])
+    for experiment in spec["parameters"]["experiment"]["values"]:
+        keys |= set(experiment) - {"name"}
+    assert keys <= allowed, f"unknown parameters: {sorted(keys - allowed)}"

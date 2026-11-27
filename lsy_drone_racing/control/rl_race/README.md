@@ -180,6 +180,30 @@ An interrupted trial keeps its saved checkpoints but does not automatically resu
 For a 16 GB GPU, if allocator limits cause OOM, prefix the agent command with
 `XLA_CLIENT_MEM_FRACTION=0.9`; do not also set the legacy fraction variable.
 
+### Starting agents on many room PCs
+
+`tools/cluster/sweep_agents.sh` starts, watches and stops one agent per free GPU in the CIT
+rooms over SSH, each in a detached tmux session `rlsweep-<id8>` that survives logging out:
+
+```bash
+tools/cluster/sweep_agents.sh scan                         # free GPUs (room 9 = RTX 5090 first)
+tools/cluster/sweep_agents.sh start ENTITY/PROJECT/SWEEP_ID --top 9 --dry-run   # check first
+tools/cluster/sweep_agents.sh start ENTITY/PROJECT/SWEEP_ID --top 9 [--hours H]
+tools/cluster/sweep_agents.sh status ENTITY/PROJECT/SWEEP_ID   # last log line per agent
+tools/cluster/sweep_agents.sh stop ENTITY/PROJECT/SWEEP_ID
+```
+
+It needs `ssh nc-<room>-<row>-<pc>` to work without a password from where you run it: a room
+PC with a key in the shared `~/.ssh/authorized_keys`, or lxhalle / your Mac with a forwarded
+agent. A GPU counts as free with no other user's processes, ≤ 10 % utilization and ≥ 20 GiB free.
+Logs go to `outputs/logs/<host>_<id8>.log`. Agents run whatever is checked out in this
+directory when a trial starts, so **do not switch branches while a sweep runs**.
+
+`stop` finds the trials by `WANDB_SWEEP_ID` in their environment and interrupts their process
+groups: the W&B agent starts each trial in its own process group, so a Ctrl-C in the tmux session
+alone leaves the trial running on the GPU. The same applies to `--hours`, which only interrupts
+the agent; stop the sweep explicitly when it should end.
+
 ## 3. Find results
 
 ```text
