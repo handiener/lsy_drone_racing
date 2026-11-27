@@ -1,5 +1,6 @@
 {
-  "model": "a_z[g] = sum_i lag_tau[gain*0.2N*(T_fw,i/0.2N)^p]/(m_sim g) + d*v_bz + e*v_h, T_fw,i = firmware cubic at u_i*V",
+  "model": "a_z[g] = gain_pack * sum_i lag_tau[T_fw,i]/(m_sim g) + d*v_bz + e*v_h, T_fw,i = firmware cubic at u_i*V",
+  "pack_jump_V": 0.08,
   "firmware_chain": {
     "abs_rel_error_p50": 0.0004646158965825868,
     "abs_rel_error_p90": 0.025428069654270215,
@@ -8,43 +9,79 @@
   },
   "tau_s": 0.06,
   "lag_scan_rms_g": {
-    "20": 0.09234349089460547,
-    "40": 0.07538259128143296,
-    "60": 0.07225757930153018,
-    "80": 0.07648031747815483
+    "20": 0.0912375398960022,
+    "40": 0.06416270881714077,
+    "60": 0.05546712724367691,
+    "80": 0.05777928279838537
   },
-  "all": {
-    "gain": 0.8722256577662588,
-    "power": 0.9084033377487104,
-    "d_per_mps": -0.06116398987553267,
-    "e_per_mps": 0.02996996410762925,
-    "rms_g": 0.07225757930153018,
-    "holdout_rms_g": 0.07526008731320345
-  },
-  "sessions": {
-    "2026-11-24_newtrack": {
-      "n_flights": 13,
-      "gain": 0.9046246775684691,
-      "power": 0.8207102773167162,
-      "d_per_mps": -0.058048156130115075,
-      "e_per_mps": 0.02478111871725246,
-      "rms_g": 0.08486980416905589,
-      "hover_cmd_model": 34335.331986671976,
-      "hover_cmd_measured": 35629.221875,
-      "hover_cmd_error": -0.03631541246865999,
-      "az_full_cmd_unsaturated_g": 1.6998072644174225
+  "d_per_mps": -0.0703885148701049,
+  "e_per_mps": 0.029227287251138233,
+  "rms_g": 0.05546712724367691,
+  "holdout_rms_g": 0.05716473708674916,
+  "gain_range": [
+    0.8772494516110346,
+    0.9795218051417409
+  ],
+  "packs": {
+    "pack1": {
+      "first_run": "deploy_20261124T103156.240436Z",
+      "last_run": "deploy_20261124T104138.654892Z",
+      "n_flights": 3,
+      "rest_V": [
+        3.726,
+        3.689
+      ],
+      "gain": 0.8883183433339878,
+      "hover_cmd_model": 39262.0908362656,
+      "hover_cmd_measured": 38623.67236328125,
+      "n_hover_flights": 2,
+      "hover_cmd_error": 0.016529201754291956,
+      "az_full_cmd_unsaturated_g": 1.6691673470294823
     },
-    "2026-11-24_single": {
+    "pack2": {
+      "first_run": "deploy_20261124T110319.258594Z",
+      "last_run": "deploy_20261124T134505.566885Z",
       "n_flights": 20,
-      "gain": 0.8813644620426322,
-      "power": 0.9768251811050248,
-      "d_per_mps": -0.07068478117386048,
-      "e_per_mps": 0.025512898216663648,
-      "rms_g": 0.05432956345405661,
-      "hover_cmd_model": 39101.081071272856,
-      "hover_cmd_measured": 39173.71154119318,
-      "hover_cmd_error": -0.0018540614882496254,
-      "az_full_cmd_unsaturated_g": 1.6561008695963062
+      "rest_V": [
+        3.953,
+        3.668
+      ],
+      "gain": 0.8772494516110346,
+      "hover_cmd_model": 39757.489073888064,
+      "hover_cmd_measured": 39271.88671875,
+      "n_hover_flights": 17,
+      "hover_cmd_error": 0.012365139434622918,
+      "az_full_cmd_unsaturated_g": 1.6483686854118287
+    },
+    "pack3": {
+      "first_run": "deploy_20261124T135204.878717Z",
+      "last_run": "deploy_20261124T140838_capped.618537Z",
+      "n_flights": 5,
+      "rest_V": [
+        4.09,
+        3.874
+      ],
+      "gain": 0.9795218051417409,
+      "hover_cmd_model": 35606.39008179417,
+      "hover_cmd_measured": 35039.705859375,
+      "n_hover_flights": 1,
+      "hover_cmd_error": 0.01617263069197694,
+      "az_full_cmd_unsaturated_g": 1.840540415623559
+    },
+    "pack4": {
+      "first_run": "deploy_20261124T141152_capped.330762Z",
+      "last_run": "deploy_20261124T141955_capped.159011Z",
+      "n_flights": 5,
+      "rest_V": [
+        4.048,
+        3.932
+      ],
+      "gain": 0.9502890549432261,
+      "hover_cmd_model": 36701.71229067107,
+      "hover_cmd_measured": 35629.221875,
+      "n_hover_flights": 1,
+      "hover_cmd_error": 0.030101426840971834,
+      "az_full_cmd_unsaturated_g": 1.7856115126448158
     }
   },
   "battery": {

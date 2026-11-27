@@ -6,15 +6,20 @@ motor PWM. Behind it, the firmware *assumes* motor ``i`` produces
 ``T_fw,i = T(u_i * V)`` (its cubic model at motor voltage = PWM ratio x battery voltage).
 This module fits what the real drone delivers relative to that assumption:
 
-    a_z = sum_i lag_tau[gain * 0.2 N * (T_fw,i / 0.2 N) ** p] / (m_sim g) + d * v_bz + e * v_h
+    a_z = gain_pack * sum_i lag_tau[T_fw,i] / (m_sim g) + d * v_bz + e * v_h
 
 in g, with ``a_z`` the onboard accelerometer (specific thrust along body z), ``v_bz`` the
 velocity along body z (inflow) and ``v_h`` the speed perpendicular to it (translational lift).
-``gain`` mixes real mass and propeller efficiency (the logs cannot separate them); the policy
-only feels their ratio. ``p < 1`` means relatively more thrust at low command.
+The thrust is linear in the firmware model (a free exponent fitted 0.96 once flights are
+grouped by battery pack, so it is fixed to 1). ``gain_pack`` is fitted per battery pack: it
+mixes real mass (packs differ in weight) and propeller efficiency, which the logs cannot
+separate; the policy only feels their ratio. Lag and the two aerodynamic terms are shared.
+
+Battery packs are detected from the rest voltage (first onboard sample, motors idle): a new
+pack starts when it rises by more than ``PACK_JUMP_V`` over the previous flight.
 
 Below saturation ``T_fw,i = cmd_i / 65535 * 0.2 N`` (that is what the compensation is for), so
-in command space ``a_z = gain * 1.88 g * (cmd / 65535) ** p`` for the sim's nominal mass.
+in command space ``a_z = gain_pack * 1.88 g * cmd / 65535`` for the sim's nominal mass.
 
 Usage:
     SCIPY_ARRAY_API=1 python -m lsy_drone_racing.analysis.thrust_id \
@@ -44,6 +49,7 @@ SIM_MASS = 0.0434  # kg, cf21B_500 in crazyflow first_principles params
 SIM_THRUST_MAX = 0.8  # N total
 SIM_AZ_MAX = SIM_THRUST_MAX / (SIM_MASS * G)
 SIM_HOVER_CMD = 65535 * SIM_MASS * G / SIM_THRUST_MAX
+PACK_JUMP_V = 0.08  # rest-voltage rise that marks a battery swap (resting recovers ~0.05 V)
 
 
 @dataclass
@@ -61,6 +67,7 @@ class Samples:
     gyro: NDArray  # deg/s, norm of the body rates
     t_race_end: float  # s, end of the policy loop (host recording)
     keep: NDArray  # bool, in air, no contact; the lag filter runs over the full series
+    pack: str = ""  # battery pack, set by assign_packs
 
     @property
     def thrust_fw(self) -> NDArray:
@@ -131,30 +138,49 @@ def firmware_check(s: Samples) -> tuple[NDArray, NDArray]:
     return (predicted[sel] - motors[sel]) / motors[sel], (uncapped.max(1) > fw.PWM_MAX)[sel]
 
 
-def predict(params: NDArray, s: Samples, tau: float) -> NDArray:
+def assign_packs(samples: list[Samples], jump: float = PACK_JUMP_V) -> list[str]:
+    """Label each flight with its battery pack (in time order); returns the pack names."""
+    names: list[str] = []
+    previous = None
+    for s in sorted(samples, key=lambda x: x.run_id):
+        rest = float(s.volt[0])
+        if previous is None or rest - previous > jump:
+            names.append(f"pack{len(names) + 1}")
+        s.pack = names[-1]
+        previous = rest
+    return names
+
+
+def predict(gain: float, d: float, e: float, s: Samples, tau: float) -> NDArray:
     """Model specific thrust (g) for all samples of one flight."""
-    gain, power, d, e = params
-    per_motor = gain * fw.THRUST_MAX * np.clip(s.thrust_fw / fw.THRUST_MAX, 1e-6, None) ** power
-    lagged = first_order_lag(per_motor, s.t, tau).sum(1)
-    return lagged / (SIM_MASS * G) + d * s.v_bz + e * s.v_h
+    lagged = first_order_lag(s.thrust_fw, s.t, tau).sum(1)
+    return gain * lagged / (SIM_MASS * G) + d * s.v_bz + e * s.v_h
 
 
-def fit(samples: list[Samples], tau: float) -> tuple[NDArray, float]:
-    """Least squares for (gain, p, d, e) at a fixed lag; returns params and RMS error (g)."""
+def fit(samples: list[Samples], tau: float) -> tuple[dict[str, float], float, float, float]:
+    """Least squares for one gain per pack plus shared (d, e) at a fixed lag.
+
+    Returns the gains by pack, d, e and the RMS error (g).
+    """
+    packs = sorted({s.pack for s in samples})
+    index = {name: i for i, name in enumerate(packs)}
 
     def residuals(q: NDArray) -> NDArray:
-        return np.concatenate([(predict(q, s, tau) - s.az)[s.keep] for s in samples])
+        d, e = q[-2:]
+        return np.concatenate(
+            [(predict(q[index[s.pack]], d, e, s, tau) - s.az)[s.keep] for s in samples]
+        )
 
-    res = least_squares(
-        residuals, x0=[0.9, 1.0, -0.05, 0.03], bounds=([0.3, 0.5, -1, -1], [2, 1.5, 1, 1])
-    )
-    return res.x, float(np.sqrt(np.mean(res.fun**2)))
+    x0 = [0.9] * len(packs) + [-0.05, 0.03]
+    bounds = ([0.3] * len(packs) + [-1, -1], [2.0] * len(packs) + [1, 1])
+    res = least_squares(residuals, x0=x0, bounds=bounds)
+    gains = {name: float(res.x[index[name]]) for name in packs}
+    return gains, float(res.x[-2]), float(res.x[-1]), float(np.sqrt(np.mean(res.fun**2)))
 
 
-def hover_cmd(params: NDArray) -> float:
+def hover_cmd(gain: float) -> float:
     """Collective command for a_z = 1 g at rest, below saturation."""
-    gain, power = params[:2]
-    return float(fw.PWM_MAX * (SIM_MASS * G / (4 * fw.THRUST_MAX * gain)) ** (1 / power))
+    return float(fw.PWM_MAX * SIM_MASS * G / (4 * fw.THRUST_MAX * gain))
 
 
 def measured_hover_cmd(s: Samples) -> tuple[float, int]:
@@ -178,11 +204,6 @@ def battery_sag(s: Samples) -> tuple[float, float]:
     a = np.stack([np.ones_like(load), load], 1)
     (v_rest, slope), *_ = np.linalg.lstsq(a, s.volt[s.keep], rcond=None)
     return float(v_rest), float(-slope)
-
-
-def session_of(run_id: str) -> str:
-    """Lab session of a 24 Nov run: single-drone track before 13:00 UTC, new track after."""
-    return "2026-11-24_single" if run_id < "deploy_20261124T13" else "2026-11-24_newtrack"
 
 
 def main(
@@ -214,49 +235,55 @@ def main(
         "cap_active_fraction": float(capped.mean()),
     }
 
-    # 2) Real thrust relative to the firmware model: lag scan, then per session.
+    # 2) Real thrust relative to the firmware model: one gain per battery pack.
+    pack_names = assign_packs(samples)
     scans = {tau: fit(samples, tau / 1000) for tau in taus_ms}
-    tau_ms = min(scans, key=lambda k: scans[k][1])
+    tau_ms = min(scans, key=lambda k: scans[k][3])
     tau = tau_ms / 1000
-    params, rms = scans[tau_ms]
+    gains, d, e, rms = scans[tau_ms]
+    # Hold-out: fit on even flights, evaluate odd ones (every pack appears in both halves).
     train, test = samples[::2], samples[1::2]
-    p_train, _ = fit(train, tau)
+    g_train, d_train, e_train, _ = fit(train, tau)
     test_rms = float(np.sqrt(np.mean(np.concatenate(
-        [((predict(p_train, s, tau) - s.az)[s.keep]) ** 2 for s in test]
+        [((predict(g_train[s.pack], d_train, e_train, s, tau) - s.az)[s.keep]) ** 2
+         for s in test if s.pack in g_train]
     ))))  # fmt: skip
 
-    sessions = {}
-    for name in sorted({session_of(s.run_id) for s in samples}):
-        sub = [s for s in samples if session_of(s.run_id) == name]
-        q, q_rms = fit(sub, tau)
+    packs = {}
+    for name in pack_names:
+        sub = sorted((s for s in samples if s.pack == name), key=lambda x: x.run_id)
         hovers = [measured_hover_cmd(s) for s in sub]
         cmds = np.array([h for h, n in hovers if n >= 20])
         measured = float(np.median(cmds)) if len(cmds) else None
-        sessions[name] = {
+        packs[name] = {
+            "first_run": sub[0].run_id,
+            "last_run": sub[-1].run_id,
             "n_flights": len(sub),
-            "gain": q[0],
-            "power": q[1],
-            "d_per_mps": q[2],
-            "e_per_mps": q[3],
-            "rms_g": q_rms,
-            "hover_cmd_model": hover_cmd(q),
+            "rest_V": [float(sub[0].volt[0]), float(sub[-1].volt[0])],
+            "gain": gains[name],
+            "hover_cmd_model": hover_cmd(gains[name]),
             "hover_cmd_measured": measured,
-            "hover_cmd_error": None if measured is None else hover_cmd(q) / measured - 1,
-            "az_full_cmd_unsaturated_g": q[0] * SIM_AZ_MAX,
+            "n_hover_flights": int(len(cmds)),
+            "hover_cmd_error": None if measured is None else hover_cmd(gains[name]) / measured - 1,
+            "az_full_cmd_unsaturated_g": gains[name] * SIM_AZ_MAX,
         }
 
     sags = np.array([battery_sag(s) for s in samples])
     result = {
         "model": (
-            "a_z[g] = sum_i lag_tau[gain*0.2N*(T_fw,i/0.2N)^p]/(m_sim g) + d*v_bz + e*v_h, "
+            "a_z[g] = gain_pack * sum_i lag_tau[T_fw,i]/(m_sim g) + d*v_bz + e*v_h, "
             "T_fw,i = firmware cubic at u_i*V"
         ),
+        "pack_jump_V": PACK_JUMP_V,
         "firmware_chain": firmware,
         "tau_s": tau,
-        "lag_scan_rms_g": {str(k): v[1] for k, v in scans.items()},
-        "all": {"gain": params[0], "power": params[1], "d_per_mps": params[2],
-                "e_per_mps": params[3], "rms_g": rms, "holdout_rms_g": test_rms},
-        "sessions": sessions,
+        "lag_scan_rms_g": {str(k): v[3] for k, v in scans.items()},
+        "d_per_mps": d,
+        "e_per_mps": e,
+        "rms_g": rms,
+        "holdout_rms_g": test_rms,
+        "gain_range": [min(gains.values()), max(gains.values())],
+        "packs": packs,
         "battery": {
             "sag_full_load_V": {"median": float(np.median(sags[:, 1])),
                                 "p10": float(np.percentile(sags[:, 1], 10)),
@@ -268,11 +295,19 @@ def main(
         "sim": {"mass": SIM_MASS, "az_max_g": SIM_AZ_MAX, "hover_cmd": SIM_HOVER_CMD},
     }  # fmt: skip
     (out / "thrust_curve.json").write_text(json.dumps(result, indent=2))
-    _plots(samples, params, tau, checks, out)
+    _plots(samples, gains, d, e, tau, checks, out)
     print(json.dumps(result, indent=2))
 
 
-def _plots(samples: list[Samples], params: NDArray, tau: float, checks: list, out: Path) -> None:
+def _plots(
+    samples: list[Samples],
+    gains: dict[str, float],
+    d: float,
+    e: float,
+    tau: float,
+    checks: list,
+    out: Path,
+) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -294,17 +329,21 @@ def _plots(samples: list[Samples], params: NDArray, tau: float, checks: list, ou
     fig.colorbar(sc, ax=ax, label="battery [V]")
     x = np.linspace(0.3, 2.0, 50)
     ax.plot(x, x, "r-", label="sim (gain 1)")
-    gain, power = params[:2]
-    ax.plot(x, gain * SIM_AZ_MAX * (x / SIM_AZ_MAX) ** power, "k-", label="fit (all)")
+    for name, gain in gains.items():
+        ax.plot(x, gain * x, lw=1, label=f"{name}: gain {gain:.2f}")
     ax.set(xlabel="sim specific thrust for logged PWM [g]", ylabel="measured a_z [g]",
            title="Real vs firmware/sim thrust")  # fmt: skip
     ax.legend(fontsize=8)
     # 3) Typical flight (median fit error).
-    errors = [np.sqrt(np.mean((predict(params, s, tau) - s.az)[s.keep] ** 2)) for s in samples]
+    errors = [
+        np.sqrt(np.mean((predict(gains[s.pack], d, e, s, tau) - s.az)[s.keep] ** 2))
+        for s in samples
+    ]
     s = samples[int(np.argsort(errors)[len(errors) // 2])]
     ax = axes[2]
     ax.plot(s.t, s.az, lw=0.8, label="measured acc.z")
-    ax.plot(s.t, np.where(s.keep, predict(params, s, tau), np.nan), lw=0.8, label="model")
+    ax.plot(s.t, np.where(s.keep, predict(gains[s.pack], d, e, s, tau), np.nan), lw=0.8,
+            label="model")  # fmt: skip
     ax.set(xlabel="t [s]", ylabel="a_z [g]", title=s.run_id[7:30])
     ax.legend(fontsize=8, loc="upper left")
     fig.tight_layout()

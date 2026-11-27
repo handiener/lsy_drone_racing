@@ -56,28 +56,41 @@ when the drone is at full throttle.
 ## 2. How much the real drone delivers relative to the firmware's model
 
 **Model:** per motor, the firmware's model thrust at the logged PWM and the actual battery
-voltage is `T_fw = T(u × V)`. The real thrust is `gain × 0.2 N × (T_fw / 0.2 N)^p`, passed
-through a first-order lag, summed over motors and divided by the sim mass. On top come an
-inflow term (`d × climb speed along the body axis`) and a translational-lift term
-(`e × speed across the body axis`). Fitted by least squares against `acc.z`.
+voltage is `T_fw = T(u × V)`. The real specific thrust is
 
-| | gain | p | inflow d [g/(m/s)] | lift e [g/(m/s)] | RMS | hover cmd model / measured |
-|---|---|---|---|---|---|---|
-| single track (20 flights) | 0.88 | 0.98 | −0.071 | +0.026 | 0.054 g | 39.1k / 39.2k (−0.2 %) |
-| new track (13 flights) | 0.90 | 0.82 | −0.058 | +0.025 | 0.085 g | 34.3k / 35.6k (−3.6 %) |
-| all | 0.87 | 0.91 | −0.061 | +0.030 | 0.072 g (hold-out 0.075 g) | — |
+`a_z = gain_pack × Σ lag(T_fw) / (m_sim g) + d × climb speed along the body axis + e × speed across it`
 
-The sim hovers at 34.9k.
+- **Linear**, as the firmware intends. A free exponent fits 0.96 once flights are grouped by
+  battery pack, and fixing it to 1 costs nothing measurable.
+- **One gain per battery pack.** Lag, inflow (d) and translational lift (e) are shared.
+- Fitted by least squares against `acc.z`.
 
-- **The real drone gives about 88–90 % of the thrust the firmware assumes, at high
-  command.** At full command and before any cap, that is 1.66–1.70 g instead of 1.88 g.
-- `gain` combines **real mass and propeller efficiency**, and the logs cannot separate them.
-  If the firmware's motor model were exact, the single-track session would imply a real mass
-  of about 48 g (sim: 43.4 g).
-- **The two sessions differ:** the new-track session is relatively stronger at low command
-  (p = 0.82). A different battery pack is a plausible cause. **Weigh the drone with each
-  battery on Tuesday.**
-- The lag scan is best at 60 ms (RMS 0.092 / 0.075 / 0.072 / 0.076 g at
+**Battery packs** are detected from the rest voltage (first onboard sample, motors idle): a
+new pack starts when it **rises** by more than 0.08 V over the previous flight. Discharge
+only lowers it, and resting recovers about 0.05 V.
+
+| Pack | Flights (UTC) | Rest V | Gain | Full command, unsaturated | Hover cmd model / measured |
+|---|---|---|---|---|---|
+| 1 | 3 (10:31–10:41) | 3.73 → 3.69 | 0.89 | 1.67 g | 39.3k / 38.6k (+1.7 %, 2 flights) |
+| 2 | 20 (11:03–13:45) | 3.95 → 3.67 | 0.88 | 1.65 g | 39.8k / 39.3k (+1.2 %, 17 flights) |
+| 3 | 5 (13:52–14:08) | 4.09 → 3.87 | 0.98 | 1.84 g | 35.6k / 35.0k (+1.6 %, 1 flight) |
+| 4 | 5 (14:11–14:19) | 4.05 → 3.93 | 0.95 | 1.79 g | 36.7k / 35.6k (+3.0 %, 1 flight) |
+
+Shared terms: lag 60 ms; inflow d = −0.070 g per m/s; lift e = +0.029 g per m/s.
+RMS 0.055 g, hold-out (fit on even flights, test on odd) 0.057 g. The sim hovers at 34.9k.
+
+- **The gain belongs to the pack, not to the charge.** Within pack 2 it stays at 0.87–0.89
+  from 3.99 to 3.67 V rest (+0.04 per V, i.e. ≤ 1 % over a pack). At the same rest voltage
+  (~3.94 V), pack 2 gives 0.88 and pack 3 gives 0.99. The most likely cause is **pack mass**
+  (about 10 % of the total mass would mean ~4–5 g); weaker cells are the alternative. The
+  logs cannot separate the two. **Weigh the drone with each pack.**
+- **The real drone gives 88–98 % of what the firmware assumes.** At full command and before
+  any cap that is 1.65–1.84 g instead of 1.88 g.
+- **Why the per-track fits had different exponents:** the new-track session mixed packs 2, 3
+  and 4. A single gain could not fit them, and the exponent absorbed the difference.
+- The model's hover command is **1.2–3.0 % above the measured one for every pack**. That
+  small systematic offset is what the free exponent (0.96) captured.
+- The lag scan is best at 60 ms (RMS 0.091 / 0.064 / 0.055 / 0.058 g at
   20 / 40 / 60 / 80 ms). This includes the accelerometer's onboard filter, so compare it with
   the sim's rotor dynamics before adding it.
 
@@ -89,19 +102,19 @@ The sim hovers at 34.9k.
    accelerometer < 1 g), all motors above 15 %.
 3. **Body axis:** from the onboard attitude. The logged pitch has the opposite sign (checked
    against mocap: 2.4° median error with the flip, 49° without).
-4. **Fit:** least squares over all selected samples, the lag by grid search, a hold-out on
-   every other flight, and per-session refits.
-5. **Hover check:** the median collective command after the race with motors running,
-   `a_z` within 0.03 g of 1 and body rates < 30°/s, compared with the model's hover command.
+4. **Packs:** detected from rest-voltage rises (above).
+5. **Fit:** least squares over all selected samples (one gain per pack, shared d, e), the lag
+   by grid search, and a hold-out on every other flight.
+6. **Hover check:** the median collective command after the race, at 1.7–1.9 m height
+   (no ground effect), with motors running, `a_z` within 0.03 g of 1 and body rates
+   < 30°/s, compared with `65535 × m_sim g / (0.8 N × gain)`.
 
 ### Uncertainties
 - Mass vs propeller efficiency: not separable without weighing.
-- Session-to-session spread: about ±2 % in gain, and p 0.82–0.98.
+- Packs 3 and 4 have one hover flight each.
 - The accelerometer scale differs from the mocap by about 3 % (mocap ≈ 0.97 × acc.z).
-- The new-track hover check misses by 3.6 % (few post-race hovers, because most flights
-  ended at the 1.5 m safety box).
-- All four motors were never at full PWM at once, so the collective maximum is a fitted
-  extrapolation.
+- All four motors were never at full PWM at once, so the collective maximum is the linear
+  model at full command, limited by the battery (section 1).
 
 ## 3. For training
 
@@ -109,10 +122,15 @@ Model per motor in the sim:
 1. Firmware mixing.
 2. Compensation and battery limit, `min(command/65535 × 0.2 N, T(V_loaded))`.
 3. **Collective cap**, then idle floor.
-4. × `gain × (· / 0.2 N)^(p−1)`.
+4. × `gain`, linear.
 
-Per-episode ranges that cover both sessions: gain 0.86–0.92 (widen to 0.85–1.0 for safety),
-p 0.8–1.0, rest voltage 3.6–4.1 V, sag 0.6–0.9 V.
+Per-episode ranges:
+- **gain 0.85–1.0.** The packs gave 0.88–0.98; widen if lighter or heavier packs show up.
+- rest voltage 3.6–4.1 V.
+- sag 0.6–0.9 V.
 
-*An earlier version of this report claimed there was no battery compensation and fitted a
-convex curve. Both were wrong. The firmware source and the per-motor replay above settle it.*
+No curve exponent.
+
+*An earlier version of this report claimed there was no battery compensation, then fitted a
+convex curve, then per-track exponents. All three were wrong. The firmware source, the
+per-motor replay and the grouping by battery pack settle it.*

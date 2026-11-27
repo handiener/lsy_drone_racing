@@ -28,3 +28,20 @@ def test_first_order_lag_step_response():
     y = first_order_lag(x, t, tau=0.05)
     assert y[50, 0] == pytest.approx(1 - np.exp(-1), abs=0.02)
     assert first_order_lag(x, t, tau=0.0) is x
+
+
+@pytest.mark.unit
+def test_assign_packs_splits_on_rest_voltage_rises_only():
+    """Discharge (falling) and resting recovery (+0.05 V) stay in a pack; a swap starts one."""
+    from types import SimpleNamespace
+
+    from lsy_drone_racing.analysis.thrust_id import assign_packs
+
+    rest = [3.73, 3.71, 3.95, 3.93, 3.98, 3.70, 4.09, 3.87, 4.05]
+    flights = [
+        SimpleNamespace(run_id=f"deploy_{i:02d}", volt=np.array([v, v - 0.5]), pack="")
+        for i, v in enumerate(rest)
+    ]
+    names = assign_packs(flights)
+    assert names == ["pack1", "pack2", "pack3", "pack4"]
+    assert [f.pack for f in flights] == ["pack1"] * 2 + ["pack2"] * 4 + ["pack3"] * 2 + ["pack4"]
