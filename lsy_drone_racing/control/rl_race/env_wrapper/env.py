@@ -34,7 +34,21 @@ from lsy_drone_racing.control.rl_race.env_wrapper.observations import (
 )
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig, build_path_start
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
+CONFIG_DIR = Path(__file__).resolve().parents[4] / "config"
+DEFAULT_CONFIG = CONFIG_DIR / "level2.toml"
+
+
+def resolve_config(config: str | Path | None) -> Path:
+    """Resolve a track config: an existing path, or a file name in the repository's ``config/``."""
+    if config is None:
+        return DEFAULT_CONFIG
+    path = Path(config).expanduser()
+    if path.exists():
+        return path.resolve()
+    if (CONFIG_DIR / path).exists():
+        return (CONFIG_DIR / path).resolve()
+    raise FileNotFoundError(f"Track config {config} not found (also not in {CONFIG_DIR})")
+
 
 # Per-step metrics; Brax sums them over an episode (training logs and evaluation).
 METRICS = (
@@ -54,6 +68,9 @@ class EnvConfig:
     """Everything that defines the training problem besides the track config file."""
 
     max_episode_steps: int = 750
+    # End episodes at the config's [env.track.safety_limits] (the real arena) instead of the
+    # simulator's fixed +-3 m box. Off by default to keep earlier runs reproducible.
+    track_bounds: bool = False
     action: ActionConfig = field(default_factory=ActionConfig)
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
@@ -77,7 +94,7 @@ class RaceEnv(Env):
 
         self.cfg = cfg or EnvConfig()
         self.n_envs = int(n_envs)
-        self.config_path = Path(config_path or DEFAULT_CONFIG).expanduser().resolve()
+        self.config_path = resolve_config(config_path)
         config = load_config(self.config_path)
         config.sim.render = False
         self.freq = int(config.env.freq)
@@ -94,6 +111,17 @@ class RaceEnv(Env):
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,
         )
+        if self.cfg.track_bounds:
+            limits = config.env.track.safety_limits
+            device_of = core.data.pos_limit_low.device
+            core.data = core.data.replace(
+                pos_limit_low=jax.device_put(
+                    jnp.asarray(limits.pos_limit_low, jnp.float32), device_of
+                ),
+                pos_limit_high=jax.device_put(
+                    jnp.asarray(limits.pos_limit_high, jnp.float32), device_of
+                ),
+            )
         # Resets are done here (with path starts), not by the core.
         core.settings = core.settings.replace(autoreset=False)
         core._step = core.build_step_fn()

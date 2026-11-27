@@ -60,6 +60,7 @@ def env_config(
     n_gates: int = 2,
     thrust_min_fraction: float = 0.0,
     thrust_max_fraction: float = 1.0,
+    track_bounds: bool = False,
 ) -> EnvConfig:
     """Environment configuration of a stage (``pretrain`` or ``race``).
 
@@ -72,6 +73,7 @@ def env_config(
         reward = rewards.preset("race", **(race_reward or {}))
     return EnvConfig(
         max_episode_steps=max_steps,
+        track_bounds=track_bounds,
         action=ActionConfig(
             roll_limit_deg=roll_limit_deg,
             pitch_limit_deg=pitch_limit_deg,
@@ -117,6 +119,8 @@ def train(
     seed: int = 0,
     device: str = "gpu",
     # Problem.
+    config: str = "level2.toml",
+    track_bounds: bool = False,
     roll_limit_deg: float = 70.0,
     pitch_limit_deg: float = 70.0,
     yaw_limit_deg: float = 70.0,
@@ -256,6 +260,7 @@ def train(
                 n_gates,
                 thrust_min_fraction,
                 thrust_max_fraction,
+                track_bounds,
             )
             eval_cfg = env_config(
                 stage,
@@ -269,9 +274,12 @@ def train(
                 n_gates,
                 thrust_min_fraction,
                 thrust_max_fraction,
+                track_bounds,
             )
-            env = RaceEnv(num_envs, cfg, device=device, seed=seed)
-            eval_env = RaceEnv(num_eval_envs, eval_cfg, device=device, seed=seed + 10_000)
+            env = RaceEnv(num_envs, cfg, config_path=config, device=device, seed=seed)
+            eval_env = RaceEnv(
+                num_eval_envs, eval_cfg, config_path=config, device=device, seed=seed + 10_000
+            )
             steps = {"pretrain": pretrain_max_steps, "race": race_steps, "anneal": anneal_steps}[
                 stage
             ]
@@ -279,6 +287,7 @@ def train(
                 json.dumps(
                     {
                         "stage": stage,
+                        "config_path": str(env.config_path),
                         "env": asdict(cfg),
                         "network": network,
                         "freq": env.freq,
