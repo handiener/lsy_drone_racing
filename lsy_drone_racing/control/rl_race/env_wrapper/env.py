@@ -71,6 +71,11 @@ class EnvConfig:
     # End episodes at the config's [env.track.safety_limits] (the real arena) instead of the
     # simulator's fixed +-3 m box. Off by default to keep earlier runs reproducible.
     track_bounds: bool = False
+    # With track_bounds: coming within this distance (m) of the arena walls, ceiling or floor
+    # counts as a crash. The floor margin starts after ``floor_grace_s`` so official takeoffs
+    # from the ground are allowed; touching the floor away from the takeoff spot always crashes.
+    bounds_margin: float = 0.05
+    floor_grace_s: float = 0.5
     action: ActionConfig = field(default_factory=ActionConfig)
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
@@ -116,13 +121,19 @@ class RaceEnv(Env):
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,
         )
+        self._bounds = None
         if self.cfg.track_bounds:
             limits = config.env.track.safety_limits
             device_of = core.data.pos_limit_low.device
+            # The simulator parks a drone on the floor at z = -0.001; a lower limit below 0 would
+            # let it slide along the floor without crashing (the official env uses 0.0).
+            low = np.asarray(limits.pos_limit_low, np.float32)
+            low[2] = max(float(low[2]), 0.0)
+            high = np.asarray(limits.pos_limit_high, np.float32)
+            margin = self.cfg.bounds_margin
+            self._bounds = (jnp.asarray(low + margin), jnp.asarray(high - margin))
             core.data = core.data.replace(
-                pos_limit_low=jax.device_put(
-                    jnp.asarray(limits.pos_limit_low, jnp.float32), device_of
-                ),
+                pos_limit_low=jax.device_put(jnp.asarray(low, jnp.float32), device_of),
                 pos_limit_high=jax.device_put(
                     jnp.asarray(limits.pos_limit_high, jnp.float32), device_of
                 ),
@@ -225,6 +236,8 @@ class RaceEnv(Env):
         )
         raw = squeeze_drone_axis(raw)
         terminated, truncated = terminated[:, 0], truncated[:, 0]
+        if self._bounds is not None:
+            terminated = terminated | self._near_bounds(raw["pos"], data.steps)
         passed = raw["n_gates_passed"].astype(jnp.int32)
         event = rewards.events(prev_passed, passed, terminated, self.n_seq)
         progress = path.arc_progress(
@@ -301,6 +314,13 @@ class RaceEnv(Env):
         )
 
     # Helpers ------------------------------------------------------------------------------------
+
+    def _near_bounds(self, pos: Array, steps: Array) -> Array:
+        """(n,) True where the drone is within ``bounds_margin`` of the arena limits."""
+        low, high = self._bounds
+        outside = (pos > high) | (pos < low).at[..., 2].set(False)
+        airborne = steps.reshape(pos.shape[0]) > self.cfg.floor_grace_s * self.freq
+        return jnp.any(outside, axis=-1) | ((pos[..., 2] < low[2]) & airborne)
 
     def _battery(self, tc: dict[str, Array] | None) -> Array | None:
         """Battery observation feature, if the layout has one."""

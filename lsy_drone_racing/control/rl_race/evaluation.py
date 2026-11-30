@@ -58,6 +58,9 @@ def evaluate(
     cfg = EnvConfig(
         max_episode_steps=c["max_episode_steps"],
         track_bounds=c.get("track_bounds", False),
+        # Runs from before the margin existed are judged by today's rule (floor/wall = crash).
+        bounds_margin=c.get("bounds_margin", EnvConfig.bounds_margin),
+        floor_grace_s=c.get("floor_grace_s", EnvConfig.floor_grace_s),
         action=ActionConfig(**c["action"]),
         obs=ObsConfig(**c["obs"]),
         reward=RewardConfig(**c["reward"]),
