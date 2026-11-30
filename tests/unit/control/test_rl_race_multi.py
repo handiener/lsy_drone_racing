@@ -93,3 +93,38 @@ def test_thrust_curve_samples_one_pack_per_drone_and_resamples_whole_worlds():
     mixed = thrust_curve.resample(old, new, jnp.array([True, False, True]))
     np.testing.assert_array_equal(mixed["tc_gain"][1], old["tc_gain"][1])
     np.testing.assert_array_equal(mixed["tc_gain"][0], new["tc_gain"][0])
+
+
+@pytest.mark.unit
+def test_widened_params_keep_the_solo_policy_and_value():
+    from brax.training.acme import running_statistics
+
+    from lsy_drone_racing.control.rl_race.controller import policy_mean_action
+    from lsy_drone_racing.control.rl_race.export import policy_arrays
+    from lsy_drone_racing.control.rl_race.network import NetworkConfig
+    from lsy_drone_racing.control.rl_race.train_multi import widen_params
+
+    solo_size, extra = 49, 8
+    nets = NetworkConfig((32, 32), (32, 32), "swish").factory()(solo_size, 4)
+    key_p, key_v, key_x = jax.random.split(jax.random.PRNGKey(0), 3)
+    normalizer = running_statistics.init_state(jnp.zeros(solo_size))
+    observations = jax.random.normal(key_x, (64, solo_size)) * 2 + 1
+    normalizer = running_statistics.update(normalizer, observations)
+    params = (normalizer, nets.policy_network.init(key_p), nets.value_network.init(key_v))
+    mean, std = np.full(extra, 0.3), np.full(extra, 2.0)
+    wide = widen_params(params, mean, std)
+    np.testing.assert_allclose(wide[0].mean[solo_size:], mean)
+    np.testing.assert_allclose(wide[0].std[solo_size:], std)
+    opponent = jax.random.normal(key_x, (64, extra)) * 5  # any opponent features
+    full = jnp.concatenate([observations, opponent], axis=1)
+    a = policy_mean_action(jax.tree.map(jnp.asarray, policy_arrays(params)), observations, "swish")
+    b = policy_mean_action(jax.tree.map(jnp.asarray, policy_arrays(wide)), full, "swish")
+    np.testing.assert_allclose(a, b, atol=1e-5)
+    wide_nets = NetworkConfig((32, 32), (32, 32), "swish").factory()(solo_size + extra, 4)
+    v_solo = nets.value_network.apply(params[0], params[2], observations)
+    v_wide = wide_nets.value_network.apply(wide[0], wide[2], full)
+    np.testing.assert_allclose(v_solo, v_wide, atol=1e-4)
+    # Training keeps updating the widened normalizer (weighted by the solo sample count).
+    updated = running_statistics.update(wide[0], full)
+    assert updated.std.shape == (solo_size + extra,)
+    assert np.all((updated.std[solo_size:] > 2.0) & (updated.std[solo_size:] < 5.0))
