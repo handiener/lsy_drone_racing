@@ -88,3 +88,72 @@ def compute(
     }
     total = sum(components.values())
     return total.astype(jnp.float32), components
+
+
+# Multi-drone races ---------------------------------------------------------------------------
+#
+# The solo terms above stay unchanged (progress stays 0: no dense reward). Three sparse terms add
+# the race against the opponent:
+#
+#     r_multi = lead * (gate passed before a still racing opponent)
+#               + win * (finished before the opponent)
+#               - collision * (crashed by touching the opponent; on top of the crash cost)
+#
+# Same-step ties pay half of ``lead`` and ``win``. An opponent that crashes does not hand the
+# learner lead bonuses for the rest of the course, but finishing after it crashed still wins
+# (as in the official race). Touching the opponent disables both drones (official rule).
+
+MULTI_COMPONENTS = ("lead", "win", "collision")
+
+
+@dataclass(frozen=True)
+class MultiRewardConfig:
+    """Coefficients of the multi-drone terms; static jit argument."""
+
+    lead: float = 5.0
+    win: float = 50.0
+    collision: float = 20.0
+
+    def __post_init__(self) -> None:
+        """All coefficients are magnitudes; the sign is fixed by the term."""
+        if min(self.lead, self.win, self.collision) < 0:
+            raise ValueError("Multi reward coefficients must be nonnegative")
+
+
+def multi_compute(
+    cfg: MultiRewardConfig,
+    event: dict[str, Array],
+    passed: Array,
+    opponent_before: Array,
+    opponent_passed: Array,
+    opponent_racing: Array,
+    pair_contact: Array,
+    n_seq: int,
+) -> dict[str, Array]:
+    """Multi-drone reward components, each (n,).
+
+    Args:
+        cfg: Coefficients.
+        event: The learner's ``events`` of this transition.
+        passed: (n,) learner gates passed after the step.
+        opponent_before: (n,) opponent gates passed before the step.
+        opponent_passed: (n,) opponent gates passed after the step.
+        opponent_racing: (n,) True if the opponent was racing (alive, not finished) before the step.
+        pair_contact: (n,) True if the drones touched each other in this step.
+        n_seq: Number of gates in the course.
+    """
+    gate = event["gates"] > 0
+    # Gate ``passed`` was taken first if the opponent had not reached it before this step.
+    first = jnp.where(
+        opponent_before >= passed, 0.0, jnp.where(opponent_passed >= passed, 0.5, 1.0)
+    )
+    lead = cfg.lead * (gate & opponent_racing) * first
+    opponent_done_before = opponent_before >= n_seq
+    win_share = jnp.where(opponent_done_before, 0.0, jnp.where(opponent_passed >= n_seq, 0.5, 1.0))
+    win = cfg.win * event["finished"] * win_share
+    collision = -cfg.collision * (event["crashed"] & pair_contact)
+    return {
+        "lead": lead.astype(jnp.float32),
+        "win": win.astype(jnp.float32),
+        "collision": collision.astype(jnp.float32),
+    }

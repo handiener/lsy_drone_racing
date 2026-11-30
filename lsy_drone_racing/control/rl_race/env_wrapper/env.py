@@ -121,23 +121,7 @@ class RaceEnv(Env):
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,
         )
-        self._bounds = None
-        if self.cfg.track_bounds:
-            limits = config.env.track.safety_limits
-            device_of = core.data.pos_limit_low.device
-            # The simulator parks a drone on the floor at z = -0.001; a lower limit below 0 would
-            # let it slide along the floor without crashing (the official env uses 0.0).
-            low = np.asarray(limits.pos_limit_low, np.float32)
-            low[2] = max(float(low[2]), 0.0)
-            high = np.asarray(limits.pos_limit_high, np.float32)
-            margin = self.cfg.bounds_margin
-            self._bounds = (jnp.asarray(low + margin), jnp.asarray(high - margin))
-            core.data = core.data.replace(
-                pos_limit_low=jax.device_put(jnp.asarray(low, jnp.float32), device_of),
-                pos_limit_high=jax.device_put(
-                    jnp.asarray(limits.pos_limit_high, jnp.float32), device_of
-                ),
-            )
+        self._bounds = apply_track_bounds(core, config, self.cfg) if self.cfg.track_bounds else None
         if self.cfg.thrust_curve.enabled:
             thrust_curve.install(core)
         # Resets are done here (with path starts), not by the core.
@@ -146,14 +130,7 @@ class RaceEnv(Env):
         self._core = core
         self._template = core.data
         low, high = core.single_action_space.low, core.single_action_space.high
-        action_cfg = self.cfg.action
-        self.action_cfg = ActionConfig(
-            roll_limit_deg=action_cfg.roll_limit_deg,
-            pitch_limit_deg=action_cfg.pitch_limit_deg,
-            yaw_limit_deg=action_cfg.yaw_limit_deg,
-            thrust_min=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_min_fraction),
-            thrust_max=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_max_fraction),
-        )
+        self.action_cfg = physical_action_config(self.cfg.action, low, high)
         self.start_pos = jnp.asarray(np.asarray(config.env.track.drones[0]["pos"], np.float32))
         self._path_start = build_path_start(
             self.cfg.start, core.build_contact_check_fn(), self.start_pos
@@ -334,10 +311,7 @@ class RaceEnv(Env):
 
     def _near_bounds(self, pos: Array, steps: Array) -> Array:
         """(n,) True where the drone is within ``bounds_margin`` of the arena limits."""
-        low, high = self._bounds
-        outside = (pos > high) | (pos < low).at[..., 2].set(False)
-        airborne = steps.reshape(pos.shape[0]) > self.cfg.floor_grace_s * self.freq
-        return jnp.any(outside, axis=-1) | ((pos[..., 2] < low[2]) & airborne)
+        return near_bounds(self._bounds, pos, steps, self.cfg.floor_grace_s * self.freq)
 
     def _battery(self, tc: dict[str, Array] | None) -> Array | None:
         """Battery observation feature, if the layout has one."""
@@ -354,3 +328,45 @@ class RaceEnv(Env):
         )
         data, accepted = self._path_start(data, want_path, path_key)
         return data, ~accepted
+
+
+# Shared with the multi-drone env ---------------------------------------------------------------
+
+
+def apply_track_bounds(core: Any, config: Any, cfg: EnvConfig) -> tuple[Array, Array]:
+    """Install the config's arena limits in ``core``; return the limits shrunk by the margin."""
+    limits = config.env.track.safety_limits
+    device_of = core.data.pos_limit_low.device
+    # The simulator parks a drone on the floor at z = -0.001; a lower limit below 0 would
+    # let it slide along the floor without crashing (the official env uses 0.0).
+    low = np.asarray(limits.pos_limit_low, np.float32)
+    low[2] = max(float(low[2]), 0.0)
+    high = np.asarray(limits.pos_limit_high, np.float32)
+    core.data = core.data.replace(
+        pos_limit_low=jax.device_put(jnp.asarray(low, jnp.float32), device_of),
+        pos_limit_high=jax.device_put(jnp.asarray(high, jnp.float32), device_of),
+    )
+    margin = cfg.bounds_margin
+    return jnp.asarray(low + margin), jnp.asarray(high - margin)
+
+
+def near_bounds(bounds: tuple[Array, Array], pos: Array, steps: Array, grace_steps: float) -> Array:
+    """True where a drone is within the margin of the arena limits; ``pos`` is (n, ..., 3).
+
+    The floor margin only applies after ``grace_steps`` so that takeoffs from the ground count.
+    """
+    low, high = bounds
+    outside = (pos > high) | (pos < low).at[..., 2].set(False)
+    airborne = steps.reshape(steps.shape[:1] + (1,) * (pos.ndim - 2)) > grace_steps
+    return jnp.any(outside, axis=-1) | ((pos[..., 2] < low[2]) & airborne)
+
+
+def physical_action_config(action_cfg: ActionConfig, low: Any, high: Any) -> ActionConfig:
+    """Resolve the thrust fractions of ``action_cfg`` against the env's thrust range."""
+    return ActionConfig(
+        roll_limit_deg=action_cfg.roll_limit_deg,
+        pitch_limit_deg=action_cfg.pitch_limit_deg,
+        yaw_limit_deg=action_cfg.yaw_limit_deg,
+        thrust_min=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_min_fraction),
+        thrust_max=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_max_fraction),
+    )

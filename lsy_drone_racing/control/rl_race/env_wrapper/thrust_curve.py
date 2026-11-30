@@ -80,35 +80,45 @@ def install(core: Any) -> None:
     core._reset = core.build_reset_fn()
 
 
-def sample(key: Array, n: int, cfg: ThrustCurveConfig) -> dict[str, Array]:
-    """Draw per-world parameters (n,) and the noisy rest-voltage reading."""
+def sample(
+    key: Array, n: int, cfg: ThrustCurveConfig, n_drones: int | None = None
+) -> dict[str, Array]:
+    """Draw per-world parameters (n,) and the noisy rest-voltage reading.
+
+    With ``n_drones`` every drone gets its own pack: the arrays then have shape (n, n_drones).
+    """
     k = jax.random.split(key, 4)
+    shape = (n,) if n_drones is None else (n, n_drones)
 
     def uniform(key: Array, bounds: tuple[float, float]) -> Array:
-        return jax.random.uniform(key, (n,), minval=bounds[0], maxval=bounds[1])
+        return jax.random.uniform(key, shape, minval=bounds[0], maxval=bounds[1])
 
     v_rest = uniform(k[1], cfg.v_rest)
     return {
         "tc_gain": uniform(k[0], cfg.gain),
         "tc_v_rest": v_rest,
         "tc_sag": uniform(k[2], cfg.sag),
-        "v_measured": v_rest + cfg.obs_noise_v * jax.random.normal(k[3], (n,)),
+        "v_measured": v_rest + cfg.obs_noise_v * jax.random.normal(k[3], shape),
     }
 
 
 def resample(old: dict[str, Array], new: dict[str, Array], mask: Array) -> dict[str, Array]:
-    """Keep ``old`` parameters except in the worlds flagged by ``mask``."""
-    return {k: jnp.where(mask, new[k], old[k]) for k in old}
+    """Keep ``old`` parameters except in the worlds flagged by ``mask`` (n,)."""
+    return {
+        k: jnp.where(mask.reshape(mask.shape + (1,) * (old[k].ndim - 1)), new[k], old[k])
+        for k in old
+    }
 
 
 def inject(data: Any, values: dict[str, Array]) -> Any:
-    """Write the per-world parameters into the attitude controller's params of ``data``."""
+    """Write per-world (n,) or per-drone (n, n_drones) parameters into the attitude params."""
     sim_data = data.sim_data
     attitude = sim_data.controls.attitude
     n_drones = sim_data.states.pos.shape[1]
     params = dict(attitude.params)
     for key in KEYS:
-        params[key] = jnp.broadcast_to(values[key][:, None], (values[key].shape[0], n_drones))
+        value = values[key] if values[key].ndim == 2 else values[key][:, None]
+        params[key] = jnp.broadcast_to(value, (value.shape[0], n_drones))
     attitude = attitude.replace(params=params)
     return data.replace(
         sim_data=sim_data.replace(controls=sim_data.controls.replace(attitude=attitude))
