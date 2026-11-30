@@ -27,6 +27,56 @@ def normalize(obs: jax.Array, stats: Any) -> jax.Array:
     return result.at[..., 49:].set(jnp.where(obs[..., -1:] > 0, result[..., 49:], 0.0))
 
 
+def scale_opponent_inputs(params: Any, gain: Any) -> Any:
+    """Gate normalized opponent features without modifying the stored parameters.
+
+    Multiplying the eight input-kernel rows is exactly equivalent to multiplying
+    those features after normalization. This also makes exported/frozen actors
+    self-contained, with no training schedule required by their inference code.
+    """
+
+    def scale(path: tuple, value: Any) -> Any:
+        keys = tuple(getattr(key, "key", None) for key in path)
+        if keys[-3:] in [("lstm", gate, "kernel") for gate in ("ii", "if", "ig", "io")]:
+            value = jnp.asarray(value)
+            return value.at[49:57].set(value[49:57] * gain)
+        return value
+
+    return (
+        params[0],
+        jax.tree_util.tree_map_with_path(scale, params[1]),
+        jax.tree_util.tree_map_with_path(scale, params[2]),
+    )
+
+
+@dataclass(frozen=True)
+class OpponentInputSchedule:
+    """Linear feature introduction measured in actor PPO iterations, not transitions."""
+
+    ramp_iterations: int = 512
+    warmup_iterations: int = 0
+    actor_iterations: int = 0
+
+    def __post_init__(self) -> None:
+        """Reject negative lengths or resume progress."""
+        if min(self.ramp_iterations, self.warmup_iterations, self.actor_iterations) < 0:
+            raise ValueError("Opponent input schedule iterations must be nonnegative")
+
+    def gain(self, iterations: Any) -> Any:
+        """Return a device scalar fixed throughout one rollout and its PPO updates."""
+        progress = self.actor_iterations + jnp.maximum(iterations - self.warmup_iterations, 0)
+        return jnp.clip(progress / self.ramp_iterations, 0.0, 1.0) if self.ramp_iterations else 1.0
+
+    def record(self, iterations: int) -> dict:
+        """Save progress on the host without downloading a scalar from the device."""
+        progress = self.actor_iterations + max(iterations - self.warmup_iterations, 0)
+        return dict(
+            ramp_iterations=self.ramp_iterations,
+            actor_iterations=progress,
+            gain=min(progress / self.ramp_iterations, 1.0) if self.ramp_iterations else 1.0,
+        )
+
+
 class LSTMHead(nn.Module):
     hidden_size: int
     layers: tuple[int, ...]
@@ -150,9 +200,15 @@ def inference(
 
 
 def make_inference_fn(networks: RecurrentNetworks, **kwargs: Any) -> Any:
-    def make_policy(params: Any, deterministic: bool = False) -> Any:
+    def make_policy(
+        params: Any, deterministic: bool = False, opponent_input_gain: Any = 1.0
+    ) -> Any:
+        effective = scale_opponent_inputs(params, opponent_input_gain)
+
         def policy(obs: jax.Array, carry: Any, key: jax.Array) -> Any:
-            return inference(networks, params, obs, carry, key, deterministic)
+            memory, action, extras = inference(networks, effective, obs, carry, key, deterministic)
+            extras["opponent_input_gain"] = jnp.broadcast_to(opponent_input_gain, obs.shape[:-1])
+            return memory, action, extras
 
         policy.hidden_size = networks.hidden_size
         return policy

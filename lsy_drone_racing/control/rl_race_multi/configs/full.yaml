@@ -24,6 +24,11 @@ race_time: 0.05
 pretrain_max_steps: 2013265920
 race_steps: 2516582400
 multi_steps: 2684354560
+# Multi-only defaults; Dense/Sparse solo rewards and dynamics are unaffected.
+multi_reward: competitive_sparse
+multi_sim_to_real: estimator_mix
+opponent_input_ramp_iterations: 512
+fixed_opponent_fraction: 0.25
 switch_success: 0.3
 sparse_switch_success: 0.7
 eval_every_steps: 167772160

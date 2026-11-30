@@ -26,6 +26,7 @@ from lsy_drone_racing.control.rl_race_multi.network import (
     NetworkConfig,
     make_inference_fn,
     normalize,
+    scale_opponent_inputs,
     zeros,
 )
 from lsy_drone_racing.control.rl_race_multi.recurrent import (
@@ -112,11 +113,11 @@ class ToyRace:
         )
 
 
-def trajectory(length=5):
+def trajectory(length=5, gain=1.0):
     config, net, params = model()
     env = ToyRace()
     state = env.reset(jax.random.split(jax.random.PRNGKey(4), 2))
-    policy = make_inference_fn(net)(params)
+    policy = make_inference_fn(net)(params, opponent_input_gain=gain)
     state, data = generate_unroll(
         env, state, policy, jax.random.PRNGKey(5), length, ("truncation",)
     )
@@ -258,6 +259,23 @@ def test_ppo_sequence_loss_has_finite_gradients_and_updates_both_networks():
     np.testing.assert_allclose(metrics["kl_mean"], 4 * np.log1p(1e-5), atol=1e-6)
 
 
+@pytest.mark.parametrize("gain", [0.0, 0.35, 1.0])
+def test_ppo_recomputation_uses_rollout_gain_including_value_bootstrap(gain):
+    _, net, params, _, _, data = trajectory(gain=gain)
+    batch = jax.tree.map(lambda x: jnp.swapaxes(x, 0, 1), data)
+    effective = scale_opponent_inputs(params, gain)
+    extras = dict(batch.extras["policy_extras"])
+    assert np.all(np.asarray(extras.pop("opponent_input_gain")) == gain)
+    reference = batch._replace(extras=dict(batch.extras, policy_extras=extras))
+    key = jax.random.PRNGKey(17)
+    actual = compute_ppo_loss(PPONetworkParams(params[1], params[2]), params[0], batch, key, net)
+    expected = compute_ppo_loss(
+        PPONetworkParams(effective[1], effective[2]), params[0], reference, key, net
+    )
+    for a, b in zip(jax.tree.leaves(actual), jax.tree.leaves(expected)):
+        np.testing.assert_allclose(a, b, atol=1e-6)
+
+
 def test_sequence_shuffle_preserves_time_order():
     _, _, _, _, _, data = trajectory()
     batched = jax.tree.map(lambda x: jnp.swapaxes(x, 0, 1), data)
@@ -324,6 +342,54 @@ def test_checkpoint_league_validation_sampling_and_frozen_slots(tmp_path):
     bad = dict(env["action"], roll_limit_deg=85)
     with pytest.raises(ValueError, match="action"):
         checkpoint.load(path, config.metadata(), bad)
+
+
+def test_league_preserves_each_saved_gain_and_never_applies_it_twice(tmp_path):
+    config, _, params = model()
+    env = asdict(EnvConfig(hidden_size=8))
+    solo = tmp_path / "solo.pkl"
+    checkpoint.save(params, solo, network=config.metadata(), env=env, stage="race", steps=0)
+    weights = tmp_path / "weights"
+    weights.mkdir()
+    source = weights / "multi.pkl"
+    checkpoint.save(
+        params,
+        source,
+        network=config.metadata(),
+        env=env,
+        stage="multi",
+        steps=100,
+        metadata=dict(
+            opponent_input_schedule=dict(ramp_iterations=512, actor_iterations=128, gain=0.25)
+        ),
+    )
+    pool = League(
+        str(solo),
+        config.metadata(),
+        env["action"],
+        tmp_path / "league",
+        capacity=3,
+        weights_dir=weights,
+    )
+    frozen = checkpoint.load(pool.entries[1]["checkpoint"])
+    # Portable pool copies contain raw weights and the original saved schedule.
+    for before, after in zip(jax.tree.leaves(params), jax.tree.leaves(frozen["params"])):
+        np.testing.assert_array_equal(before, after)
+    replay = League(
+        str(solo),
+        config.metadata(),
+        env["action"],
+        tmp_path / "replay",
+        capacity=3,
+        manifest=str(tmp_path / "league/manifest.json"),
+    )
+    effective = scale_opponent_inputs(params, 0.25)
+    for item in (pool, replay):
+        for before, after in zip(jax.tree.leaves(effective), jax.tree.leaves(item.models[1])):
+            np.testing.assert_array_equal(before, after)
+        actor = item.packed()["banks"][0]["actor"]
+        for before, after in zip(jax.tree.leaves(effective[1]), jax.tree.leaves(actor)):
+            np.testing.assert_array_equal(before, after[1])
 
 
 @pytest.mark.parametrize("timeout,expected", [(True, 0.15625), (False, 0.0)])

@@ -14,7 +14,8 @@
 
 # MODIFIED COPY: google/brax c8605294264a7b7546268adbb4beabc9eb624000.
 # Recurrent rollout/loss/evaluation adapters, post-update normalization, league
-# host snapshot hook and optional fixed-size host epochs; optimizer/PPO loops retained.
+# host snapshot hook, compact host logging and optional fixed-size host epochs;
+# optimizer/PPO loops retained.
 
 """Proximal policy optimization training.
 
@@ -51,6 +52,37 @@ Metrics = types.Metrics
 _PMAP_AXIS_NAME = 'i'
 
 
+def _compact_episode_metrics(episode_metrics, dones, buffer_size=100):
+  """Select the last completed episodes on device, matching the logger's bounded deque."""
+  flat = dones.reshape(-1).astype(bool)
+  indices = flat.size - 1 - jnp.nonzero(
+      flat[::-1], size=buffer_size, fill_value=flat.size
+  )[0][::-1]
+  valid = indices >= 0
+  metrics = jax.tree.map(lambda x: x.reshape(-1)[jnp.maximum(indices, 0)], episode_metrics)
+  return metrics, valid
+
+
+class _EpisodeMetricsLogger(metric_logger.EpisodeMetricsLogger):
+  """Consume compact device summaries with NumPy only inside the host callback."""
+
+  def update_compact_metrics(self, episode_metrics, dones, train_metrics, rollout_steps):
+    self._num_steps += int(rollout_steps)
+    done = np.asarray(dones, dtype=bool)
+    if np.any(done):
+      lengths = np.asarray(episode_metrics['length'])[done]
+      for name, metric in episode_metrics.items():
+        values = np.asarray(metric)[done]
+        if name.endswith('_per_step'):
+          values = values / (lengths + 1e-8)
+        self._ep_metrics_buffer[name].extend(values.tolist())
+    for name, metric in train_metrics.items():
+      self._train_metrics_buffer[name].extend(np.asarray(metric).reshape(-1).tolist())
+    if self._num_steps - self._last_log_steps >= self._steps_between_logging:
+      self.log_metrics()
+      self._last_log_steps = self._num_steps
+
+
 @flax.struct.dataclass
 class TrainingState:
   """Contains training state for the learner."""
@@ -59,6 +91,7 @@ class TrainingState:
   params: ppo_losses.PPONetworkParams
   normalizer_params: running_statistics.RunningStatisticsState
   env_steps: types.UInt64
+  ppo_iterations: jax.Array
 
 
 def _unpmap(v):
@@ -244,6 +277,7 @@ def train(
     iterations_per_epoch: int | None = None,
     eval_every_steps: int | None = None,
     optimizer_override: Optional[optax.GradientTransformation] = None,  # rl_race: hook
+    opponent_input_schedule: Optional[Any] = None,
 ):
   """PPO training.
 
@@ -471,6 +505,13 @@ def train(
       use_distributional_critic=use_distributional_critic,
   )
 
+  def policy_at(step: int) -> Callable:
+    """Bind callbacks and returned inference to the current feature gain."""
+    if opponent_input_schedule is None:
+      return make_policy
+    gain = opponent_input_schedule.record(step // env_step_per_training_step)['gain']
+    return functools.partial(make_policy, opponent_input_gain=gain)
+
   # Optimizer.
   base_optimizer = optax.adam(learning_rate=learning_rate)
   lr_schedule = learning_rate_schedule or ppo_optimizer.LRSchedule.NONE
@@ -513,7 +554,7 @@ def train(
   )
 
   steps_between_logging = training_metrics_steps or env_step_per_training_step
-  metrics_aggregator = metric_logger.EpisodeMetricsLogger(
+  metrics_aggregator = _EpisodeMetricsLogger(
       steps_between_logging=steps_between_logging,
       progress_fn=progress_fn,
   )
@@ -589,11 +630,15 @@ def train(
     training_state, state, key = carry
     key_sgd, key_generate_unroll, new_key = jax.random.split(key, 3)
 
+    gain = (
+        opponent_input_schedule.gain(training_state.ppo_iterations)
+        if opponent_input_schedule is not None else 1.0
+    )
     policy = make_policy((
         training_state.normalizer_params,
         training_state.params.policy,
         training_state.params.value,
-    ))
+    ), opponent_input_gain=gain)
 
     def f(carry, unused_t):
       current_state, current_key = carry
@@ -661,14 +706,20 @@ def train(
         params=params,
         normalizer_params=normalizer_params,
         env_steps=training_state.env_steps + env_step_per_training_step,
+        ppo_iterations=training_state.ppo_iterations + 1,
     )
 
     if log_training_metrics:  # log unroll metrics
-      jax.debug.callback(
-          metrics_aggregator.update_episode_metrics,
+      compact, done = _compact_episode_metrics(
           data.extras['state_extras']['episode_metrics'],
           data.extras['state_extras']['episode_done'],
+      )
+      jax.debug.callback(
+          metrics_aggregator.update_compact_metrics,
+          compact,
+          done,
           metrics,
+          jnp.array(data.discount.size, jnp.int32),
       )
 
     return (new_training_state, state, new_key), metrics
@@ -739,6 +790,7 @@ def train(
           mode=normalize_observations_mode,
       ),
       env_steps=types.UInt64(hi=0, lo=0),
+      ppo_iterations=jnp.array(0, jnp.int32),
   )
 
   if restore_checkpoint_path is not None:
@@ -763,7 +815,7 @@ def train(
 
   if num_timesteps == 0:
     return (
-        make_policy,
+        policy_at(0),
         (
             training_state.normalizer_params,
             training_state.params.policy,
@@ -817,6 +869,10 @@ def train(
             training_state.params.value,
         )),
         training_metrics={},
+        opponent_input_gain=(
+            opponent_input_schedule.record(0)["gain"]
+            if opponent_input_schedule is not None else 1.0
+        ),
     )
     logging.info(metrics)
     progress_fn(0, metrics)
@@ -827,7 +883,7 @@ def train(
       training_state.params.policy,
       training_state.params.value,
   ))
-  policy_params_fn(current_step, make_policy, params)
+  policy_params_fn(current_step, policy_at(current_step), params)
 
   for it in range(num_evals_after_init):
     logging.info('starting iteration %s %s', it, time.time() - xt)
@@ -858,7 +914,7 @@ def train(
         training_state.params.value,
     ))
 
-    policy_params_fn(current_step, make_policy, params)
+    policy_params_fn(current_step, policy_at(current_step), params)
     if hasattr(environment, "update_league_state"):
       env_state = environment.update_league_state(env_state, params, current_step)
 
@@ -884,6 +940,10 @@ def train(
         metrics = evaluator.run_evaluation(
             params,
             training_metrics,
+            opponent_input_gain=(
+                opponent_input_schedule.record(current_step // env_step_per_training_step)["gain"]
+                if opponent_input_schedule is not None else 1.0
+            ),
         )
       logging.info(metrics)
       progress_fn(current_step, metrics)
@@ -905,4 +965,4 @@ def train(
   ))
   logging.info('total steps: %s', total_steps)
   pmap.synchronize_hosts()
-  return (make_policy, params, metrics)
+  return (policy_at(total_steps), params, metrics)

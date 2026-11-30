@@ -1,5 +1,7 @@
 """Sweep adapter runs one trial and attaches reproducible outputs without network calls."""
 
+import inspect
+import itertools
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +10,100 @@ import pytest
 
 from lsy_drone_racing.control.rl_race_multi import sweep
 from lsy_drone_racing.control.rl_race_multi import train as training
+
+
+@pytest.mark.parametrize(
+    "plan_name,trial_count,minibatch_tokens,iteration_transitions",
+    [("architecture.yaml", 80, 32_768, 131_072), ("scaling.yaml", 16, 65_536, 262_144)],
+)
+def test_sweep_grids_forward_all_trials_with_valid_execution_shapes(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    plan_name: str,
+    trial_count: int,
+    minibatch_tokens: int,
+    iteration_transitions: int,
+) -> None:
+    import yaml
+
+    from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
+
+    plan = yaml.safe_load((sweep.RL_DIR / "sweeps" / plan_name).read_text())
+    fields = plan["parameters"]
+    variants = [v.get("values", [v.get("value")]) for v in fields.values()]
+    configs = [dict(zip(fields, values)) for values in itertools.product(*variants)]
+    assert plan["method"] == "grid" and len(configs) == plan["run_cap"] == trial_count
+    calls = []
+    original_signature = inspect.signature(training.train)
+
+    def train(**kwargs: object) -> str:
+        args = dict(original_signature.bind(**kwargs).arguments)
+        assert args["end_stage"] == "race" and args["stop_on_success"] is False
+        assert args["batch_size"] * args["num_minibatches"] % args["num_envs"] == 0
+        tokens = args["batch_size"] * args["unroll_length"]
+        transitions = tokens * args["num_minibatches"]
+        assert tokens == minibatch_tokens and transitions == iteration_transitions
+        for key in ["pretrain_max_steps", "race_steps", "eval_every_steps"]:
+            assert args[key] % transitions == 0, key
+        # Resource scaling must not silently reduce PPO/optimizer update budgets.
+        assert args["pretrain_max_steps"] // transitions == 4800
+        assert args["race_steps"] // transitions == 24_000
+        assert args["eval_every_steps"] // transitions == 400
+        updates = args["num_minibatches"] * args["num_updates_per_batch"]
+        assert updates == 16
+        assert args["critic_only_iterations"] * updates == 1280
+        architecture = NetworkConfig(
+            tuple(args["policy_layers"]),
+            tuple(args["value_layers"]),
+            args["activation"],
+            hidden_size=args["hidden_size"],
+        )
+        assert architecture.metadata()["observation_dim"] == 57
+        calls.append(
+            (
+                args["hidden_size"],
+                tuple(args["policy_layers"]),
+                args["unroll_length"],
+                args["reference_path"],
+                args["seed"],
+                args["num_envs"],
+                args["batch_size"],
+            )
+        )
+        output = Path(args["output_root"]) / args["run_name"]
+        output.mkdir(parents=True)
+        weight = output / "race_final.pkl"
+        weight.write_bytes(b"test")
+        (output / "final_evaluation.json").write_text(
+            json.dumps(dict(stage="race", checkpoint=str(weight), balanced_score=10.0))
+        )
+        (output / "settings.json").write_text(json.dumps(args))
+        for name in ["stages.json", "race_config.json"]:
+            (output / name).write_text("{}")
+        return str(output)
+
+    train.__signature__ = original_signature
+    monkeypatch.setattr(training, "train", train)
+    monkeypatch.setenv("WANDB_DIR", str(tmp_path / "wandb"))
+    monkeypatch.setattr(sweep, "RL_DIR", tmp_path)
+    monkeypatch.setattr(
+        sweep.wandb, "Artifact", lambda *a, **k: SimpleNamespace(add_file=lambda *a, **k: None)
+    )
+    for i, config in enumerate(configs):
+        config["output_root"] = str(tmp_path)
+        run = SimpleNamespace(
+            config=config,
+            id=f"trial{i}",
+            sweep_id="capacity",
+            summary=WandbSummary(),
+            log=lambda x: None,
+            log_artifact=lambda x: None,
+            finish=lambda **kwargs: None,
+        )
+        monkeypatch.setattr(sweep.wandb, "init", lambda **kwargs: run)
+        sweep.run_trial()
+        assert run.summary["training_complete"] is True
+    assert len(set(calls)) == len(configs)
 
 
 class WandbSummary(dict):

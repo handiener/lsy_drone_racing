@@ -1,17 +1,55 @@
-# Shared training defaults; only the selected stages and sampled parameters differ.
-name: recurrent-architecture
+# 80 solo-LSTM trials: 64 architecture trials + 16 matched long-TBPTT/world controls.
+# 16 GB target profile; the longest sequence also uses a matched 1,024-world control.
+# Every trial collects 131,072 transitions/iteration and 32,768 tokens/minibatch.
+# Recurrent carry persists between segments: unroll_length limits gradient history,
+# not the maximum duration of the model's memory. No official TOML is changed.
+name: recurrent-solo-capacity-16gb
 program: lsy_drone_racing/control/rl_race_multi/sweep.py
-method: random
-run_cap: 12
-metric: {name: final/leaderboard_score, goal: minimize}
+method: grid
+run_cap: 80
+metric: {name: final/balanced_score, goal: minimize}
 command: ["${env}", pixi, run, -e, gpu, python, -m, lsy_drone_racing.control.rl_race_multi.sweep]
 parameters:
   config_file: {value: lsy_drone_racing/control/rl_race_multi/configs/full.yaml}
-  # pretrain = Dense only; race = Dense + Sparse; multi = complete curriculum.
   end_stage: {value: race}
+  # Dense still requires its success gate; Sparse runs its full budget for comparison.
+  stop_on_success: {value: false}
   reference_path: {values: [hermite, dynamic]}
   seed: {values: [1, 2]}
-  hidden_size: {values: [128, 256]}
-  policy_layers: {values: [[256, 256], [512, 512], [256, 256, 256]]}
-  value_layers: {values: [[256, 256], [512, 512], [256, 256, 256]]}
-  sweep_trial_count: {value: 12}
+  num_envs: {value: 2048}
+  num_minibatches: {value: 4}
+  # 4,800 / 24,000 PPO iterations; 16 optimizer updates per iteration.
+  # Sparse matches the successful single-MLP budget of 384,000 optimizer updates.
+  pretrain_max_steps: {value: 629145600}
+  race_steps: {value: 3145728000}
+  # Same 400-iteration evaluation/checkpoint cadence across resource profiles.
+  eval_every_steps: {value: 52428800}
+  num_eval_envs: {value: 64}
+  final_eval_episodes: {value: 128}
+  final_eval_seeds: {value: [510000, 520000]}
+  final_eval_batch_size: {value: 64}
+  experiment:
+    values:
+      - {name: h128_head256_t32, hidden_size: 128, policy_layers: [256, 256], value_layers: [256, 256], unroll_length: 32, batch_size: 1024}
+      - {name: h128_head256_t64, hidden_size: 128, policy_layers: [256, 256], value_layers: [256, 256], unroll_length: 64, batch_size: 512}
+      - {name: h256_head256_t32, hidden_size: 256, policy_layers: [256, 256], value_layers: [256, 256], unroll_length: 32, batch_size: 1024}
+      - {name: h256_head256_t64, hidden_size: 256, policy_layers: [256, 256], value_layers: [256, 256], unroll_length: 64, batch_size: 512}
+      - {name: h256_head512_t32, hidden_size: 256, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 32, batch_size: 1024}
+      - {name: h256_head512_t64, hidden_size: 256, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 64, batch_size: 512}
+      - {name: h512_head256_t32, hidden_size: 512, policy_layers: [256, 256], value_layers: [256, 256], unroll_length: 32, batch_size: 1024}
+      - {name: h512_head256_t64, hidden_size: 512, policy_layers: [256, 256], value_layers: [256, 256], unroll_length: 64, batch_size: 512}
+      - {name: h512_head512_t32, hidden_size: 512, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 32, batch_size: 1024}
+      - {name: h512_head512_t64, hidden_size: 512, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 64, batch_size: 512}
+      # Head-depth controls; LSTM depth stays fixed at one recurrent layer.
+      - {name: h256_head256x1_t32, hidden_size: 256, policy_layers: [256], value_layers: [256], unroll_length: 32, batch_size: 1024}
+      - {name: h256_head256x1_t64, hidden_size: 256, policy_layers: [256], value_layers: [256], unroll_length: 64, batch_size: 512}
+      - {name: h256_head256x3_t32, hidden_size: 256, policy_layers: [256, 256, 256], value_layers: [256, 256, 256], unroll_length: 32, batch_size: 1024}
+      - {name: h256_head256x3_t64, hidden_size: 256, policy_layers: [256, 256, 256], value_layers: [256, 256, 256], unroll_length: 64, batch_size: 512}
+      - {name: h512_head512x1_t32, hidden_size: 512, policy_layers: [512], value_layers: [512], unroll_length: 32, batch_size: 1024}
+      - {name: h512_head512x1_t64, hidden_size: 512, policy_layers: [512], value_layers: [512], unroll_length: 64, batch_size: 512}
+      # Compare T64/T128 at the same world count, and E1024/E2048 at the same T64.
+      - {name: h256_head512_t64_e1024, hidden_size: 256, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 64, batch_size: 512, num_envs: 1024}
+      - {name: h256_head512_t128_e1024, hidden_size: 256, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 128, batch_size: 256, num_envs: 1024}
+      - {name: h512_head512_t64_e1024, hidden_size: 512, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 64, batch_size: 512, num_envs: 1024}
+      - {name: h512_head512_t128_e1024, hidden_size: 512, policy_layers: [512, 512], value_layers: [512, 512], unroll_length: 128, batch_size: 256, num_envs: 1024}
+  sweep_trial_count: {value: 80}

@@ -1,11 +1,11 @@
 """Two physical drones, one learner, frozen opponents; no official environment changes.
 
-Training ends on the first crash/finish or world timeout. Only a genuine first
-completion is a win; an opponent crash alone is NOT a learner win. Official
-full-race evaluation uses MultiDroneRaceEnv separately (see evaluation.py).
+New reward profiles end training at the learner's own terminal event or deadline;
+opponent failure never interrupts a live learner. Official evaluation waits for
+both agents. Archived profiles retain their first-event training rules.
 """
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ from . import rewards
 from .actions import to_command
 from .env import METRICS, EnvConfig, RaceEnv, load_track
 from .observations import encode
+from .sim_to_real import SimToReal, SimToRealConfig
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config/multi_new_level2.toml"
 MIN_START_DISTANCE_M = 0.22  # Horizontal center separation; cf21B box diagonal is about 0.20 m.
@@ -37,6 +38,8 @@ MULTI_METRICS = (
     "opponent_out_of_bounds",
     "opponent_solo",
     "outcome_done",
+    "unresolved",
+    "r_timeout",
 )
 
 
@@ -49,7 +52,20 @@ def outcome(finished: Any, crashed: Any, timeout: Any) -> tuple:
     return done, win, loss, draw
 
 
+def completion_outcome(finish_times: Any, crashed: Any, timeout: Any, full_race: bool) -> tuple:
+    """Complete to win; a learner crash before the opponent ends has an unresolved outcome."""
+    ended = jnp.isfinite(finish_times) | crashed
+    done = (jnp.all(ended, axis=1) if full_race else ended[:, 0]) | timeout
+    win = done & jnp.isfinite(finish_times[:, 0]) & (finish_times[:, 0] < finish_times[:, 1])
+    loss = done & jnp.isfinite(finish_times[:, 1]) & (finish_times[:, 1] < finish_times[:, 0])
+    unresolved = done & crashed[:, 0] & ~ended[:, 1] & ~timeout
+    draw = done & ~win & ~loss & ~unresolved
+    return done, win, loss, draw, unresolved
+
+
 class MultiRaceEnv(RaceEnv):
+    """Shared two-drone physics with frozen opponents and per-drone sim-to-real profiles."""
+
     def __init__(
         self,
         n_envs: int,
@@ -66,6 +82,9 @@ class MultiRaceEnv(RaceEnv):
         fixed_opponent: int | None = None,
         deterministic_opponent: bool = True,
     ):
+        """Construct both drones with the same profile distribution and independent samples."""
+        if cfg.sim_to_real is None:
+            cfg = replace(cfg, sim_to_real=SimToRealConfig("estimator_mix"))
         self.cfg, self.n_envs, self.league, self.network = cfg, int(n_envs), league, network
         self.seed = seed
         self.config_path = Path(config_path or DEFAULT_CONFIG).resolve()
@@ -90,6 +109,9 @@ class MultiRaceEnv(RaceEnv):
             device=device,
         )
         self._core.settings = self._core.settings.replace(autoreset=False)
+        self._s2r = (
+            SimToReal(self._core, cfg.sim_to_real) if cfg.sim_to_real.preset != "none" else None
+        )
         self._template = self._core.data
         low, high = self._core.single_action_space.low[0], self._core.single_action_space.high[0]
         self.action_cfg = cfg.action.with_thrust_bounds(float(low[3]), float(high[3]))
@@ -180,11 +202,15 @@ class MultiRaceEnv(RaceEnv):
             )
         return race_core._reset_env_data(data, mask)
 
-    def _features(self, data: Any, previous: Any, solo_opponent: Any) -> tuple:
+    def _features(self, data: Any, previous: Any, solo_opponent: Any, perturb: Any = None) -> tuple:
         raw = race_core.obs(data)
+        if perturb is not None:
+            raw = self._s2r.observe(raw, perturb)
         a = {k: v[:, 0] for k, v in raw.items()}
         b = {k: v[:, 1] for k, v in raw.items()}
         alive = ~data.disabled_drones
+        if self.cfg.multi_reward is not None:
+            alive &= data.n_gates_passed < self.n_seq
         ego = encode(a, previous[:, 0], self.cfg.obs, b, alive[:, 1])
         opponent = encode(b, previous[:, 1], self.cfg.obs, a, alive[:, 0] & ~solo_opponent)
         return ego, opponent
@@ -195,7 +221,8 @@ class MultiRaceEnv(RaceEnv):
         p = self.league.probabilities(pool)
         return jax.random.choice(key, self.league.capacity, (self.n_envs,), p=p)
 
-    def reset(self, rng: Any) -> State:
+    def reset(self, rng: Any, fixed_opponent: Any = None) -> State:
+        """Reset all worlds, opponent memory and each drone's observation history."""
         key, sim_key, swap_key, opp_key = jax.random.split(rng[0], 4)
         data = self._template
         data = data.replace(
@@ -204,10 +231,21 @@ class MultiRaceEnv(RaceEnv):
             )
         )
         data = self._reset_worlds(data, jnp.ones(self.n_envs, bool), swap_key)
+        perturb = None
+        if self._s2r is not None:
+            key, perturb_key = jax.random.split(key)
+            perturb = self._s2r.update(
+                None, race_core.obs(data), jnp.ones(self.n_envs, bool), perturb_key
+            )
+            data = self._s2r.apply(data, perturb)
         pool = self.league.packed()
-        index = self._sample(opp_key, pool)
+        index = (
+            self._sample(opp_key, pool)
+            if fixed_opponent is None
+            else jnp.full((self.n_envs,), fixed_opponent, jnp.int32)
+        )
         prev = jnp.zeros((self.n_envs, 2, 4))
-        obs, opp = self._features(data, prev, pool["solo"][index])
+        obs, opp = self._features(data, prev, pool["solo"][index], perturb)
         z = jnp.zeros(self.n_envs)
         metrics = {k: z for k in (*METRICS, *MULTI_METRICS)}
         info = dict(
@@ -230,9 +268,14 @@ class MultiRaceEnv(RaceEnv):
             league=pool,
             episode_metrics=dict(sum_reward=z, length=z, **metrics),
         )
+        if perturb is not None:
+            info["sim_to_real"] = perturb
+        if fixed_opponent is not None:
+            info["evaluation_opponent"] = fixed_opponent
         return State(pipeline_state=data, obs=obs, reward=z, done=z, metrics=metrics, info=info)
 
     def step(self, state: State, action: Any) -> State:
+        """Apply both policies in one physical world and reset finished worlds only."""
         info = state.info
         pool, index = info["league"], info["opponent_index"]
         key, opp_key, swap_key, sample_key = jax.random.split(info["rng"], 4)
@@ -256,44 +299,91 @@ class MultiRaceEnv(RaceEnv):
         finished = (passed >= self.n_seq) & (before < self.n_seq)
         crashed = data.disabled_drones & ~(passed >= self.n_seq)
         timeout = data.steps >= self.cfg.max_episode_steps
-        done, win, loss, draw = outcome(finished, crashed, timeout)
         finish_times = jnp.where(finished, data.steps[:, None] / self.freq, info["finish_times"])
-        if self.full_race:
-            ended = data.disabled_drones | (passed >= self.n_seq)
-            done = jnp.all(ended, axis=1) | timeout
-            win = (
-                done & jnp.isfinite(finish_times[:, 0]) & (finish_times[:, 0] < finish_times[:, 1])
+        if self.cfg.multi_reward is not None:
+            done, win, loss, draw, unresolved = completion_outcome(
+                finish_times, crashed, timeout, self.full_race
             )
-            loss = (
-                done & jnp.isfinite(finish_times[:, 1]) & (finish_times[:, 1] < finish_times[:, 0])
-            )
-            draw = done & ~win & ~loss
+        else:
+            done, win, loss, draw = outcome(finished, crashed, timeout)
+            if self.full_race:
+                ended = data.disabled_drones | (passed >= self.n_seq)
+                done = jnp.all(ended, axis=1) | timeout
+                win = (
+                    done
+                    & jnp.isfinite(finish_times[:, 0])
+                    & (finish_times[:, 0] < finish_times[:, 1])
+                )
+                loss = (
+                    done
+                    & jnp.isfinite(finish_times[:, 1])
+                    & (finish_times[:, 1] < finish_times[:, 0])
+                )
+                draw = done & ~win & ~loss
+            unresolved = jnp.zeros_like(done)
         crash_event = crashed & ~prev.disabled_drones
-        # An opponent event ends the learner trajectory too, with a real terminal
-        # outcome; only pure time limits bootstrap the physical terminal state.
+        # Archived profiles bootstrap a time-limit cut; new profiles have a hard deadline.
         trunc = timeout & ~jnp.any(finished | crashed, axis=1)
+        timed_out = timeout & ~finished[:, 0] & ~crashed[:, 0] & (before[:, 0] < self.n_seq)
         event = rewards.events(before[:, 0], passed[:, 0], crash_event[:, 0], self.n_seq)
         seconds = data.steps.astype(jnp.float32) / self.freq
-        reward, parts = rewards.compute(
-            self.cfg.reward,
-            event,
-            data.sim_data.states.ang_vel[:, 0],
-            jnp.zeros(self.n_envs),
-            seconds,
-        )
         delta = (passed - before).astype(jnp.float32)
-        reward, parts = rewards.competitive(
-            self.cfg.reward,
-            parts,
-            delta[:, 0],
-            (delta[:, 0] - delta[:, 1]) / self.n_seq,
-            jnp.linalg.norm(positions[:, 1] - positions[:, 0], axis=-1),
-            pair.astype(jnp.float32),
-            win.astype(float),
-            loss.astype(float),
-            draw.astype(float),
-        )
-        terminal, _ = self._features(data, joint, pool["solo"][index])
+        if self.cfg.multi_reward is not None:
+            progress, first, rank = rewards.race_geometry(
+                data.gates_pos,
+                data.gate_sequence,
+                before,
+                passed,
+                prev.sim_data.states.pos,
+                positions,
+                delta,
+            )
+            active = ~prev.disabled_drones[:, 0] & (before[:, 0] < self.n_seq)
+            opponent_active = ~data.disabled_drones[:, 1] & (passed[:, 1] < self.n_seq)
+            win_on_finish = finish_times[:, 0] < finish_times[:, 1]
+            reward, parts = rewards.multi_compute(
+                self.cfg.multi_reward,
+                event,
+                data.sim_data.states.ang_vel[:, 0],
+                progress,
+                first,
+                rank,
+                jnp.linalg.norm(positions[:, 1] - positions[:, 0], axis=-1),
+                jnp.linalg.norm(data.sim_data.states.vel[:, 0], axis=-1),
+                pair,
+                win_on_finish,
+                timed_out,
+                active,
+                opponent_active,
+            )
+            # The 25 s race deadline is a terminal failure, not an artificial rollout cut.
+            trunc = jnp.zeros_like(done)
+        else:
+            _, parts = rewards.compute(
+                self.cfg.reward,
+                event,
+                data.sim_data.states.ang_vel[:, 0],
+                jnp.zeros(self.n_envs),
+                seconds,
+            )
+            reward, parts = rewards.competitive(
+                self.cfg.reward,
+                parts,
+                delta[:, 0],
+                (delta[:, 0] - delta[:, 1]) / self.n_seq,
+                jnp.linalg.norm(positions[:, 1] - positions[:, 0], axis=-1),
+                pair.astype(jnp.float32),
+                win.astype(float),
+                loss.astype(float),
+                draw.astype(float),
+            )
+        perturb = info.get("sim_to_real")
+        if self._s2r is not None:
+            key, perturb_key = jax.random.split(key)
+            perturb = self._s2r.update(
+                perturb, race_core.obs(data), jnp.zeros_like(done), perturb_key
+            )
+        terminal, _ = self._features(data, joint, pool["solo"][index], perturb)
         outside = (
             jnp.any((positions < data.pos_limit_low) | (positions > data.pos_limit_high), axis=-1)
             & crash_event
@@ -302,11 +392,12 @@ class MultiRaceEnv(RaceEnv):
             gates=event["gates"].astype(float),
             finished=finished[:, 0].astype(float),
             crashed=crash_event[:, 0].astype(float),
-            timeout=trunc.astype(float),
+            timeout=(timed_out if self.cfg.multi_reward is not None else trunc).astype(float),
             official_done=done.astype(float),
             success=finished[:, 0].astype(float),
             lap_time=finished[:, 0] * seconds,
-            **{f"r_{k}": v for k, v in parts.items()},
+            **{f"r_{k}": parts[k] for k in rewards.COMPONENTS},
+            r_timeout=parts.get("timeout", jnp.zeros(self.n_envs)),
             win=win.astype(float),
             loss=loss.astype(float),
             draw=draw.astype(float),
@@ -317,6 +408,7 @@ class MultiRaceEnv(RaceEnv):
             opponent_out_of_bounds=outside[:, 1].astype(float),
             opponent_solo=done.astype(float) * pool["solo"][index],
             outcome_done=done.astype(float),
+            unresolved=unresolved.astype(float),
         )
         keep = 1 - info["episode_done"]
         episode = {k: v * keep for k, v in info["episode_metrics"].items()}
@@ -325,9 +417,20 @@ class MultiRaceEnv(RaceEnv):
         for k, v in metrics.items():
             episode[k] += v
         reset = self._reset_worlds(data, done, swap_key)
-        next_index = jnp.where(done, self._sample(sample_key, pool), index)
+        if self._s2r is not None:
+            key, perturb_key = jax.random.split(key)
+            perturb = self._s2r.update(
+                perturb, race_core.obs(reset), done, perturb_key, advance=False
+            )
+            reset = self._s2r.apply(reset, perturb)
+        sampled = (
+            jnp.full((self.n_envs,), info["evaluation_opponent"], jnp.int32)
+            if "evaluation_opponent" in info
+            else self._sample(sample_key, pool)
+        )
+        next_index = jnp.where(done, sampled, index)
         previous = jnp.where(done[:, None, None], 0.0, jnp.clip(joint, -1.0, 1.0))
-        obs, opponent_obs = self._features(reset, previous, pool["solo"][next_index])
+        obs, opponent_obs = self._features(reset, previous, pool["solo"][next_index], perturb)
         next_info = dict(
             info,
             rng=key,
@@ -343,6 +446,8 @@ class MultiRaceEnv(RaceEnv):
             episode_done=done.astype(float),
             episode_metrics=episode,
         )
+        if perturb is not None:
+            next_info["sim_to_real"] = perturb
         return State(
             pipeline_state=reset,
             obs=obs,
@@ -353,6 +458,7 @@ class MultiRaceEnv(RaceEnv):
         )
 
     def update_league_state(self, state: State, params: Any, steps: int) -> State:
+        """Install a frozen learner snapshot without replacing active opponent slots."""
         iteration = steps // self.transitions
         if iteration - self.last_snapshot < self.snapshot_interval:
             return state
@@ -370,7 +476,15 @@ class MultiRaceEnv(RaceEnv):
             stage="multi",
             steps=getattr(self, "step_offset", 0) + steps,
             league=self.league.metadata(),
-            metadata=dict(seed=self.seed, run_id=self.league.directory.parent.name),
+            metadata=dict(
+                seed=self.seed,
+                run_id=self.league.directory.parent.name,
+                **(
+                    dict(opponent_input_schedule=self.opponent_input_schedule.record(iteration))
+                    if hasattr(self, "opponent_input_schedule")
+                    else {}
+                ),
+            ),
         )
         active = set(np.asarray(state.info["opponent_index"]).ravel().tolist())
         installed = self.league.add(file, solo=False, active_slots=active)

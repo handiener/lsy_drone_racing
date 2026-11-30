@@ -1,0 +1,239 @@
+"""Per-drone mixed profiles and selected-checkpoint continuation budgets."""
+
+import inspect
+import json
+from dataclasses import asdict
+from functools import wraps
+from pathlib import Path
+from typing import Any
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from brax.training.acme import running_statistics, specs
+
+from lsy_drone_racing.control.rl_race_multi import checkpoint
+from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import EnvConfig
+from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real import (
+    HISTORY,
+    SimToReal,
+    SimToRealConfig,
+)
+from lsy_drone_racing.control.rl_race_multi.evaluation import config_from_record
+from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
+from lsy_drone_racing.control.rl_race_multi.train import _finetune_options, train
+
+
+@pytest.fixture
+def source(tmp_path: Path) -> Path:
+    run = tmp_path / "selected"
+    network = NetworkConfig((16,), (16,), hidden_size=8)
+    nets = network.factory()(57, 4)
+    params = (
+        running_statistics.init_state(specs.Array((57,), jnp.float32)),
+        nets.policy_network.init(jax.random.PRNGKey(1)),
+        nets.value_network.init(jax.random.PRNGKey(2)),
+    )
+    env = asdict(EnvConfig(hidden_size=8, reference_path="dynamic"))
+    settings = dict(
+        num_envs=1024,
+        batch_size=512,
+        num_minibatches=4,
+        unroll_length=64,
+        num_updates_per_batch=4,
+        solo_config="/missing/old/solo.toml",
+        multi_config="/missing/old/multi.toml",
+    )
+    checkpoint.save(
+        params,
+        run / "checkpoints/race_final.pkl",
+        network=network.metadata(),
+        env=env,
+        stage="race",
+        steps=1234,
+        metadata=dict(settings=settings),
+    )
+    for kind in ("solo", "multi"):
+        (run / f"{kind}_track.toml").write_text("# pinned source track\n")
+    return run
+
+
+@pytest.mark.parametrize("large", [False, True])
+def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large: bool):
+    before = (source / "checkpoints/race_final.pkl").read_bytes()
+    overrides = dict(batch_size=2048, unroll_length=32, num_envs=2048) if large else {}
+    options = _finetune_options(str(source), overrides)
+    assert options["hidden_size"] == 8 and options["policy_layers"] == (16,)
+    assert options["reference_path"] == "dynamic" and not options["reset_critic"]
+    assert options["start_stage"] == options["end_stage"] == "race"
+    assert options["sim_to_real"] == "estimator_mix" and not options["stop_on_success"]
+    assert options["solo_config"] == str(source / "solo_track.toml")
+    assert options["multi_config"] == str(source / "multi_track.toml")
+    assert options["race_steps"] == (1073741824 if large else 536870912)
+    size = options["batch_size"] * options["num_minibatches"] * options["unroll_length"]
+    assert options["race_steps"] // size == 4096
+    assert options["race_steps"] // size * 4 * 4 == 65536
+    assert options["checkpoint_every_iterations"] == 1024
+    assert before == (source / "checkpoints/race_final.pkl").read_bytes()
+
+
+def test_finetune_accepts_pkl_and_explicit_steps_and_rejects_partial_rollout(source: Path):
+    selected = source / "checkpoints/race_final.pkl"
+    size = 131072
+    options = _finetune_options(str(selected), dict(finetune_steps=3 * size))
+    assert options["race_steps"] == 3 * size
+    assert options["checkpoint_every_iterations"] == 3
+    with pytest.raises(ValueError, match="positive multiple"):
+        _finetune_options(str(selected), dict(finetune_steps=size + 1))
+    with pytest.raises(ValueError, match="not both"):
+        _finetune_options(str(selected), dict(finetune_steps=size, finetune_iterations=1))
+
+
+def test_finetune_recomputes_iteration_count_when_minibatches_change(source: Path):
+    options = _finetune_options(str(source), dict(num_minibatches=32))
+    size = options["batch_size"] * options["num_minibatches"] * options["unroll_length"]
+    assert options["race_steps"] // size == 512
+    assert options["race_steps"] // size * 32 * 4 == 65536
+
+
+@pytest.mark.parametrize("cli", [False, True])
+def test_explicit_python_defaults_override_finetune_source(
+    source: Path, monkeypatch: pytest.MonkeyPatch, cli: bool
+):
+    from lsy_drone_racing.control.rl_race_multi import export as exporting
+    from lsy_drone_racing.control.rl_race_multi import train as training
+
+    calls = []
+
+    @wraps(training._train)
+    def capture(**kwargs: Any) -> str:
+        calls.append(kwargs)
+        return str(source / "continued")
+
+    monkeypatch.setattr(training, "_train", capture)
+    monkeypatch.setattr(exporting, "export", lambda *args, **kwargs: None)
+    options = dict(
+        finetune_source=str(source),
+        unroll_length=32,
+        batch_size=4096,
+        num_envs=16384,
+        warmup_iterations=0,
+        seed=1,
+        policy_lr_after_switch=1e-4,
+        finetune_iterations=4,
+    )
+    if cli:
+        import fire
+
+        fire.Fire(training.train, command=[f"--{k}={v}" for k, v in options.items()])
+    else:
+        training.train(**options)
+    options = calls[0]
+    assert options["unroll_length"] == 32 and options["num_envs"] == 16384
+    assert options["batch_size"] == 4096 and options["warmup_iterations"] == 0
+    assert options["policy_lr_after_switch"] == 1e-4 and options["seed"] == 1
+    assert options["race_steps"] == 4 * 4096 * 4 * 32
+
+
+@pytest.mark.parametrize("cli", [False, True])
+def test_explicit_python_defaults_override_yaml(
+    source: Path, monkeypatch: pytest.MonkeyPatch, cli: bool
+):
+    from lsy_drone_racing.control.rl_race_multi import train as training
+
+    config = source / "config.yaml"
+    config.write_text(json.dumps(dict(unroll_length=64, batch_size=512)))
+    calls = []
+
+    @wraps(training._train)
+    def capture(**kwargs: Any) -> str:
+        calls.append(kwargs)
+        return "unused"
+
+    monkeypatch.setattr(training, "_train", capture)
+    if cli:
+        import fire
+
+        fire.Fire(training.train, command=[f"--config_file={config}", "--unroll_length=32"])
+    else:
+        training.train(config_file=str(config), unroll_length=32)
+    assert calls == [dict(unroll_length=32, batch_size=512)]
+
+
+def test_solo_defaults_unchanged_multi_defaults_mixed_and_old_records_nominal():
+    signature = inspect.signature(train)
+    assert signature.parameters["sim_to_real"].default == "none"
+    assert signature.parameters["multi_sim_to_real"].default == "estimator_mix"
+    record = asdict(EnvConfig())
+    record.pop("sim_to_real")
+    assert config_from_record(record).sim_to_real.preset == "none"
+    record["sim_to_real"] = dict(preset="estimator_mix", nominal_prob=0.2)
+    assert config_from_record(record).sim_to_real == SimToRealConfig("estimator_mix", 0.2)
+
+
+def profile(n: int, drones: int = 2, probability: float = 0.35) -> SimToReal:
+    wrapper = object.__new__(SimToReal)
+    wrapper.n, wrapper.drones = n, drones
+    wrapper.config = SimToRealConfig("estimator_mix", probability)
+    return wrapper
+
+
+@pytest.mark.parametrize("preset", ["reference", "estimator_mix"])
+@pytest.mark.parametrize("probability", [0.0, 0.35, 1.0])
+def test_single_drone_profiles_match_original_rl_race(preset: str, probability: float):
+    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real import SimToReal as Original
+
+    original = object.__new__(Original)
+    original.n = 5
+    original.config = SimToRealConfig(preset, probability)
+    wrapper = profile(5, drones=1, probability=probability)
+    wrapper.config = original.config
+    old_state = state = None
+    for t in range(5):
+        angular = jnp.arange(15, dtype=jnp.float32).reshape(5, 3) + t
+        mask = jnp.ones(5, bool) if t == 0 else jnp.array([False, True, False, False, True])
+        key = jax.random.PRNGKey(t)
+        old_state = original.update(old_state, dict(ang_vel=angular), mask, key)
+        state = wrapper.update(state, dict(ang_vel=angular[:, None]), mask, key)
+        for name in old_state:
+            np.testing.assert_allclose(state[name][:, 0], old_state[name], rtol=1e-6)
+
+
+def test_mixture_is_independent_per_drone_and_fixed_between_resets():
+    wrapper = profile(4096)
+    raw = dict(ang_vel=jnp.zeros((4096, 2, 3)))
+    state = wrapper.update(None, raw, jnp.ones(4096, bool), jax.random.PRNGKey(1))
+    nominal = np.asarray(state["cap"]) == 0.8
+    np.testing.assert_allclose(nominal.mean(axis=0), 0.35, atol=0.025)
+    assert 0.10 < np.mean(nominal[:, 0] & nominal[:, 1]) < 0.15
+    assert np.any(state["cap"][:, 0] != state["cap"][:, 1])
+    after = wrapper.update(state, raw, jnp.zeros(4096, bool), jax.random.PRNGKey(2))
+    for name in ("rate", "cap", "delay", "tau"):
+        np.testing.assert_array_equal(after[name], state[name])
+    perturbed = np.asarray(state["cap"])[~nominal]
+    assert np.all((perturbed >= 0.68) & (perturbed <= 0.74))
+
+
+def test_history_delays_smoothing_and_masked_reset_advance_exactly_once():
+    wrapper = profile(2, probability=0)
+    raw = dict(ang_vel=jnp.zeros((2, 2, 3)))
+    state = wrapper.update(None, raw, jnp.ones(2, bool), jax.random.PRNGKey(0))
+    state.update(delay=jnp.array([[1, 3], [0, 0]]), tau=jnp.array([[0.0, 0.0], [0.04, 0.0]]))
+    for t in range(1, 5):
+        raw = dict(ang_vel=jnp.full((2, 2, 3), float(t)))
+        state = wrapper.update(state, raw, jnp.zeros(2, bool), jax.random.PRNGKey(t))
+    np.testing.assert_allclose(state["omega"][0, :, 0], [3, 1])
+    alpha = 1 - np.exp(-0.02 / 0.04)
+    expected = 0
+    for t in range(1, 5):
+        expected += alpha * (t - expected)
+    np.testing.assert_allclose(state["omega"][1, 0], expected, rtol=1e-6)
+    reset_raw = dict(ang_vel=jnp.full((2, 2, 3), 99.0))
+    reset = wrapper.update(
+        state, reset_raw, jnp.array([True, False]), jax.random.PRNGKey(9), advance=False
+    )
+    np.testing.assert_array_equal(reset["history"][0], np.full((2, HISTORY, 3), 99))
+    np.testing.assert_array_equal(reset["omega"][0], 99)
+    for name in state:
+        np.testing.assert_array_equal(reset[name][1], state[name][1])

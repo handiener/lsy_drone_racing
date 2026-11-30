@@ -118,6 +118,7 @@ def test_dynamic_solo_then_multi_with_mlp_and_larger_lstm(tmp_path):
             league_weights=str(weights),
             league_capacity=5,
             multi_steps=4,
+            multi_reward="safe_progress",
             reference_path="dynamic",
             thrust_min_fraction=0.1,
             thrust_max_fraction=0.9,
@@ -126,6 +127,7 @@ def test_dynamic_solo_then_multi_with_mlp_and_larger_lstm(tmp_path):
     report = json.loads((result / "final_evaluation.json").read_text())
     assert report["stage"] == "multi" and report["episodes"] == 10
     model = checkpoint.load(result / "checkpoints/multi_final.pkl")
+    assert model["env"]["multi_reward"]["mode"] == "safe_progress"
     entries = model["league"]["entries"]
     assert len(entries) == 5 and sum(e["fixed"] for e in entries) == 4
     assert {p.name: p.read_bytes() for p in weights.glob("*.pkl")} == frozen

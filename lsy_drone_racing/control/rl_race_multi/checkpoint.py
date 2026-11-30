@@ -9,7 +9,7 @@ from typing import Any
 import jax
 import numpy as np
 
-from .network import NetworkConfig, network_from_metadata
+from .network import NetworkConfig, network_from_metadata, scale_opponent_inputs
 
 FORMAT_VERSION = 3
 
@@ -46,6 +46,15 @@ def save(
 
 def load(path: str | Path, network: dict | None = None, action: dict | None = None) -> dict:
     return validate(pickle.loads(Path(path).read_bytes()), network, action)
+
+
+def inference_params(model: dict) -> Any:
+    """Freeze a checkpoint at its saved feature gain; legacy checkpoints use full input."""
+    schedule = model.get("metadata", {}).get("opponent_input_schedule", {})
+    gain = schedule.get("gain", 1.0)
+    if not np.isfinite(gain) or not 0 <= gain <= 1:
+        raise ValueError("Invalid checkpoint opponent input gain")
+    return scale_opponent_inputs(model["params"], gain)
 
 
 def validate(payload: Any, network: dict | None = None, action: dict | None = None) -> dict:

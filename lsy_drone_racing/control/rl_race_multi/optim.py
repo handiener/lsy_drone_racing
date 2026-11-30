@@ -55,6 +55,25 @@ def lr_schedule(
     return optax.join_schedules(parts, boundaries=boundaries)
 
 
+def lr_at_step(
+    lr: float,
+    step: int,
+    freeze_steps: int = 0,
+    warmup_steps: int = 0,
+    decay_steps: int = 0,
+    final_lr_factor: float = 1.0,
+) -> float:
+    """Report the schedule with host arithmetic, without scalar GPU dispatches for logging."""
+    if step < freeze_steps:
+        return 0.0
+    step -= freeze_steps
+    if warmup_steps and step < warmup_steps:
+        return lr * step / warmup_steps
+    step -= warmup_steps
+    fraction = min(max(step / decay_steps, 0.0), 1.0) if decay_steps else 0.0
+    return lr * (1.0 + fraction * (final_lr_factor - 1.0))
+
+
 def lr_schedules(
     policy_lr: float,
     value_lr: float,

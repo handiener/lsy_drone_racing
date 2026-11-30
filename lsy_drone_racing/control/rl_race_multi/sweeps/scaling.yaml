@@ -1,0 +1,32 @@
+# Optional large-GPU queue: 2 architectures x 2 world counts x 2 references x 2 seeds.
+# Fixed large batch isolates world count; compare with architecture.yaml for batch effects.
+# Keep this sweep ID separate from 16 GB workers. GPU memory has not been measured here.
+name: recurrent-solo-scaling-large-gpu
+program: lsy_drone_racing/control/rl_race_multi/sweep.py
+method: grid
+run_cap: 16
+metric: {name: final/balanced_score, goal: minimize}
+command: ["${env}", pixi, run, -e, gpu, python, -m, lsy_drone_racing.control.rl_race_multi.sweep]
+parameters:
+  config_file: {value: lsy_drone_racing/control/rl_race_multi/configs/full.yaml}
+  end_stage: {value: race}
+  stop_on_success: {value: false}
+  reference_path: {values: [hermite, dynamic]}
+  seed: {values: [1, 2]}
+  num_envs: {values: [2048, 8192]}
+  batch_size: {value: 2048}
+  unroll_length: {value: 32}
+  num_minibatches: {value: 4}
+  # Match architecture.yaml: 4,800 / 24,000 PPO iterations, not fixed data caps.
+  pretrain_max_steps: {value: 1258291200}
+  race_steps: {value: 6291456000}
+  eval_every_steps: {value: 104857600}
+  num_eval_envs: {value: 64}
+  final_eval_episodes: {value: 128}
+  final_eval_seeds: {value: [510000, 520000]}
+  final_eval_batch_size: {value: 64}
+  experiment:
+    values:
+      - {name: h256_head512_large_batch, hidden_size: 256, policy_layers: [512, 512], value_layers: [512, 512]}
+      - {name: h512_head512_large_batch, hidden_size: 512, policy_layers: [512, 512], value_layers: [512, 512]}
+  sweep_trial_count: {value: 16}

@@ -27,7 +27,7 @@ def export(
             raise FileExistsError(target)
         shutil.rmtree(target)
     target.mkdir(parents=True)
-    stats, actor, _ = model["params"]
+    stats, actor, _ = checkpoints.inference_params(model)
     data = dict(
         actor=jax.device_get(actor), mean=jax.device_get(stats.mean), std=jax.device_get(stats.std)
     )

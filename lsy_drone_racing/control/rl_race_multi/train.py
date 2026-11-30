@@ -2,10 +2,12 @@
 
 import inspect
 import json
+import math
 import sys
 import time
 from dataclasses import asdict, replace
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
 from typing import Any
 
@@ -19,10 +21,11 @@ from .env_wrapper.actions import ActionConfig
 from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.multi import MultiRaceEnv
 from .env_wrapper.observations import ObsConfig
+from .env_wrapper.sim_to_real import SimToRealConfig
 from .env_wrapper.starts import StartConfig
 from .league import League
-from .network import NetworkConfig
-from .optim import iteration_updates, lr_schedules, separate_lr
+from .network import NetworkConfig, OpponentInputSchedule
+from .optim import iteration_updates, lr_at_step, separate_lr
 
 RL_DIR = Path(__file__).resolve().parent
 
@@ -32,6 +35,7 @@ class _SwitchReward(Exception):
 
 
 def eval_summary(metrics: dict) -> dict:
+    """Convert summed official-start episode metrics to success rate and successful lap time."""
     count = float(metrics.get("eval/episode_official_done", 0))
     success = float(metrics.get("eval/episode_success", 0))
     return {
@@ -42,12 +46,141 @@ def eval_summary(metrics: dict) -> dict:
     }
 
 
-def train(
+def _finetune_options(source: str, overrides: dict) -> dict:
+    """Resolve a selected sparse LSTM and express its continuation as ordinary train kwargs."""
+    selected = Path(source).expanduser().resolve()
+    path = selected / "checkpoints/race_final.pkl" if selected.is_dir() else selected
+    model = checkpoint.load(path)
+    if model["stage"] != "race":
+        raise ValueError("Solo sim-to-real fine-tuning requires a sparse race checkpoint")
+    source_run = path.parent.parent if path.parent.name == "checkpoints" else path.parent
+    record_path = source_run / "race_config.json"
+    record = json.loads(record_path.read_text()) if record_path.is_file() else {}
+    allowed = inspect.signature(train).parameters
+    saved = model.get("metadata", {}).get("settings", record.get("settings", {}))
+    options = {k: v.default for k, v in allowed.items()}
+    options.update({k: v for k, v in saved.items() if k in allowed})
+    env, net = model["env"], model["network"]
+    # These are the actual trained contracts, not possibly stale launch defaults.
+    options.update(
+        {
+            k: env["action"][k]
+            for k in (
+                "roll_limit_deg",
+                "pitch_limit_deg",
+                "yaw_limit_deg",
+                "thrust_min_fraction",
+                "thrust_max_fraction",
+            )
+        }
+    )
+    options.update(
+        {
+            f"race_{k}": env["reward"][k]
+            for k in ("time", "crash", "gate", "lap", "lap_bonus", "lap_ref", "ang_vel")
+        }
+    )
+    start = StartConfig(**env["start"])
+    if start != StartConfig(official_prob=start.official_prob):
+        raise ValueError("Fine-tune source has unsupported custom path-start settings")
+    options.update(
+        reference_path=env.get("reference_path", "hermite"),
+        official_start_prob=start.official_prob,
+        max_episode_steps=env["max_episode_steps"],
+        n_gates=env["obs"]["n_gates"],
+        pretrain_path_lateral=env["reward"]["path_lateral"],
+        hidden_size=net["hidden_size"],
+        policy_layers=tuple(net["policy_layers"]),
+        value_layers=tuple(net["value_layers"]),
+        activation=net["activation"],
+        noise_scale=net["noise_scale"],
+        run_name=f"{source_run.name}_mixed_s22",
+        seed=22,
+        output_root=str(RL_DIR / "outputs/sim2real_training"),
+        learning_rate=1e-4,
+        policy_lr_after_switch=2e-5,
+        entropy_cost=0.001,
+        warmup_iterations=5,
+        lr_decay_to=0.5,
+        sim_to_real="estimator_mix",
+        sim_to_real_nominal_prob=0.35,
+        multi_sim_to_real="estimator_mix",
+        final_eval_episodes=1024,
+        final_eval_seeds=(610000, 620000, 630000),
+        final_eval_batch_size=256,
+        num_eval_envs=64,
+        wandb_project=None,
+        wandb_entity=None,
+        wandb_group=None,
+    )
+    for kind in ("solo", "multi"):
+        local = source_run / f"{kind}_track.toml"
+        if local.is_file():
+            options[f"{kind}_config"] = str(local)
+    options.update(overrides)
+    if "run_name" not in overrides:
+        options["run_name"] = f"{source_run.name}_mixed_s{options['seed']}"
+    options.update(
+        config_file=None,
+        finetune_source=None,
+        finetune_steps=None,
+        finetune_iterations=None,
+        start_params=str(path),
+        start_stage="race",
+        end_stage="race",
+        stop_on_success=False,
+        reset_critic=False,
+        critic_only_iterations=0,
+    )
+    size = options["batch_size"] * options["num_minibatches"] * options["unroll_length"]
+    updates = options["num_minibatches"] * options["num_updates_per_batch"]
+    if size <= 0 or updates <= 0:
+        raise ValueError("Fine-tune PPO sizes must be positive")
+    steps, iterations = overrides.get("finetune_steps"), overrides.get("finetune_iterations")
+    if steps is not None and iterations is not None:
+        raise ValueError("Choose finetune_steps or finetune_iterations, not both")
+    if steps is not None:
+        if steps <= 0 or steps % size:
+            raise ValueError(f"finetune_steps must be a positive multiple of {size:,}")
+        iterations = steps // size
+    iterations = math.ceil(65536 / updates) if iterations is None else iterations
+    if not isinstance(iterations, int) or iterations <= 0:
+        raise ValueError("finetune_iterations must be a positive integer")
+    interval = overrides.get("checkpoint_every_iterations")
+    if interval is None:
+        interval = min(iterations, 1024)
+    if interval <= 0 or iterations % interval:
+        raise ValueError("checkpoint_every_iterations must divide finetune_iterations")
+    options.update(
+        race_steps=iterations * size,
+        checkpoint_every_iterations=interval,
+        eval_every_steps=interval * size,
+    )
+    if options["sim_to_real"] == "none":
+        raise ValueError("Sim-to-real fine-tuning requires reference or estimator_mix")
+    print(
+        f"Fine-tune {path}\n{iterations:,} PPO iterations, {iterations * size:,} transitions, "
+        f"{iterations * updates:,} optimizer updates",
+        flush=True,
+    )
+    return options
+
+
+def _train(
     run_name: str | None = None,
     output_root: str | None = None,
     seed: int = 1,
     device: str = "gpu",
     config_file: str | None = None,
+    finetune_source: str | None = None,
+    finetune_steps: int | None = None,
+    finetune_iterations: int | None = None,
+    sim_to_real: str = "none",
+    multi_sim_to_real: str = "estimator_mix",
+    sim_to_real_nominal_prob: float = 0.35,
+    multi_reward: str = "competitive_sparse",
+    multi_reward_overrides: dict | None = None,
+    opponent_input_ramp_iterations: int = 512,
     roll_limit_deg: float = 80.0,
     pitch_limit_deg: float = 80.0,
     yaw_limit_deg: float = 70.0,
@@ -79,6 +212,7 @@ def train(
     pretrain_progress: float = 15.0,
     pretrain_path_lateral: float = 1.0,
     race_time: float = 0.05,
+    race_ang_vel: float = 0.005,
     race_crash: float = 20.0,
     race_gate: float = 5.0,
     race_lap: float = 10.0,
@@ -107,12 +241,16 @@ def train(
     policy_layers: tuple[int, ...] = (512, 512),
     value_layers: tuple[int, ...] = (512, 512),
     activation: str = "leaky_relu",
+    warmup_iterations: int = 0,
+    lr_decay_to: float = 1.0,
+    checkpoint_every_iterations: int | None = None,
     eval_every_steps: int = 167_772_160,
     num_eval_envs: int = 128,
     intermediate_eval: bool = False,
     final_eval_episodes: int = 16,
     final_eval_seeds: tuple[int, ...] = (410000,),
     final_eval_batch_size: int = 16,
+    final_eval_opponents: str = "all",
     snapshot_interval: int = 256,
     league_capacity: int = 64,
     solo_opponent_fraction: float = 0.0,
@@ -127,28 +265,37 @@ def train(
 
     Resume restores model/normalizer, not Adam, RNG or recurrent rollout state.
     Solo stages always evaluate; intermediate_eval controls only league evaluation.
+    finetune_source selects a sparse run or checkpoint for mixed solo continuation,
+    inheriting its problem and network. Use finetune_iterations or finetune_steps
+    to override the default budget of at least 65,536 optimizer updates.
     """
     settings = {k: v for k, v in locals().copy().items()}
-    if config_file:
-        import yaml
-
-        configured = yaml.safe_load(Path(config_file).read_text())
-        signature = inspect.signature(train)
-        if not isinstance(configured, dict) or set(configured) - set(signature.parameters):
-            raise ValueError("Unknown train keys in config_file")
-        if "config_file" in configured:
-            raise ValueError("Nested configuration files are unsupported")
-        overrides = {
-            k: v
-            for k, v in settings.items()
-            if k != "config_file" and v != signature.parameters[k].default
-        }
-        return train(**{**configured, **overrides})
+    if finetune_steps is not None or finetune_iterations is not None:
+        raise ValueError("finetune_steps/iterations require finetune_source")
+    SimToRealConfig(sim_to_real, sim_to_real_nominal_prob)
+    SimToRealConfig(multi_sim_to_real, sim_to_real_nominal_prob)
+    competition = rewards.multi_preset(multi_reward, **(multi_reward_overrides or {}))
+    if final_eval_opponents not in {"all", "fixed"}:
+        raise ValueError("final_eval_opponents must be all or fixed")
+    if warmup_iterations < 0 or not 0 < lr_decay_to <= 1:
+        raise ValueError("Invalid learning-rate warmup/decay")
+    if opponent_input_ramp_iterations < 0:
+        raise ValueError("opponent_input_ramp_iterations must be nonnegative")
     order = ["pretrain", "race", "multi"]
     if start_stage not in order or end_stage not in order:
         raise ValueError("Invalid start_stage/end_stage")
     if order.index(start_stage) > order.index(end_stage):
         raise ValueError("start_stage must not follow end_stage")
+    if checkpoint_every_iterations is not None:
+        size = batch_size * num_minibatches * unroll_length
+        if checkpoint_every_iterations <= 0 or size <= 0:
+            raise ValueError("checkpoint_every_iterations and PPO sizes must be positive")
+        budgets = dict(pretrain=pretrain_max_steps, race=race_steps, multi=multi_steps)
+        for stage in order[order.index(start_stage) : order.index(end_stage) + 1]:
+            if budgets[stage] % (size * checkpoint_every_iterations):
+                raise ValueError(
+                    "Stage budget must be divisible by checkpoint interval transitions"
+                )
     if reference_path not in {"hermite", "dynamic"}:
         raise ValueError("reference_path must be hermite or dynamic")
     if not 0 <= fixed_opponent_fraction <= 1:
@@ -239,6 +386,7 @@ def train(
         )
     loaded = checkpoint.load(start_params, network.metadata()) if start_params else None
     params = loaded["params"] if loaded else None
+    source_stage = loaded["stage"] if loaded else None
     if (
         start_stage == "multi"
         and not league_manifest
@@ -263,6 +411,7 @@ def train(
                 gate=race_gate,
                 lap=race_lap,
                 time=pretrain_time if dense else race_time,
+                ang_vel=race_ang_vel,
                 crash=pretrain_crash if dense else race_crash,
                 progress=pretrain_progress if dense else 0.0,
                 path_lateral=pretrain_path_lateral,
@@ -289,6 +438,10 @@ def train(
                 obs=ObsConfig(n_gates),
                 reward=reward,
                 start=StartConfig(official_prob=1.0 if stage == "multi" else official_start_prob),
+                sim_to_real=SimToRealConfig(
+                    multi_sim_to_real if stage == "multi" else sim_to_real, sim_to_real_nominal_prob
+                ),
+                multi_reward=competition if stage == "multi" else None,
             )
             eval_cfg = replace(cfg, start=StartConfig(official_prob=1.0))
             if stage == "multi":
@@ -299,7 +452,9 @@ def train(
                     solo["env"]["action"],
                     run / "league",
                     league_capacity,
-                    solo_opponent_fraction,
+                    max(solo_opponent_fraction, fixed_opponent_fraction)
+                    if competition is not None
+                    else solo_opponent_fraction,
                     sampling_exponent,
                     league_manifest,
                     weights_dir=league_weights,
@@ -327,6 +482,7 @@ def train(
                     device,
                     seed + 10000,
                     False,
+                    full_race=competition is not None,
                 )
             else:
                 env = RaceEnv(num_envs, cfg, settings["solo_config"], device, seed)
@@ -354,11 +510,36 @@ def train(
                     ),
                 )
                 latest = {}
+                steps = {"pretrain": pretrain_max_steps, "race": race_steps, "multi": multi_steps}[
+                    stage
+                ]
                 actor_lr = learning_rate if dense and params is None else policy_lr_after_switch
-                schedules = lr_schedules(
-                    actor_lr,
-                    learning_rate,
-                    freeze_policy_steps=0 if params is None else critic_only_iterations * updates,
+                freeze_iterations = 0 if params is None else critic_only_iterations
+                opponent_schedule = None
+                if stage == "multi":
+                    if source_stage == "multi":
+                        # Resume saved actor progress. Legacy Multi already uses full input.
+                        saved = loaded["metadata"].get("opponent_input_schedule", {})
+                        opponent_schedule = OpponentInputSchedule(
+                            saved.get("ramp_iterations", 0),
+                            freeze_iterations,
+                            saved.get("actor_iterations", 0),
+                        )
+                    else:
+                        opponent_schedule = OpponentInputSchedule(
+                            opponent_input_ramp_iterations if competition is not None else 0,
+                            freeze_iterations,
+                        )
+                    env.opponent_input_schedule = opponent_schedule
+                schedule_options = dict(
+                    freeze_policy_steps=freeze_iterations * updates,
+                    warmup_steps=warmup_iterations * updates,
+                    decay_steps=max(
+                        (math.ceil(steps / transitions) - freeze_iterations - warmup_iterations)
+                        * updates,
+                        1,
+                    ),
+                    final_lr_factor=lr_decay_to,
                 )
 
                 def save_checkpoint(label: str, current: Any, step: int) -> Path:
@@ -376,13 +557,28 @@ def train(
                             run_id=run_name,
                             evaluation=latest.get("evaluation"),
                             settings=settings,
+                            **(
+                                dict(
+                                    opponent_input_schedule=opponent_schedule.record(
+                                        step // transitions
+                                    )
+                                )
+                                if opponent_schedule is not None
+                                else {}
+                            ),
                         ),
                     )
                     return path
 
                 def keep(step: int, _make: Any, current: Any) -> None:
                     latest.update(params=current, step=step)
-                    save_checkpoint("latest", current, step)
+                    path = save_checkpoint("latest", current, step)
+                    if checkpoint_every_iterations and step > 0:
+                        # Both files have identical content; avoid a second device download.
+                        numbered = path.with_name(f"{stage}_step_{step:012d}.pkl")
+                        temporary = numbered.with_suffix(".tmp")
+                        shutil.copy2(path, temporary)
+                        temporary.replace(numbered)
 
                 def progress(step: int, metrics: dict) -> None:
                     values = {k: float(v) for k, v in metrics.items() if np.ndim(v) == 0}
@@ -392,9 +588,26 @@ def train(
                     opt_step = (step // transitions) * updates
                     values.update(
                         stage=float(order.index(stage)),
-                        lr_policy=float(schedules[0](opt_step)),
-                        lr_value=float(schedules[1](opt_step)),
+                        lr_policy=lr_at_step(
+                            actor_lr,
+                            opt_step,
+                            freeze_steps=schedule_options["freeze_policy_steps"],
+                            warmup_steps=schedule_options["warmup_steps"],
+                            decay_steps=schedule_options["decay_steps"],
+                            final_lr_factor=lr_decay_to,
+                        ),
+                        lr_value=lr_at_step(
+                            learning_rate,
+                            opt_step,
+                            warmup_steps=schedule_options["warmup_steps"],
+                            decay_steps=schedule_options["decay_steps"],
+                            final_lr_factor=lr_decay_to,
+                        ),
                     )
+                    if opponent_schedule is not None:
+                        values["opponent_input_gain"] = opponent_schedule.record(
+                            step // transitions
+                        )["gain"]
                     record = dict(
                         stage=stage,
                         step=offset + step,
@@ -425,9 +638,6 @@ def train(
                     ):
                         raise _SwitchReward
 
-                steps = {"pretrain": pretrain_max_steps, "race": race_steps, "multi": multi_steps}[
-                    stage
-                ]
                 print(
                     f"[{stage} start] budget {steps:,} transitions | "
                     f"{num_envs:,} worlds | {transitions:,} transitions/iteration | "
@@ -435,13 +645,13 @@ def train(
                     flush=True,
                 )
                 kwargs = {}
+                if opponent_schedule is not None:
+                    kwargs["opponent_input_schedule"] = opponent_schedule
                 if params is not None:
                     kwargs.update(restore_params=params, restore_value_fn=not reset_critic)
+                if params is not None or warmup_iterations or lr_decay_to != 1:
                     kwargs["optimizer_override"] = separate_lr(
-                        actor_lr,
-                        learning_rate,
-                        max_grad_norm=max_grad_norm,
-                        freeze_policy_steps=critic_only_iterations * updates,
+                        actor_lr, learning_rate, max_grad_norm=max_grad_norm, **schedule_options
                     )
                 switched = False
                 try:
@@ -468,7 +678,10 @@ def train(
                         seed=seed,
                         eval_env=evaluation_env,
                         num_evals=max(steps // eval_every_steps, 1) + 1,
-                        iterations_per_epoch=snapshot_interval if stage == "multi" else None,
+                        iterations_per_epoch=(
+                            checkpoint_every_iterations
+                            or (snapshot_interval if stage == "multi" else None)
+                        ),
                         eval_every_steps=eval_every_steps if stage == "multi" else None,
                         deterministic_eval=True,
                         run_evals=stage != "multi" or intermediate_eval,
@@ -498,6 +711,7 @@ def train(
                     )
                 )
                 offset += end
+                source_stage = stage
                 checkpoint.write_json(run / "stages.json", stage_log)
                 print(
                     f"[{stage} end] stage steps {end:,} | total steps {offset:,} | "
@@ -521,7 +735,24 @@ def train(
                 seeds=tuple(final_eval_seeds),
                 batch_size=final_eval_batch_size,
                 device=device,
+                opponents=final_eval_opponents,
             )
+            if stage_log[-1]["stage"] == "race" and sim_to_real != "none":
+                for name, profile, probability in [
+                    ("nominal", "none", 0.0),
+                    ("perturbed", sim_to_real, 0.0),
+                ]:
+                    evaluate(
+                        str(run),
+                        stage="race",
+                        episodes=final_eval_episodes,
+                        seeds=tuple(final_eval_seeds),
+                        batch_size=final_eval_batch_size,
+                        device=device,
+                        report_name=name,
+                        sim_to_real=profile,
+                        sim_to_real_nominal_prob=probability,
+                    )
             if wandb_run is not None:
                 wandb_run.log(
                     {f"final/{k}": v for k, v in report.items() if isinstance(v, (float, int))},
@@ -538,6 +769,42 @@ def train(
         if wandb_run is not None and wandb_project:
             wandb_run.finish(exit_code=bool(sys.exc_info()[0]))
     return str(run)
+
+
+@wraps(_train)
+def train(*args: Any, **kwargs: Any) -> str:
+    """Resolve explicitly supplied options before applying training defaults."""
+    supplied = dict(inspect.signature(_train).bind(*args, **kwargs).arguments)
+    config_file = supplied.pop("config_file", None)
+    if config_file:
+        import yaml
+
+        configured = yaml.safe_load(Path(config_file).read_text())
+        if not isinstance(configured, dict) or set(configured) - set(
+            inspect.signature(_train).parameters
+        ):
+            raise ValueError("Unknown train keys in config_file")
+        if "config_file" in configured:
+            raise ValueError("Nested configuration files are unsupported")
+        return train(**{**configured, **supplied})
+    source = supplied.pop("finetune_source", None)
+    if source:
+        result = train(**_finetune_options(source, supplied))
+        from .export import export
+
+        export(result, stage="race")
+        return result
+    return _train(**supplied)
+
+
+# Fire inserts omitted positional defaults before calling a function. Expose flags
+# as keyword-only so source/YAML inheritance sees only options the user supplied.
+train.__signature__ = inspect.signature(_train).replace(
+    parameters=[
+        p.replace(kind=inspect.Parameter.KEYWORD_ONLY)
+        for p in inspect.signature(_train).parameters.values()
+    ]
+)
 
 
 if __name__ == "__main__":

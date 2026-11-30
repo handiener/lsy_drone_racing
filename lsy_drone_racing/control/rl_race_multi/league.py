@@ -172,10 +172,10 @@ class League:
         self._sources.update([source, target.resolve()])
         if slot == len(self.entries):
             self.entries.append(entry)
-            self.models.append(payload["params"])
+            self.models.append(checkpoint.inference_params(payload))
         else:
             self.entries[slot] = entry
-            self.models[slot] = payload["params"]
+            self.models[slot] = checkpoint.inference_params(payload)
         self._persist()
         return True
 
@@ -211,7 +211,7 @@ class League:
         models = self.models + [self.models[0]] * (self.capacity - len(self.models))
         banks = []
         for i, spec in enumerate(self.specs):
-            dummy = spec["params"]
+            dummy = checkpoint.inference_params(spec)
             selected = [m if entry["bank"] == i else dummy for entry, m in zip(slots, models)]
             banks.append(
                 dict(

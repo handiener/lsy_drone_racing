@@ -11,12 +11,14 @@ import jax.numpy as jnp
 from brax.training import types
 from brax.training.agents.ppo import losses as brax_losses
 
-from .network import reset_carry
+from .network import reset_carry, scale_opponent_inputs
 
 
 def generate_unroll(
     env: Any, state: Any, policy: Any, key: Any, unroll_length: int, extra_fields: tuple = ()
 ) -> tuple:
+    """Collect transitions with pre-action memory and reset recurrent carry on episode end."""
+
     def step(carry: Any, _: Any) -> tuple:
         state, key = carry
         key, action_key = jax.random.split(key)
@@ -74,6 +76,13 @@ def compute_ppo_loss(
     """
     time = jax.tree.map(lambda x: jnp.swapaxes(x, 0, 1), data)
     extra = time.extras["policy_extras"]
+    # Every minibatch belongs to one PPO iteration, with a single fixed gain.
+    # Recompute through that same gate, including critic and terminal bootstrap.
+    if "opponent_input_gain" in extra:
+        _, actor, critic = scale_opponent_inputs(
+            (normalizer_params, params.policy, params.value), extra["opponent_input_gain"][0, 0]
+        )
+        params = params.replace(policy=actor, value=critic)
     actor0 = (extra["actor_c"][0], extra["actor_h"][0])
     critic0 = (extra["critic_c"][0], extra["critic_h"][0])
     done = time.discount == 0
@@ -120,9 +129,28 @@ def compute_ppo_loss(
     )
 
 
-def episode_batch(env: Any, policy: Any, params: Any, key: Any, count: int, length: int) -> dict:
+def episode_batch(
+    env: Any,
+    policy: Any,
+    params: Any,
+    key: Any,
+    count: int,
+    length: int,
+    fixed_opponent: Any = None,
+) -> dict:
     """Collect each world's first episode with shared training/final-evaluation carry rules."""
-    state = env.reset(jax.random.split(key, count))
+    keys = jax.random.split(key, count)
+    state = env.reset(keys) if fixed_opponent is None else env.reset(keys, fixed_opponent)
+    profile = state.info.get("sim_to_real")
+    profile_metrics = (
+        {}
+        if profile is None
+        else {
+            f"profile_{name}_{role}": profile[name][:, drone]
+            for name in ("rate", "cap", "delay", "tau")
+            for drone, role in enumerate(("ego", "opponent")[: profile["cap"].shape[1]])
+        }
+    )
     totals = {k: jnp.zeros(count) for k in state.metrics}
     totals.update(reward=jnp.zeros(count), duration=jnp.zeros(count))
 
@@ -146,7 +174,7 @@ def episode_batch(env: Any, policy: Any, params: Any, key: Any, count: int, leng
     (_, seen, totals, _), _ = jax.lax.scan(
         step, (state, jnp.zeros(count, bool), totals, key), None, length=length
     )
-    return dict(totals, seen=seen)
+    return dict(totals, seen=seen, **profile_metrics)
 
 
 class Evaluator:
@@ -161,15 +189,21 @@ class Evaluator:
         action_repeat: int,
         key: Any,
     ):
+        """Prepare a fixed-seed evaluator using the rollout's recurrent-state rules."""
         if action_repeat != 1:
             raise ValueError("Recurrent racing requires action_repeat=1")
         self.env, self.policy_fn = eval_env, eval_policy_fn
         self.count, self.length, self.key = num_eval_envs, episode_length, key
         self._run = jax.jit(self._evaluate)
 
-    def _evaluate(self, params: Any, key: Any) -> dict:
+    def _evaluate(self, params: Any, key: Any, opponent_input_gain: Any) -> dict:
         result = episode_batch(
-            self.env, self.policy_fn(params), params, key, self.count, self.length
+            self.env,
+            self.policy_fn(params, opponent_input_gain=opponent_input_gain),
+            params,
+            key,
+            self.count,
+            self.length,
         )
         return {
             **{
@@ -181,8 +215,9 @@ class Evaluator:
         }
 
     def run_evaluation(self, params: Any, training_metrics: dict, **kwargs: Any) -> dict:
+        """Combine training metrics with reproducible first-episode evaluation metrics."""
         # Re-use fixed episode seeds across calls to make thresholds comparable.
-        values = self._run(params, self.key)
+        values = self._run(params, self.key, kwargs.get("opponent_input_gain", 1.0))
         if not bool(values["eval/all_finished"]):
             raise RuntimeError("Evaluation horizon did not finish every first episode")
         return {**training_metrics, **{k: float(v) for k, v in values.items()}}

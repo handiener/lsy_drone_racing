@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import fire
@@ -14,7 +15,8 @@ from .env_wrapper.actions import ActionConfig
 from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.multi import MultiRaceEnv
 from .env_wrapper.observations import ObsConfig
-from .env_wrapper.rewards import RewardConfig
+from .env_wrapper.rewards import MultiRewardConfig, RewardConfig
+from .env_wrapper.sim_to_real import SimToRealConfig
 from .env_wrapper.starts import StartConfig
 from .league import League
 from .network import make_inference_fn, network_from_metadata
@@ -24,6 +26,7 @@ from .recurrent import episode_batch
 def ranking_score(
     success_rate: float, lap_time: float | None, minimum_success: float = 0.5
 ) -> float:
+    """Rank successful racers by time, applying a penalty below the success threshold."""
     return (
         lap_time
         if success_rate >= minimum_success and lap_time is not None
@@ -32,6 +35,7 @@ def ranking_score(
 
 
 def config_from_record(record: dict) -> EnvConfig:
+    """Restore the saved problem, preserving nominal evaluation for legacy checkpoints."""
     return EnvConfig(
         max_episode_steps=record["max_episode_steps"],
         hidden_size=record["hidden_size"],
@@ -40,6 +44,11 @@ def config_from_record(record: dict) -> EnvConfig:
         obs=ObsConfig(**record["obs"]),
         reward=RewardConfig(**record["reward"]),
         start=StartConfig(official_prob=1.0),
+        # Old checkpoints predate the wrapper: preserve their evaluation problem.
+        sim_to_real=SimToRealConfig(**(record.get("sim_to_real") or {})),
+        multi_reward=MultiRewardConfig(**record["multi_reward"])
+        if record.get("multi_reward")
+        else None,
     )
 
 
@@ -52,18 +61,37 @@ def evaluate(
     device: str = "gpu",
     report_name: str = "final",
     official: bool = True,
+    sim_to_real: str | None = None,
+    sim_to_real_nominal_prob: float | None = None,
+    checkpoint_label: str = "final",
+    opponents: str = "all",
 ) -> dict:
+    """Evaluate a selected checkpoint with its saved profile or an explicit override."""
     if min(episodes, batch_size) < 1 or not seeds:
         raise ValueError("Positive episodes/batch and seeds required")
+    if opponents not in {"all", "fixed"}:
+        raise ValueError("opponents must be all or fixed")
     if Path(report_name).name != report_name or report_name in {".", "..", ""}:
         raise ValueError("Invalid report name")
     run = Path(run_dir).expanduser().resolve()
-    path = run / "checkpoints" / f"{stage}_final.pkl"
+    if Path(checkpoint_label).name != checkpoint_label or checkpoint_label in {".", "..", ""}:
+        raise ValueError("Invalid checkpoint label")
+    path = run / "checkpoints" / f"{stage}_{checkpoint_label}.pkl"
     model = checkpoint.load(path)
     record = json.loads((run / f"{stage}_config.json").read_text())
     cfg = config_from_record(model["env"])
+    saved_profile = cfg.sim_to_real
+    cfg = replace(
+        cfg,
+        sim_to_real=SimToRealConfig(
+            saved_profile.preset if sim_to_real is None else sim_to_real,
+            saved_profile.nominal_prob
+            if sim_to_real_nominal_prob is None
+            else sim_to_real_nominal_prob,
+        ),
+    )
     nets = network_from_metadata(model["network"]).factory()(57, 4)
-    params = jax.tree.map(jnp.asarray, model["params"])
+    params = jax.tree.map(jnp.asarray, checkpoint.inference_params(model))
     policy = make_inference_fn(nets)(params, deterministic=True)
     local_track = run / ("multi_track.toml" if stage == "multi" else "solo_track.toml")
     track_path = str(local_track) if local_track.exists() else record["config_path"]
@@ -87,31 +115,29 @@ def evaluate(
             str(manifest),
             fixed_fraction=model["league"].get("fixed_fraction", 0.25),
         )
-    opponents = list(range(len(pool.entries))) if pool else [None]
-    for opponent in opponents:
-        if pool:
-            env = MultiRaceEnv(
-                count,
-                cfg,
-                pool,
-                nets,
-                track_path,
-                device,
-                1,
-                True,
-                full_race=official,
-                fixed_opponent=opponent,
+    opponent_indices = (
+        [i for i, e in enumerate(pool.entries) if opponents == "all" or e.get("fixed", i == 0)]
+        if pool
+        else [None]
+    )
+    env = (
+        MultiRaceEnv(count, cfg, pool, nets, track_path, device, 1, True, full_race=official)
+        if pool
+        else RaceEnv(count, cfg, track_path, device, 1)
+    )
+    try:
+        # The scalar opponent index varies at runtime; geometry, banks and executable are reused.
+        batch = jax.jit(
+            lambda key, opponent: episode_batch(
+                env, policy, params, key, count, cfg.max_episode_steps, fixed_opponent=opponent
             )
-        else:
-            env = RaceEnv(count, cfg, track_path, device, 1)
-        try:
-            batch = jax.jit(
-                lambda key: episode_batch(env, policy, params, key, count, cfg.max_episode_steps)
-            )
+        )
+        for opponent in opponent_indices:
             for seed in seeds:
                 for offset in range(0, episodes, count):
                     key = jax.random.fold_in(jax.random.PRNGKey(int(seed)), offset // count)
-                    result = jax.tree.map(np.asarray, batch(key))
+                    index = jnp.asarray(opponent, jnp.int32) if pool else None
+                    result = jax.device_get(batch(key, index))
                     for i in range(min(count, episodes - offset)):
                         if not result["seen"][i]:
                             raise RuntimeError("Episode failed to reach a terminal/time limit")
@@ -135,8 +161,8 @@ def evaluate(
                                 },
                             )
                         )
-        finally:
-            env.close()
+    finally:
+        env.close()
     rate = float(np.mean([r["success"] for r in rows]))
     times = [r["lap_time"] for r in rows if r["success"] > 0]
     report = dict(
@@ -146,7 +172,9 @@ def evaluate(
         seeds=list(seeds),
         rules="official_full_race"
         if stage == "multi" and official
-        else "first_event_training"
+        else (
+            "learner_terminal_training" if cfg.multi_reward is not None else "first_event_training"
+        )
         if pool
         else "solo",
         success_rate=rate,
@@ -156,11 +184,13 @@ def evaluate(
         crash_rate=float(np.mean([r["crashed"] for r in rows])),
         checkpoint=str(path),
         checkpoint_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        sim_to_real=asdict(cfg.sim_to_real),
+        opponent_selection=opponents,
     )
     report["leaderboard_score"] = ranking_score(rate, report["mean_success_time"])
     report["balanced_score"] = ranking_score(rate, report["mean_success_time"], 0.8)
     if pool:
-        for key in ["win", "loss", "draw", "collision"]:
+        for key in ["win", "loss", "draw", "collision", "unresolved"]:
             report[f"{key}_rate"] = float(np.mean([r[key] for r in rows]))
         for label in ["frozen_solo", "fixed", "historical"]:
             group = [
@@ -177,10 +207,37 @@ def evaluate(
             report[f"win_rate_vs_{label}"] = (
                 float(np.mean([r["win"] for r in group])) if group else None
             )
+            times = [r["lap_time"] for r in group if r["success"] > 0]
+            report[f"mean_success_time_vs_{label}"] = float(np.mean(times)) if times else None
+            for metric, key in [("completion_rate", "success"), ("collision_rate", "collision")]:
+                report[f"{metric}_vs_{label}"] = (
+                    float(np.mean([r[key] for r in group])) if group else None
+                )
+        # Compare sweeps against their common fixed league, not their varying weak histories.
+        complete = report["completion_rate_vs_fixed"]
+        win = report["win_rate_vs_fixed"]
+        collision = report["collision_rate_vs_fixed"]
+        if complete is not None:
+            report["competitive_score"] = competition_score(
+                complete,
+                win,
+                collision,
+                report["mean_success_time_vs_fixed"],
+                cfg.max_episode_steps / 50,
+            )
     checkpoint.write_json(run / f"{report_name}_evaluation.json", report)
     checkpoint.write_json(run / f"{report_name}_episodes.json", rows)
     print(json.dumps(report, indent=2), flush=True)
     return report
+
+
+def competition_score(
+    completion: float, win: float, collision: float, lap_time: float | None, deadline: float = 25.0
+) -> float:
+    """Qualify at 80% completion, then compare fixed-league wins, collisions and speed."""
+    if completion < 0.8:
+        return 1000 + 100 * (1 - completion) + 25 * (1 - win) + 10 * collision
+    return 100 * (1 - win) + 10 * collision + (lap_time / deadline if lap_time else 1.0)
 
 
 if __name__ == "__main__":

@@ -35,6 +35,7 @@ from lsy_drone_racing.control.rl_race_multi.env_wrapper.observations import (
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.starts import StartConfig, build_path_start
 
 from ..network import zeros as recurrent_zeros
+from .sim_to_real import SimToReal, SimToRealConfig
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
 
@@ -62,6 +63,8 @@ class EnvConfig:
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
     start: StartConfig = field(default_factory=StartConfig)
+    sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: estimator_mix.
+    multi_reward: rewards.MultiRewardConfig | None = None  # None replays legacy Multi rewards.
 
 
 def load_track(config_path: str | Path, drones: int) -> Any:
@@ -118,6 +121,8 @@ class RaceEnv(Env):
         core.settings = core.settings.replace(autoreset=False)
         core._step = core.build_step_fn()
         self._core = core
+        profile = self.cfg.sim_to_real or SimToRealConfig()
+        self._s2r = SimToReal(core, profile) if profile.preset != "none" else None
         self._template = core.data
         low, high = core.single_action_space.low, core.single_action_space.high
         self.action_cfg = self.cfg.action.with_thrust_bounds(float(low[3]), float(high[3]))
@@ -168,7 +173,14 @@ class RaceEnv(Env):
         everyone = jnp.ones(self.n_envs, dtype=bool)
         data, official = self._apply_starts(data, everyone, start_key)
         previous_action = jnp.zeros((self.n_envs, ACTION_SIZE), jnp.float32)
-        raw = squeeze_drone_axis(race_obs(data))
+        raw = race_obs(data)
+        perturb = None
+        if self._s2r is not None:
+            key, perturb_key = jax.random.split(key)
+            perturb = self._s2r.update(None, raw, everyone, perturb_key)
+            data = self._s2r.apply(data, perturb)
+            raw = self._s2r.observe(raw, perturb)
+        raw = squeeze_drone_axis(raw)
         zeros = jnp.zeros(self.n_envs, jnp.float32)
         metrics = {name: zeros for name in METRICS}
         info = {
@@ -185,6 +197,8 @@ class RaceEnv(Env):
             "episode_done": zeros,
             "episode_metrics": {"sum_reward": zeros, "length": zeros, **metrics},
         }
+        if perturb is not None:
+            info["sim_to_real"] = perturb
         return State(
             pipeline_state=data,
             obs=encode(raw, previous_action, self.cfg.obs),
@@ -204,6 +218,7 @@ class RaceEnv(Env):
         data, (raw, _, terminated, truncated, _) = self._core._step(
             data, to_command(action, self.action_cfg)
         )
+        physical_raw = raw
         raw = squeeze_drone_axis(raw)
         terminated, truncated = terminated[:, 0], truncated[:, 0]
         passed = raw["n_gates_passed"].astype(jnp.int32)
@@ -252,14 +267,26 @@ class RaceEnv(Env):
 
         # Auto-reset finished worlds: official reset, then path starts for a share of them.
         key, start_key = jax.random.split(state.info["rng"])
+        terminal_raw = raw
+        perturb = state.info.get("sim_to_real")
+        if self._s2r is not None:
+            key, perturb_key = jax.random.split(key)
+            perturb = self._s2r.update(perturb, physical_raw, jnp.zeros_like(done), perturb_key)
+            terminal_raw = squeeze_drone_axis(self._s2r.observe(physical_raw, perturb))
         data, _ = self._core._reset(data, None, done)
         data, new_official = self._apply_starts(data, done, start_key)
         official = jnp.where(done, new_official.astype(jnp.float32), official)
         previous_action = jnp.where(done[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
-        next_raw = squeeze_drone_axis(race_obs(data))
+        next_raw = race_obs(data)
+        if self._s2r is not None:
+            key, perturb_key = jax.random.split(key)
+            perturb = self._s2r.update(perturb, next_raw, done, perturb_key, advance=False)
+            data = self._s2r.apply(data, perturb)
+            next_raw = self._s2r.observe(next_raw, perturb)
+        next_raw = squeeze_drone_axis(next_raw)
         info = {
             "recurrent": state.info["recurrent"],
-            "terminal_obs": encode(raw, jnp.clip(action, -1.0, 1.0), self.cfg.obs),
+            "terminal_obs": encode(terminal_raw, jnp.clip(action, -1.0, 1.0), self.cfg.obs),
             "rng": key,
             "previous_action": previous_action,
             "official": official,
@@ -268,6 +295,8 @@ class RaceEnv(Env):
             "episode_done": donef,
             "episode_metrics": episode,
         }
+        if perturb is not None:
+            info["sim_to_real"] = perturb
         return State(
             pipeline_state=data,
             obs=encode(next_raw, previous_action, self.cfg.obs),
