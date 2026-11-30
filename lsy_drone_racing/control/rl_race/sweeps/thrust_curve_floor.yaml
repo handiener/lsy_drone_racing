@@ -1,0 +1,81 @@
+# Retrain after the floor fix (commit 4e13073): before, real_track.toml's z_low = -0.001 let drones
+# slide along the floor without crashing, and the real-thrust policies learned to skim it. Now floor
+# contact and coming within 5 cm of a wall, the ceiling or the floor (after 0.5 s) are crashes.
+#   baseline    ideal thrust (as 874knydj)
+#   fixed_gain  pack gain 0.93, no battery effect (as c6s1ti27)
+#   real_batt   gain 0.87-1.0, rest 3.65-4.1 V, sag 0.6-0.85 V, voltage observed (as pp64j20e)
+# 3 variants x 3 seeds = 9 trials, one GPU each.
+name: thrust_curve_floor
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 9
+metric:
+  name: final/leaderboard_score
+  goal: minimize
+command:
+  - ${env}
+  - pixi
+  - run
+  - -e
+  - gpu
+  - python
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  seed:
+    values: [1, 2, 3]
+  experiment:
+    values:
+      - name: baseline
+        thrust_curve: false
+        obs_battery: false
+      - name: fixed_gain
+        thrust_curve: true
+        obs_battery: false
+        tc_gain: [0.93, 0.93]
+        tc_v_rest: [4.2, 4.2]
+        tc_sag: [0.0, 0.0]
+      - name: real_batt
+        thrust_curve: true
+        obs_battery: true
+        tc_gain: [0.87, 1.0]
+        tc_v_rest: [3.65, 4.1]
+        tc_sag: [0.6, 0.85]
+  config: {value: real_track.toml}
+  track_bounds: {value: true}
+  max_episode_steps: {value: 2000}
+  tilt_limit_deg: {value: 80}
+  yaw_limit_deg: {value: 70}
+  n_gates: {value: 2}
+  start_stage: {value: pretrain}
+  start_params: {value: null}
+  pretrain_max_steps: {value: 2013265920}
+  race_steps: {value: 12582912000}  # 3000 PPO iterations
+  anneal_steps: {value: 0}
+  switch_success: {value: 0.3}
+  num_envs: {value: 16384}
+  batch_size: {value: 4096}
+  num_minibatches: {value: 32}
+  unroll_length: {value: 32}
+  num_updates_per_batch: {value: 4}
+  policy_layers: {value: [256, 256, 256]}
+  value_layers: {value: [256, 256, 256, 256]}
+  activation: {value: swish}
+  official_start_prob: {value: 0.5}
+  learning_rate: {value: 0.0003}
+  policy_lr_after_switch: {value: 0.0001}
+  entropy_cost: {value: 0.005}
+  pretrain_time: {value: 0.2}
+  pretrain_crash: {value: 20}
+  race_gate: {value: 5}
+  race_lap: {value: 10}
+  race_time: {value: 0.05}
+  race_crash: {value: 20}
+  eval_every_steps: {value: 83886080}
+  num_eval_envs: {value: 512}
+  final_eval_episodes: {value: 1024}
+  final_eval_seeds: {value: [610000, 620000, 630000]}
+  final_eval_batch_size: {value: 256}
+  upload_checkpoint: {value: true}
+  sweep_trial_count: {value: 9}
+  cloud_checkpoint_budget_gb: {value: 50}

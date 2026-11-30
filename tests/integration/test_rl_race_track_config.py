@@ -40,8 +40,10 @@ def test_track_bounds_end_episodes_at_the_real_arena_limit():
 
 @pytest.mark.integration
 def test_floor_and_margin_count_as_crashes_with_track_bounds():
-    """real_track.toml has z_low = -0.001, where the sim parks drones on the floor: that must
-    still crash, and so must coming within the 5 cm margin of a wall, the ceiling or the floor."""
+    """Floor contact and the 5 cm margin to walls, ceiling and floor end the episode.
+
+    real_track.toml has z_low = -0.001, exactly where the sim parks drones on the floor.
+    """
     env = RaceEnv(2, EnvConfig(track_bounds=True), config_path="real_track.toml", device="cpu")
     airborne = 100  # 2 s into the episode
     assert _crash_after_one_step_at(env, (0.0, 0.0, 1.0), airborne) == 0.0
