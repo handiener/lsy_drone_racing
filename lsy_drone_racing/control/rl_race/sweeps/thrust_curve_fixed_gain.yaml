@@ -1,0 +1,70 @@
+# Fixed pack gain 0.93 (mean of the measured packs 0.88-0.98), no battery effect: the drone is
+# uniformly 7 % weaker than the sim (max 0.744 N instead of 0.8 N) and the policy knows nothing else.
+# Middle ground between baseline (874knydj, ideal 0.8 N, fast but 62 % on weak low packs) and the
+# randomized real / real_batt (robust but 2-4 s slower). Rest 4.2 V with zero sag keeps the firmware
+# battery limit out of play. 2 seeds, one GPU each.
+name: thrust_curve_fixed_gain
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 2
+metric:
+  name: final/leaderboard_score
+  goal: minimize
+command:
+  - ${env}
+  - pixi
+  - run
+  - -e
+  - gpu
+  - python
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  seed:
+    values: [1, 2]
+  experiment:
+    values:
+      - name: fixed_gain
+        thrust_curve: true
+        obs_battery: false
+  config: {value: real_track.toml}
+  track_bounds: {value: true}
+  max_episode_steps: {value: 2000}
+  tilt_limit_deg: {value: 80}
+  yaw_limit_deg: {value: 70}
+  n_gates: {value: 2}
+  tc_gain: {value: [0.93, 0.93]}
+  tc_v_rest: {value: [4.2, 4.2]}
+  tc_sag: {value: [0.0, 0.0]}
+  start_stage: {value: pretrain}
+  start_params: {value: null}
+  pretrain_max_steps: {value: 2013265920}
+  race_steps: {value: 12582912000}  # 3000 PPO iterations
+  anneal_steps: {value: 0}
+  switch_success: {value: 0.3}
+  num_envs: {value: 16384}
+  batch_size: {value: 4096}
+  num_minibatches: {value: 32}
+  unroll_length: {value: 32}
+  num_updates_per_batch: {value: 4}
+  policy_layers: {value: [256, 256, 256]}
+  value_layers: {value: [256, 256, 256, 256]}
+  activation: {value: swish}
+  official_start_prob: {value: 0.5}
+  learning_rate: {value: 0.0003}
+  policy_lr_after_switch: {value: 0.0001}
+  entropy_cost: {value: 0.005}
+  pretrain_time: {value: 0.2}
+  pretrain_crash: {value: 20}
+  race_gate: {value: 5}
+  race_lap: {value: 10}
+  race_time: {value: 0.05}
+  race_crash: {value: 20}
+  eval_every_steps: {value: 83886080}
+  num_eval_envs: {value: 512}
+  final_eval_episodes: {value: 1024}
+  final_eval_seeds: {value: [610000, 620000, 630000]}
+  final_eval_batch_size: {value: 256}
+  upload_checkpoint: {value: true}
+  sweep_trial_count: {value: 2}
+  cloud_checkpoint_budget_gb: {value: 50}

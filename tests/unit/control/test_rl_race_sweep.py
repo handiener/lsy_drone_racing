@@ -171,7 +171,7 @@ def test_incomplete_launcher_cannot_start_a_trial(args: list[str]):
     assert result.value.code == 2
 
 
-@pytest.mark.parametrize("name", ["thrust_curve.yaml", "thrust_curve_narrow.yaml"])
+@pytest.mark.parametrize("name", ["thrust_curve.yaml", "thrust_curve_narrow.yaml", "thrust_curve_fixed_gain.yaml"])
 def test_sweep_yaml_only_uses_train_parameters(name: str):
     """Catch misspelled parameters before a sweep spends GPU hours (run_trial rejects them)."""
     import inspect
