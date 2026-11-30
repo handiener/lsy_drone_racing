@@ -155,3 +155,27 @@ def test_env_steps_with_battery_observation_and_keeps_parameters_until_reset():
         )
     with pytest.raises(ValueError):
         RaceEnv(2, EnvConfig(obs=ObsConfig(battery=True)), config_path=CONFIG, device="cpu")
+
+
+@pytest.mark.integration
+def test_with_thrust_values_sets_parameters_and_battery_observation():
+    cfg = EnvConfig(thrust_curve=tc.ThrustCurveConfig(enabled=True), obs=ObsConfig(battery=True))
+    env = RaceEnv(4, cfg, config_path=CONFIG, device="cpu")
+    state = env.reset(jax.random.split(jax.random.PRNGKey(0), 4))
+    values = {
+        "tc_gain": jnp.array([0.9, 1.0, 0.9, 1.0]),
+        "tc_v_rest": jnp.array([3.65, 3.85, 4.05, 4.2]),
+        "tc_sag": jnp.full(4, 0.7),
+        "v_measured": jnp.array([3.65, 3.85, 4.05, 4.2]),
+    }
+    state = env.with_thrust_values(state, values)
+    params = state.pipeline_state.sim_data.controls.attitude.params
+    np.testing.assert_allclose(params["tc_gain"][:, 0], values["tc_gain"])
+    np.testing.assert_allclose(state.obs[:, -1], tc.battery_feature(values)[:, 0])
+    # The values stay in force for the next step (worlds that did not finish keep them).
+    nxt = jax.jit(env.step)(state, jnp.zeros((4, 4)))
+    keep = ~np.asarray(nxt.done, bool)
+    np.testing.assert_allclose(
+        np.asarray(nxt.info["thrust_curve"]["tc_v_rest"])[keep],
+        np.asarray(values["tc_v_rest"])[keep],
+    )

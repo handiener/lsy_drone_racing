@@ -313,6 +313,23 @@ class RaceEnv(Env):
             info=info,
         )
 
+    def with_thrust_values(self, state: State, values: dict[str, Array]) -> State:
+        """Replace the per-world thrust parameters of a freshly reset state (for evaluation).
+
+        ``values`` holds (n,) arrays for ``tc_gain``, ``tc_v_rest``, ``tc_sag`` and
+        ``v_measured``. They apply until each world's episode ends (then new ones are sampled).
+        The observation is recomputed so a battery feature matches the new reading.
+        """
+        from lsy_drone_racing.envs.race_core import obs as race_obs
+
+        if not self.cfg.thrust_curve.enabled:
+            raise ValueError("with_thrust_values needs the thrust curve enabled")
+        data = thrust_curve.inject(state.pipeline_state, values)
+        raw = squeeze_drone_axis(race_obs(data))
+        obs = encode(raw, state.info["previous_action"], self.cfg.obs, self._battery(values))
+        info = dict(state.info, thrust_curve=values)
+        return state.replace(pipeline_state=data, obs=obs, info=info)
+
     # Helpers ------------------------------------------------------------------------------------
 
     def _near_bounds(self, pos: Array, steps: Array) -> Array:
