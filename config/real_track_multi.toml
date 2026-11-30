@@ -3,8 +3,10 @@
 # (official multi config), and per-controller settings live in [[env.kwargs]].
 [[controller]]
 file = "rl_race_controller.py"
+model_dir = "models/baseline_bw5aml2f"
 [[controller]]
 file = "rl_race_controller.py"
+model_dir = "models/baseline_bw5aml2f"
 
 [deploy]
 check_drone_start_pos = false

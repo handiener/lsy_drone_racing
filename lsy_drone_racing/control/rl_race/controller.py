@@ -8,6 +8,12 @@ Policies trained with the battery observation need the battery voltage at rest: 
 reports it as ``info["battery_rest_v"]`` (read before arming). In simulation there is none, so
 ``controller.battery_rest_v`` in the config must be set explicitly. Without either, the
 controller refuses to start.
+
+Multi-drone races: the observation then holds every drone (arrays with a leading drone axis) and
+``info["rank"]`` says which drone this controller flies (``scripts/multi_sim.py`` provides it).
+The controller reads its own ``[[controller]]`` entry, encodes its own drone and, for policies
+trained with opponent features, the other drone. A crashed opponent is detected as in the
+simulator, which parks disabled drones below the floor. Single-drone observations work as before.
 """
 
 from __future__ import annotations
@@ -66,12 +72,31 @@ def load_policy(model_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return config, arrays
 
 
-def battery_rest_voltage(info: dict, config: Any) -> float:
+def controller_settings(config: Any, rank: int | None) -> Any:
+    """This controller's settings: ``[controller]``, or the rank's ``[[controller]]`` entry."""
+    entries = config.controller
+    if hasattr(entries, "get"):
+        return entries
+    if rank is None:
+        if len(entries) == 1:
+            return entries[0]
+        raise RuntimeError("Several [[controller]] entries but no info['rank'] to choose one")
+    return entries[rank]
+
+
+def env_setting(config: Any, rank: int | None, key: str) -> Any:
+    """An env setting from ``[env]``, or from the rank's ``[[env.kwargs]]`` of multi configs."""
+    if key in config.env:
+        return config.env[key]
+    return config.env.kwargs[0 if rank is None else rank][key]
+
+
+def battery_rest_voltage(info: dict, settings: Any) -> float:
     """Battery voltage at rest for policies with the battery observation; refuse without one."""
     volt = info.get("battery_rest_v") if info else None
     source = "info (read before arming)"
     if volt is None:
-        volt = config.controller.get("battery_rest_v")
+        volt = settings.get("battery_rest_v")
         source = "config controller.battery_rest_v"
     if volt is None:
         raise RuntimeError(
@@ -91,9 +116,16 @@ class RaceController(Controller):
     def __init__(self, obs: dict, info: dict, config: Any) -> None:
         """Load the export and compile the policy before the timed control loop."""
         super().__init__(obs, info, config)
-        if config.env.control_mode != "attitude":
+        self.rank = info.get("rank") if info else None
+        multi = np.ndim(obs["pos"]) == 2
+        if multi and self.rank is None:
+            raise RuntimeError(
+                "Multi-drone observation without info['rank']: cannot tell which drone to fly"
+            )
+        settings = controller_settings(config, self.rank)
+        if env_setting(config, self.rank, "control_mode") != "attitude":
             raise ValueError("RaceController requires env.control_mode = 'attitude'")
-        model_dir = Path(config.controller.get("model_dir", "deploy_model")).expanduser()
+        model_dir = Path(settings.get("model_dir", "deploy_model")).expanduser()
         if not model_dir.is_absolute():
             model_dir = Path(__file__).resolve().parent / model_dir
         if not (model_dir / "config.json").is_file():
@@ -101,22 +133,38 @@ class RaceController(Controller):
                 f"No export at {model_dir}; run python -m lsy_drone_racing.control.rl_race.export"
             )
         bundle, arrays = load_policy(model_dir)
-        if int(config.env.freq) != int(bundle["freq"]):
+        if int(env_setting(config, self.rank, "freq")) != int(bundle["freq"]):
             raise ValueError("Control frequency differs from training")
         obs_cfg = ObsConfig(**bundle["obs"])
         action_cfg = ActionConfig(**bundle["action"])
         activation = bundle["network"]["activation"]
         policy = jax.tree.map(jnp.asarray, arrays)
-        self.battery_rest_v = battery_rest_voltage(info, config) if obs_cfg.battery else None
+        self.battery_rest_v = battery_rest_voltage(info, settings) if obs_cfg.battery else None
         battery = (
             battery_feature({"v_measured": jnp.array([self.battery_rest_v], jnp.float32)})
             if obs_cfg.battery
             else None
         )
 
+        n_drones = np.shape(obs["pos"])[0] if multi else 1
+        if obs_cfg.opponent and n_drones != 2:
+            raise ValueError("This policy observes an opponent and needs a two-drone race")
+        rank = self.rank
+
+        def drone(observation: dict, index: int) -> dict:
+            if not multi:
+                return {key: jnp.asarray(value)[None] for key, value in observation.items()}
+            return {key: jnp.asarray(value)[index][None] for key, value in observation.items()}
+
         def predict(observation: dict, previous: jax.Array) -> tuple[jax.Array, jax.Array]:
-            batch = {key: jnp.asarray(value)[None] for key, value in observation.items()}
-            features = encode(batch, previous[None], obs_cfg, battery)
+            batch = drone(observation, rank)
+            other, present = None, None
+            if obs_cfg.opponent:
+                other = drone(observation, 1 - rank)
+                n_seq = other["gate_sequence"].shape[-1]
+                # Disabled drones are parked below the floor (z = -1) by the simulator.
+                present = (other["n_gates_passed"] < n_seq) & (other["pos"][:, 2] > -0.5)
+            features = encode(batch, previous[None], obs_cfg, battery, other, present)
             action = policy_mean_action(policy, features, activation)
             return action[0], to_command(action, action_cfg)[0]
 
