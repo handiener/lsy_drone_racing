@@ -46,3 +46,23 @@ date,run_id,track,policy,model,action_thrust_max,outcome,gates_passed,gates_tota
 2026-11-24,deploy_20261124T141548_capped.850028Z,newtrack_splits,newtrack_thrust070,20261124_113533_smalltrail_thrust070_fromscratch,0.7,safety_bound,1,20,218,4.36,1.53,57131,True,4.02,2.99,x limit 1.5 m
 2026-11-24,deploy_20261124T141750_capped.576866Z,newtrack_splits,newtrack_thrust070,20261124_113533_smalltrail_thrust070_fromscratch,0.7,safety_bound,1,20,191,3.82,1.51,56754,True,3.99,3.12,x limit 1.5 m
 2026-11-24,deploy_20261124T141955_capped.159011Z,newtrack_splits,newtrack_thrust070,20261124_113533_smalltrail_thrust070_fromscratch,0.7,safety_bound,1,20,162,3.24,1.52,57098,True,3.93,3.03,x limit 1.5 m
+2026-12-01,deploy_20261201T085137.933689Z,newtrack_splits,,,,other,0,20,508,10.19,0.53,65535,True,4.01,3.2,
+2026-12-01,deploy_20261201T085936.634964Z,newtrack_splits,,,,other,0,20,506,10.14,0.58,65535,True,4.08,3.37,
+2026-12-01,deploy_20261201T103607.979340Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,0.8,finished,20,20,1009,20.25,2.45,65222,True,4.04,3.16,Completed all 20 gate passages in 20.252 s; real_track_fixed_gain.toml
+2026-12-01,deploy_20261201T114104.549791Z,newtrack_splits,,,,ctrl_c,1,20,447,8.96,1.97,64923,True,4.15,3.52,
+2026-12-01,deploy_20261201T114301.299239Z,newtrack_splits,,,,ctrl_c,5,20,322,6.45,2.18,64968,True,4.13,3.48,
+2026-12-01,deploy_20261201T114433.243132Z,newtrack_splits,,,,ctrl_c,5,20,341,6.83,2.24,64998,True,4.11,3.46,
+2026-12-01,deploy_20261201T114610.903199Z,newtrack_splits,,,,ctrl_c,1,20,119,2.37,0.51,64347,True,4.09,3.5,
+2026-12-01,deploy_20261201T115052.611373Z,newtrack_splits,,,,ctrl_c,8,20,467,9.36,2.19,64858,True,4.03,3.48,
+2026-12-01,deploy_20261201T115546.042999Z,newtrack_splits,,,,safety_bound,1,20,90,1.79,0.51,64312,True,3.96,3.41,
+2026-12-01,deploy_20261201T115946.396050Z,newtrack_splits,,,,ctrl_c,5,20,481,9.64,2.32,65534,True,4.08,3.45,
+2026-12-01,deploy_20261201T120117.941952Z,newtrack_splits,,,,ctrl_c,6,20,499,10.01,2.23,65487,True,4.05,3.39,
+2026-12-01,deploy_20261201T120321.373633Z,newtrack_splits,,,,ctrl_c,1,20,128,2.55,0.5,64308,True,4.03,3.45,
+2026-12-01,deploy_20261201T120649.346147Z,newtrack_splits,,,,ctrl_c,1,20,176,3.52,0.53,64348,True,4.03,3.23,
+2026-12-01,deploy_20261201T120937.286309Z,newtrack_splits,,,,ctrl_c,5,20,421,8.44,2.17,65053,True,4.1,3.26,
+2026-12-01,deploy_20261201T121056.394790Z,newtrack_splits,,,,safety_bound,1,20,77,1.53,0.54,64330,True,4.06,3.16,
+2026-12-01,deploy_20261201T121147.859966Z,newtrack_splits,,,,safety_bound,0,20,251,5.03,1.16,65535,True,4.05,3.29,
+2026-12-01,deploy_20261201T130706.919413Z,newtrack_splits,,,,other,0,20,1388,27.86,0.63,65535,True,4.0,2.88,
+2026-12-01,deploy_20261201T130826.272108Z,newtrack_splits,,,,other,0,20,1388,27.87,0.69,65535,True,3.87,2.85,
+2026-12-01,deploy_20261201T131440.011028Z,newtrack_splits,,,,safety_bound,5,20,305,6.11,2.39,65082,True,3.79,2.87,
+2026-12-01,deploy_20261201T131551.096832Z,newtrack_splits,,,,other:DisconnectedError,2,20,209,4.18,2.4,65034,True,3.77,2.83,

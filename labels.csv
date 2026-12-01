@@ -46,3 +46,4 @@ deploy_20261124T141306_capped.640752Z,newtrack_thrust070,20261124_113533_smalltr
 deploy_20261124T141548_capped.850028Z,newtrack_thrust070,20261124_113533_smalltrail_thrust070_fromscratch,0.7,x limit 1.5 m
 deploy_20261124T141750_capped.576866Z,newtrack_thrust070,20261124_113533_smalltrail_thrust070_fromscratch,0.7,x limit 1.5 m
 deploy_20261124T141955_capped.159011Z,newtrack_thrust070,20261124_113533_smalltrail_thrust070_fromscratch,0.7,x limit 1.5 m
+deploy_20261201T103607.979340Z,fixed_gain,models/fixed_gain_ekfkemag,0.8,Completed all 20 gate passages in 20.252 s; real_track_fixed_gain.toml
