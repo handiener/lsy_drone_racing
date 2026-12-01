@@ -1,0 +1,22 @@
+[
+  {
+    "jump": 0,
+    "burn_s": 0.3011293400195427,
+    "fit_window_s": 0.18112934002419934,
+    "battery_rest_v": 4.096,
+    "height_source": "external_pose_sent",
+    "acc_mocap": 4.848340584459413,
+    "acc_mocap_n": 5,
+    "acc_mocap_rms_m": 0.000183713020229295,
+    "acc_estimator": 5.03408290620704,
+    "acc_imu": 4.943530812263489,
+    "burn_pwm": 59642.375,
+    "burn_vbat_v": 3.3855,
+    "hover_pwm": 42275.625,
+    "hover_vbat_v": 3.663,
+    "hover_acc_imu": -0.022228775024414064,
+    "acc_from_hover": 5.397305628243227,
+    "thrust_to_weight": 1.4942243205361276,
+    "acc_nominal_model": 8.623179723502306
+  }
+]
