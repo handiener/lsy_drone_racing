@@ -338,6 +338,8 @@ Change either `[[controller]]` block to select another model:
 Paths resolve relative to the selected controller's `rl_race` or `rl_race_multi`
 package. Each drone retains its own policy state; Solo exports ignore opponent
 features. At 100 Hz, each controller holds its trained 50 Hz action for two calls.
+Deployment requires JAX/Flax, without Brax. Observation encoding, recurrent actor
+and action conversion share one JIT; memory stays on the compute device between calls.
 The TOML copies preserve official physics and randomization; they do not add the
 training-only `estimator_mix` wrapper.
 

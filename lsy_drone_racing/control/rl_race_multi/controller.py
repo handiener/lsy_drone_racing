@@ -1,4 +1,4 @@
-"""Recurrent official controller, rank-aware with a 50 Hz internal policy clock."""
+"""Brax-free recurrent controller with a compiled observation-to-command path at 50 Hz."""
 
 import json
 from pathlib import Path
@@ -13,7 +13,7 @@ from lsy_drone_racing.control.controller import Controller
 
 from .env_wrapper.actions import ActionConfig, to_command
 from .env_wrapper.observations import ObsConfig, encode
-from .network import network_from_metadata, zeros
+from .network import LSTMHead, network_from_metadata, normalize, zeros
 
 
 def load_policy(model_dir: Path) -> tuple:
@@ -44,42 +44,46 @@ class RaceController(Controller):
             mode = config.env.kwargs[self.rank]["control_mode"]
         if mode != "attitude":
             raise ValueError("Recurrent controller requires attitude mode")
-        frequency = int(config.env.freq)
+        frequency = config.env.get("freq")
+        if frequency is None:
+            frequency = config.env.kwargs[self.rank]["freq"]
+        frequency = int(frequency)
         if frequency < bundle["freq"] or frequency % bundle["freq"]:
             raise ValueError("Controller frequency must be an integer multiple of trained 50 Hz")
         self.period = frequency // bundle["freq"]
         architecture = network_from_metadata(bundle["network"])
-        nets = architecture.factory()(57, 4)
+        model = LSTMHead(
+            architecture.hidden_size, architecture.policy_layers, 8, architecture.activation
+        )
         stats = SimpleNamespace(mean=jnp.asarray(arrays["mean"]), std=jnp.asarray(arrays["std"]))
         actor = jax.tree.map(jnp.asarray, arrays["actor"])
         self.obs_cfg = ObsConfig(**bundle["obs"])
         action_cfg = ActionConfig(**bundle["action"])
 
-        def predict(features, carry):
-            carry, logits = nets.policy_network.apply(stats, actor, features, carry)
+        def predict(observation, previous, carry):
+            if self.multi:
+                ego = {k: jnp.asarray(v)[self.rank][None] for k, v in observation.items()}
+            else:
+                ego = {k: jnp.asarray(v)[None] for k, v in observation.items()}
+            opponent, presence = None, None
+            if self.multi and not self.solo:
+                opponent = {k: jnp.asarray(v)[1 - self.rank][None] for k, v in observation.items()}
+                # Official environments warp disabled drones below ground.
+                presence = (jnp.asarray(observation["pos"])[1 - self.rank, 2] >= 0)[None]
+            features = encode(ego, previous, self.obs_cfg, opponent, presence)
+            carry, logits = model.apply(actor, normalize(features, stats), carry)
             action = jnp.tanh(logits[..., :4])
-            return carry, action, to_command(action, action_cfg)
+            return carry, action, to_command(action, action_cfg)[0]
 
         self._predict = jax.jit(predict)
         self.hidden_size = architecture.hidden_size
         self.episode_reset()
-        self._predict(jnp.zeros((1, 57)), self._carry)[2].block_until_ready()
+        self._predict(obs, self._previous, self._carry)[2].block_until_ready()
 
     def compute_control(self, obs: dict, info: dict | None = None) -> np.ndarray:
         if self._calls % self.period == 0:
-            if self.multi:
-                ego = {k: jnp.asarray(v[self.rank])[None] for k, v in obs.items()}
-                opponent = {k: jnp.asarray(v[1 - self.rank])[None] for k, v in obs.items()}
-                # Official environments warp disabled drones below ground.
-                presence = jnp.asarray([obs["pos"][1 - self.rank, 2] >= 0])
-            else:
-                ego = {k: jnp.asarray(v)[None] for k, v in obs.items()}
-                opponent, presence = None, None
-            if self.solo:
-                opponent = None
-            features = encode(ego, self._previous, self.obs_cfg, opponent, presence)
-            self._carry, self._previous, command = self._predict(features, self._carry)
-            self._command = np.asarray(command[0], np.float32)
+            self._carry, self._previous, command = self._predict(obs, self._previous, self._carry)
+            self._command = np.asarray(command, np.float32)
         self._calls += 1
         return self._command.copy()
 

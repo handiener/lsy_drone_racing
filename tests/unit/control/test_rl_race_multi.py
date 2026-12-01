@@ -303,7 +303,11 @@ def test_outcomes_do_not_turn_opponent_crashes_into_wins(finished, crashed, expe
     assert tuple(int(x[0]) for x in result) == expected
 
 
-def test_checkpoint_league_validation_sampling_and_frozen_slots(tmp_path):
+def test_checkpoint_league_validation_sampling_and_frozen_slots(tmp_path, monkeypatch):
+    # This small synthetic pool must not discover the user's manual opponents.
+    monkeypatch.setattr(
+        "lsy_drone_racing.control.rl_race_multi.league.__file__", str(tmp_path / "league.py")
+    )
     config, net, params = model()
     env = asdict(EnvConfig(hidden_size=8))
     path = tmp_path / "solo.pkl"
@@ -595,7 +599,10 @@ def test_corrupt_checkpoint_and_misattributed_evaluation_are_rejected(tmp_path):
         checkpoint.load(path)
 
 
-def test_pool_reuses_only_inactive_slots_and_ranks_by_recency(tmp_path):
+def test_pool_reuses_only_inactive_slots_and_ranks_by_recency(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "lsy_drone_racing.control.rl_race_multi.league.__file__", str(tmp_path / "league.py")
+    )
     config, _, params = model()
     env = asdict(EnvConfig(hidden_size=8))
     files = []

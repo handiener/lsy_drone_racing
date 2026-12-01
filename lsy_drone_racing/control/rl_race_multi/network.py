@@ -6,8 +6,6 @@ from typing import Any
 import flax.linen as nn
 import jax
 import jax.numpy as jnp
-from brax.training import distribution
-from brax.training.networks import FeedForwardNetwork
 
 
 def zeros(batch: tuple[int, ...], hidden: int) -> tuple[jax.Array, jax.Array]:
@@ -132,6 +130,10 @@ class NetworkConfig:
 
     def factory(self) -> Any:
         def build(observation_size: Any, action_size: int, **kwargs: Any) -> RecurrentNetworks:
+            # Training interfaces are optional for the standalone deployed actor.
+            from brax.training import distribution
+            from brax.training.networks import FeedForwardNetwork
+
             if observation_size not in (57, (57,)) or action_size != 4:
                 raise ValueError("Recurrent policy requires 57 observations and four actions")
 
