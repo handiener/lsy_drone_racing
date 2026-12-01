@@ -36,6 +36,9 @@ the prediction, full PWM does not deliver full thrust under load (battery sag, c
 motor saturation). Repeat the test at different battery voltages to get the limit as a function of
 the rest voltage.
 
+Results of 2026-12-01 (two packs, rest 4.04 / 4.10 V): 5.5 / 5.0 m/s², thrust-to-weight
+1.56 / 1.51, 0.94 x the hover prediction.
+
 Reference values: the nominal model (0.8 N, 43.4 g) gives 8.6 m/s². The simulator measures
 about 7.4-7.7 m/s² with this script: its motors need about 0.15 s to spin up, and drag grows
 with speed. Earlier flights showed the real drone 2-12 % weaker than the simulator.
@@ -93,16 +96,18 @@ exceeds `burn_max_vz` (2.8 m/s).
 pixi run python scripts/analyze_jump.py runs/deploy_<stamp>
 ```
 
-For each jump, over the burn window without the first `--skip_s=0.12` s (motor spin-up):
+For each jump:
 
 | Output | Meaning |
 | --- | --- |
-| `acc mocap` | Quadratic fit of the motion-capture height (all poses sent to the drone, about 200 Hz). **Main result.** |
+| `ACC` | **Main result**: the IMU value if there is an onboard log, else the mocap fit |
+| `IMU` | Median of (acc.z - 1) g from the onboard accelerometer over the last `--plateau_s=0.1` s of the burn (after spin-up) |
+| `mocap` | Quadratic fit of the mocap height over the burn without the first `--skip_s=0.12` s. The poses reach the host at only ~30 Hz, so this rests on 4-6 points: a rough check only |
 | `estimator` | Linear fit of the estimator's vertical velocity (50 Hz, filtered) |
-| `IMU` | Median of (acc.z - 1) g from the onboard accelerometer (needs `--onboard_log`) |
-| `predicted from hover PWM` | `g (65535 / hover PWM - 1)`: the linear-thrust prediction |
-| `T/W` | Measured thrust-to-weight ratio, (acc + g) / g |
-| PWM, battery | Mean motor PWM and battery voltage in the hover and the burn, and the rest voltage before arming |
+| `peak speed IMU / mocap` | Integrated accelerometer vs. mocap; agreement confirms the IMU scale independent of timing |
+| `hover prediction` | `g (65535 / hover command - 1)` from the commanded collective PWM: what the firmware's linear thrust command promises at full command |
+| `T/W`, `x hover prediction` | Measured thrust-to-weight, and its ratio to that prediction |
+| PWM, battery | Commanded hover PWM; motor PWM (after battery compensation) and battery voltage in hover and burn; rest voltage before arming |
 
 It writes `jump_analysis.json` and `jump_analysis.png` (height, velocity, accelerometer and
 motor PWM, with the burn shaded) into the run directory. In the plot, check that the motors

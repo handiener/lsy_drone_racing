@@ -8,16 +8,22 @@ Usage:
 A real flight must be recorded with ``scripts/deploy.py --record=True`` (``--onboard_log=True``
 adds the IMU, motor and battery estimates). See docs/jump_test.md.
 
-For each jump the script reports, over the burn window without the first ``skip_s`` (motor
-spin-up):
+For each jump the script reports:
 
-- ``acc_mocap``: quadratic fit of the motion-capture height (the main result),
-- ``acc_estimator``: linear fit of the estimator's vertical velocity,
-- ``acc_imu``: median of (acc.z - 1) g from the onboard accelerometer (level attitude),
-- motor PWM and battery voltage during the burn and the hover before it,
-- ``acc_from_hover``: the acceleration that a linear thrust model predicts from the hover PWM,
-  g (65535 / hover PWM - 1). If the measurement falls short of it, full PWM does not deliver
-  full thrust (battery sag, current limit, motor saturation).
+- ``acc``: the main result, ``acc_imu`` if there is an onboard log, else ``acc_mocap``,
+- ``acc_imu``: median of (acc.z - 1) g from the onboard accelerometer (level attitude) over the
+  last ``plateau_s`` of the burn, after the motors have spun up (about 0.15 s),
+- ``acc_mocap``: quadratic fit of the motion-capture height over the burn without the first
+  ``skip_s``. The poses reach the host at only about 30 Hz, so this fit rests on 4-6 points and
+  is a rough check only,
+- ``acc_estimator``: linear fit of the estimator's vertical velocity over the same window,
+- ``vpeak_imu`` / ``vpeak_mocap``: peak climb speed from the integrated accelerometer and from
+  the mocap height; their agreement checks the accelerometer's scale independent of timing,
+- motor PWM (after the firmware's battery compensation) and battery voltage in the burn and in
+  the hover before it,
+- ``acc_from_hover``: the acceleration that the firmware's linear thrust command predicts from the
+  commanded hover PWM, g (65535 / hover command - 1). If the measurement falls short of it, full
+  command does not deliver the firmware's promised thrust.
 
 Results go to ``jump_analysis.json`` and ``jump_analysis.png`` in the run directory.
 """
@@ -143,7 +149,39 @@ def _motors(onboard: dict, t0: float, t1: float) -> float | None:
     return None if any(v is None for v in values) else float(np.mean(values))
 
 
-def analyze(run_dir: str, skip_s: float = 0.12, plot: bool = True) -> list[dict]:
+def _commands(events: list[dict]) -> tuple[np.ndarray, np.ndarray]:
+    """Host time and collective PWM of every attitude command sent (before compensation)."""
+    rows = [
+        (e["monotonic_ns"] * 1e-9, e["collective_pwm"])
+        for e in events
+        if e["kind"] == "attitude_command_sent"
+    ]
+    return np.array(rows).T if rows else (np.zeros(0), np.zeros(0))
+
+
+def _vpeak_imu(onboard: dict | None, t_on: float, t_off: float) -> float | None:
+    """Peak climb speed from integrating (acc.z - 1) g from just before the burn on."""
+    if onboard is None or "acc.z" not in onboard:
+        return None
+    c = onboard["acc.z"]
+    m = (c["t"] >= t_on - 0.05) & (c["t"] <= t_off + 0.3)
+    if m.sum() < 3:
+        return None
+    t, a = c["t"][m], (c["v"][m] - 1.0) * G
+    v = np.concatenate([[0.0], np.cumsum(0.5 * (a[1:] + a[:-1]) * np.diff(t))])
+    return float(v.max())
+
+
+def _vpeak_mocap(t: np.ndarray, z: np.ndarray, t_on: float, t_off: float) -> float | None:
+    m = (t >= t_on - 0.1) & (t <= t_off + 0.4)
+    if m.sum() < 3:
+        return None
+    return float(np.gradient(z[m], t[m]).max())
+
+
+def analyze(
+    run_dir: str, skip_s: float = 0.12, plateau_s: float = 0.1, plot: bool = True
+) -> list[dict]:
     """Analyse one recorded jump flight; returns one result dict per jump."""
     run = Path(run_dir)
     events = load_events(run)
@@ -153,6 +191,7 @@ def analyze(run_dir: str, skip_s: float = 0.12, plot: bool = True) -> list[dict]
             f"{run} has no 'policy' events: was it recorded with jump_controller.py and --record?"
         )
     t_z, z, z_source = _height_series(events)
+    t_cmd, pwm_cmd = _commands(events)
     obs = [
         (e["monotonic_ns"] * 1e-9, e["obs"]["vel"][2]) for e in events if e["kind"] == "observation"
     ]
@@ -170,34 +209,45 @@ def analyze(run_dir: str, skip_s: float = 0.12, plot: bool = True) -> list[dict]
     results = []
     for w in _windows(phases, times):
         t0, t1 = w["t_on"] + skip_s, w["t_off"]
+        p0 = max(w["t_off"] - plateau_s, w["t_on"])
         r = {
             "jump": w["jump"],
             "burn_s": w["t_off"] - w["t_on"],
             "fit_window_s": t1 - t0,
             "battery_rest_v": battery_rest,
             "height_source": z_source,
+            "pose_rate_hz": float(1 / np.median(np.diff(t_z))) if len(t_z) > 1 else None,
         }
         mocap = _fit_acc(t_z, z, t0, t1, order=2)
         est = _fit_acc(t_v, vz, t0, t1, order=1)
         r["acc_mocap"], r["acc_mocap_n"] = mocap["acc"], mocap["n"]
         r["acc_mocap_rms_m"] = mocap.get("rms_residual")
         r["acc_estimator"] = est["acc"]
-        acc_z = _median(onboard, "acc.z", t0, t1)
+        acc_z = _median(onboard, "acc.z", p0, w["t_off"])
         r["acc_imu"] = None if acc_z is None else (acc_z - 1.0) * G
-        r["burn_pwm"] = _motors(onboard, t0, t1)
-        vbat = _median(onboard, "pm.vbatMV", t0, t1)
+        r["acc"] = r["acc_imu"] if r["acc_imu"] is not None else r["acc_mocap"]
+        r["acc_source"] = "imu" if r["acc_imu"] is not None else "mocap"
+        r["vpeak_imu"] = _vpeak_imu(onboard, w["t_on"], w["t_off"])
+        r["vpeak_mocap"] = _vpeak_mocap(t_z, z, w["t_on"], w["t_off"])
+        r["burn_pwm"] = _motors(onboard, p0, w["t_off"])
+        vbat = _median(onboard, "pm.vbatMV", p0, w["t_off"])
         r["burn_vbat_v"] = None if vbat is None else vbat / 1000
         if "hover" in w:
             h0, h1 = w["hover"]
             r["hover_pwm"] = _motors(onboard, h0, h1)
+            m = (t_cmd >= h0) & (t_cmd <= h1)
+            r["hover_cmd_pwm"] = float(np.median(pwm_cmd[m])) if m.any() else None
             vbat = _median(onboard, "pm.vbatMV", h0, h1)
             r["hover_vbat_v"] = None if vbat is None else vbat / 1000
             r["hover_acc_imu"] = None
             if (acc := _median(onboard, "acc.z", h0, h1)) is not None:
                 r["hover_acc_imu"] = (acc - 1.0) * G  # accelerometer bias check, ~0 expected
-        if r.get("hover_pwm"):
-            r["acc_from_hover"] = G * (PWM_MAX / r["hover_pwm"] - 1.0)
-            r["thrust_to_weight"] = (r["acc_mocap"] + G) / G if r["acc_mocap"] else None
+        if r.get("hover_cmd_pwm"):
+            r["acc_from_hover"] = G * (PWM_MAX / r["hover_cmd_pwm"] - 1.0)
+        r["thrust_to_weight"] = None if r["acc"] is None else (r["acc"] + G) / G
+        if r["thrust_to_weight"] and r.get("acc_from_hover") is not None:
+            # Measured thrust-to-weight over the firmware-linear prediction 65535 / hover command.
+            r["full_vs_hover_prediction"] = r["thrust_to_weight"] * r["hover_cmd_pwm"] / PWM_MAX
         if mass:
             r["acc_nominal_model"] = 0.8 / mass - G  # cf21B_500: 4 x 0.2 N
         if meta:
@@ -217,16 +267,20 @@ def _print(r: dict) -> None:
         return "n/a" if v is None else f"{v:{fmt}}{unit}"
 
     print(
-        f"jump {r['jump']}: burn {r['burn_s']:.2f} s (fit {r['fit_window_s']:.2f} s, "
-        f"{r['acc_mocap_n']} poses)\n"
-        f"  acc mocap {f('acc_mocap', ' m/s^2')}  estimator {f('acc_estimator', ' m/s^2')}  "
-        f"IMU {f('acc_imu', ' m/s^2')}\n"
-        f"  predicted from hover PWM {f('acc_from_hover', ' m/s^2')}  "
-        f"nominal model {f('acc_nominal_model', ' m/s^2')}  T/W {f('thrust_to_weight')}\n"
-        f"  PWM hover {f('hover_pwm', '', '.0f')} burn {f('burn_pwm', '', '.0f')}  "
-        f"battery rest {f('battery_rest_v', ' V')} hover {f('hover_vbat_v', ' V')} "
-        f"burn {f('burn_vbat_v', ' V')}"
+        f"jump {r['jump']}: burn {r['burn_s']:.2f} s\n"
+        f"  ACC {f('acc', ' m/s^2')} ({r['acc_source']})  T/W {f('thrust_to_weight')}  "
+        f"= {f('full_vs_hover_prediction')} x hover prediction {f('acc_from_hover', ' m/s^2')}\n"
+        f"  checks: IMU {f('acc_imu', ' m/s^2')}  mocap {f('acc_mocap', ' m/s^2')} "
+        f"({r['acc_mocap_n']} poses at {f('pose_rate_hz', ' Hz', '.0f')})  "
+        f"estimator {f('acc_estimator', ' m/s^2')}  "
+        f"peak speed IMU {f('vpeak_imu', ' m/s')} / mocap {f('vpeak_mocap', ' m/s')}\n"
+        f"  hover command PWM {f('hover_cmd_pwm', '', '.0f')}, motor PWM hover "
+        f"{f('hover_pwm', '', '.0f')} burn {f('burn_pwm', '', '.0f')}  battery rest "
+        f"{f('battery_rest_v', ' V')} hover {f('hover_vbat_v', ' V')} burn {f('burn_vbat_v', ' V')}"
+        f"  nominal model {f('acc_nominal_model', ' m/s^2')}"
     )
+    if r["acc_source"] == "mocap" and r["acc_mocap_n"] < 8:
+        print(f"  warning: only {r['acc_mocap_n']} poses in the fit; use --onboard_log=True")
 
 
 def _plot(
@@ -269,9 +323,7 @@ def _plot(
     end = max(w["t_off"] for w in windows) - t_ref + 1.5
     axes[-1].set_xlim(start, end)
     axes[-1].set_xlabel("time from first burn [s]")
-    title = ", ".join(
-        f"jump {r['jump']}: {r['acc_mocap']:.1f} m/s^2" for r in results if r["acc_mocap"]
-    )
+    title = ", ".join(f"jump {r['jump']}: {r['acc']:.1f} m/s^2" for r in results if r["acc"])
     fig.suptitle(f"{run.name}  {title}", fontsize=9)
     fig.tight_layout()
     fig.savefig(run / "jump_analysis.png", dpi=120)
@@ -373,6 +425,7 @@ def main(
     sim: bool = False,
     clean: bool = False,
     skip_s: float = 0.12,
+    plateau_s: float = 0.1,
     plot: bool = True,
     config: str = "jump_test.toml",
     seed: int = 0,
@@ -382,7 +435,7 @@ def main(
         run_dir = str(simulate(config, run_dir or "runs/jump_sim", seed, clean))
     if run_dir is None:
         raise ValueError("Pass a run directory or --sim=True")
-    analyze(run_dir, skip_s=skip_s, plot=plot)
+    analyze(run_dir, skip_s=skip_s, plateau_s=plateau_s, plot=plot)
 
 
 if __name__ == "__main__":
