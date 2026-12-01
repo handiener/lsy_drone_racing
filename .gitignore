@@ -1,0 +1,2 @@
+# Data branch: keep every run, even if the checkout excludes runs/ locally.
+!/runs/

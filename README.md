@@ -34,7 +34,8 @@ or `terminated_other`. `vbat_*` come from the onboard log and need motors runnin
 
 1. Copy the new `runs/deploy_*` folders from the deployment PC to `runs/<date>/`.
 2. Add one row per run to `labels.csv`.
-3. Run `python tools/build_index.py`, then commit and push.
+3. Run `python tools/build_index.py`, then commit and push. `.gitignore` re-includes
+   `runs/`, which checkouts often exclude locally; check that `git status` lists the new runs.
 
 ## Known issues in the data
 
