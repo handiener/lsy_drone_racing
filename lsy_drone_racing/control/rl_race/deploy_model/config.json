@@ -36,8 +36,9 @@
   },
   "freq": 50,
   "source": {
-    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/20261124_082231_smalltrail",
+    "run_dir": "lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/sim2real finetuned/D1_m3vanngj_s1_mixed",
     "stage": "race",
-    "checkpoint": "final"
+    "checkpoint": "final",
+    "checkpoint_sha256": "27d258efbcec1401f112cd53e165ec626f7a06476d0969bc7f9f9510f7529ecb"
   }
 }

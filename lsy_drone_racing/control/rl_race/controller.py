@@ -66,9 +66,16 @@ class RaceController(Controller):
     def __init__(self, obs: dict, info: dict, config: Any) -> None:
         """Load the export and compile the policy before the timed control loop."""
         super().__init__(obs, info, config)
-        if config.env.control_mode != "attitude":
-            raise ValueError("RaceController requires env.control_mode = 'attitude'")
-        model_dir = Path(config.controller.get("model_dir", "deploy_model")).expanduser()
+        self.rank = int(info.get("rank", 0))
+        self.multi = np.asarray(obs["pos"]).ndim == 2
+        entries = config.controller
+        entry = entries[self.rank] if isinstance(entries, (list, tuple)) else entries
+        mode = config.env.get("control_mode")
+        if mode is None:
+            mode = config.env.kwargs[self.rank]["control_mode"]
+        if mode != "attitude":
+            raise ValueError("RaceController requires attitude control")
+        model_dir = Path(entry.get("model_dir", "deploy_model")).expanduser()
         if not model_dir.is_absolute():
             model_dir = Path(__file__).resolve().parent / model_dir
         if not (model_dir / "config.json").is_file():
@@ -76,8 +83,13 @@ class RaceController(Controller):
                 f"No export at {model_dir}; run python -m lsy_drone_racing.control.rl_race.export"
             )
         bundle, arrays = load_policy(model_dir)
-        if int(config.env.freq) != int(bundle["freq"]):
-            raise ValueError("Control frequency differs from training")
+        frequency = config.env.get("freq")
+        if frequency is None:
+            frequency = config.env.kwargs[self.rank]["freq"]
+        frequency, trained_frequency = int(frequency), int(bundle["freq"])
+        if frequency < trained_frequency or frequency % trained_frequency:
+            raise ValueError("Control frequency must be an integer multiple of trained 50 Hz")
+        self.period = frequency // trained_frequency
         obs_cfg = ObsConfig(**bundle["obs"])
         action_cfg = ActionConfig(**bundle["action"])
         activation = bundle["network"]["activation"]
@@ -89,14 +101,19 @@ class RaceController(Controller):
             return action[0], to_command(action, action_cfg)[0]
 
         self._predict = jax.jit(predict)
-        self._previous = jnp.zeros(ACTION_SIZE, jnp.float32)
-        self._predict(obs, self._previous)[1].block_until_ready()  # compile outside the loop
+        self.episode_reset()
+        ego = {key: value[self.rank] for key, value in obs.items()} if self.multi else obs
+        self._predict(ego, self._previous)[1].block_until_ready()  # compile outside the loop
 
     def compute_control(self, obs: dict, info: dict | None = None) -> np.ndarray:
         """Return [roll, pitch, yaw, thrust]; the policy action is kept for the next features."""
-        action, command = self._predict(obs, self._previous)
-        self._previous = action
-        return np.asarray(command, dtype=np.float32)
+        if self._calls % self.period == 0:
+            ego = {key: value[self.rank] for key, value in obs.items()} if self.multi else obs
+            action, command = self._predict(ego, self._previous)
+            self._previous = action
+            self._command = np.asarray(command, dtype=np.float32)
+        self._calls += 1
+        return self._command.copy()
 
     def step_callback(
         self,
@@ -113,6 +130,8 @@ class RaceController(Controller):
     def episode_reset(self) -> None:
         """Clear the previous action between episodes."""
         self._previous = jnp.zeros(ACTION_SIZE, jnp.float32)
+        self._command = np.zeros(ACTION_SIZE, np.float32)
+        self._calls = 0
 
     def reset(self) -> None:
         """Alias used by some runners."""

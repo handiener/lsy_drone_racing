@@ -300,7 +300,12 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.export \
 ```
 
 Export defaults: `checkpoint=final`, `destination=rl_race/deploy_model`, `overwrite=False`.
-To replace the deployed policy, explicitly export there with `--overwrite=True`. Then:
+The Git-tracked `deploy_model/` contains the default real-finetuned MLP and all eight
+exports under `candidates/NAME/`; `catalog.json` lists names and evaluation metrics.
+`level2.toml` uses the default D1 model. To switch, change `controller.model_dir` to
+`deploy_model/candidates/NAME` (relative to this package). The same controller supports
+either rank in a multi-agent TOML. `--overwrite=True` replaces the active bundle files
+while preserving candidate subfolders. Run the default single policy with:
 
 ```bash
 pixi run -e default python scripts/sim.py --config=level2.toml \

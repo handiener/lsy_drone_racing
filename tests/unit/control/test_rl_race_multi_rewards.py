@@ -179,22 +179,43 @@ def test_multi_presets_are_saved_separately_from_solo_rewards_and_reject_camping
 
 
 def test_reward_sweep_budget_and_all_trial_arguments_are_valid():
-    plan = yaml.safe_load((RL_DIR / "sweeps/multi_reward.yaml").read_text())["parameters"]
+    sweep = yaml.safe_load((RL_DIR / "sweeps/multi_reward.yaml").read_text())
+    plan = sweep["parameters"]
     base = {k: v["value"] for k, v in plan.items() if "value" in v}
-    assert len(plan["experiment"]["values"]) * len(plan["seed"]["values"]) == 24
+    ramps = plan["opponent_input_ramp_iterations"]["values"]
+    assert len(plan["experiment"]["values"]) * len(ramps) == sweep["run_cap"] == 18
+    assert sweep["method"] == "grid" and base["sweep_trial_count"] == 18
+    assert ramps == [128, 512, 1536]
     size = base["batch_size"] * base["unroll_length"] * base["num_minibatches"]
-    assert base["multi_steps"] // size == 5120
+    assert size == 262144
+    assert base["batch_size"] * base["num_minibatches"] % base["num_envs"] == 0
+    assert base["multi_steps"] // size == 6144
     assert (
         base["multi_steps"] // size * base["num_minibatches"] * base["num_updates_per_batch"]
-        == 81920
+        == 98304
     )
+    assert base["multi_steps"] % (size * base["snapshot_interval"]) == 0
+    assert base.get("checkpoint_every_iterations") is None
     assert base["final_eval_opponents"] == "fixed"
     assert base["multi_sim_to_real"] == "estimator_mix"
     allowed = set(inspect.signature(train).parameters)
+    combinations = set()
     for item in plan["experiment"]["values"]:
-        args = {**base, **{k: v for k, v in item.items() if k != "name"}}
-        assert set(args) - allowed <= {"upload_checkpoint", "sweep_trial_count"}
-        rewards.multi_preset(args["multi_reward"], **args.get("multi_reward_overrides", {}))
+        for ramp in ramps:
+            args = {
+                **base,
+                **{k: v for k, v in item.items() if k != "name"},
+                "opponent_input_ramp_iterations": ramp,
+            }
+            assert set(args) - allowed <= {"upload_checkpoint", "sweep_trial_count"}
+            reward = rewards.multi_preset(
+                args["multi_reward"], **args.get("multi_reward_overrides", {})
+            )
+            assert args["start_params"] == args["solo_checkpoint"]
+            assert "/league_pool/weights/lstm/solo/real/" in args["start_params"]
+            assert args["start_stage"] == args["end_stage"] == "multi"
+            combinations.add((args["start_params"], reward.mode, reward.lead_bonus, ramp))
+    assert len(combinations) == 18
 
 
 def test_competition_score_qualifies_completion_before_optimizing_wins():

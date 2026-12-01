@@ -4,7 +4,9 @@
 # | :-----------------: | :----------------------------: | :-------------------------: | :---------------: | :-------------------: |
 # | `level2.toml`       | *Yes*                          | *Yes*                       | *No*              | Learning, re-planning |
 [controller]
-file = "rl_race_controller.py" # Brax rl_race policy; export to control/rl_race/deploy_model/ before evaluation.
+file = "rl_race_controller.py"
+model_dir = "deploy_model" # Default real-finetuned MLP: D1_m3vanngj_s1_real.
+# Other MLPs: deploy_model/candidates/<name>; see deploy_model/catalog.json.
 
 [deploy]
 ### Settings only relevant for deployment

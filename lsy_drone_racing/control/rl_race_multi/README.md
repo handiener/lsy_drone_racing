@@ -132,7 +132,7 @@ normalized opponent features multiplied by a gain that increases linearly from
 critic-only warmup. Set 0 for immediate full input. Rollout and PPO loss use the
 same gain; checkpoints, evaluation, exports and frozen opponents retain it.
 Multi resume continues the saved ramp and speed; legacy Multi starts at gain 1.
-The reward sweep compares 128/512/1024 iterations. New profiles retain at least
+The reward sweep compares 128/512/1536 iterations. New profiles retain at least
 `fixed_opponent_fraction` against the original Solo when no manual pool exists.
 Use `--multi_reward=legacy` for the archived rewards and first-event training.
 Old checkpoints retain their recorded behavior when evaluated.
@@ -282,18 +282,24 @@ Trial outputs: `outputs/sweeps/SWEEP_ID/runs/RUN_ID_sSEED/`. W&B receives final 
 metadata and checkpoint artifacts, subject to the configured upload budget.
 
 For Multi reward comparisons, [sweeps/multi_reward.yaml](sweeps/multi_reward.yaml)
-is a **preparation template**: 12 recipes × 2 seeds, each 5,120 PPO iterations
-(81,920 optimizer updates, including 80 critic-only iterations). It assumes a
-LSTM512/[512,512] Dynamic learner, 512 worlds and 131,072 transitions per iteration.
-First complete selected Solo mixed fine-tunes and evaluate their perturbed success;
-prepare a fixed pool primarily from reliable fine-tuned models. Add raw/MLP models
-after evaluating them under the same mixed profile. The primary Solo is already
-provided by `solo_checkpoint`; avoid adding a duplicate copy. Replace `__FINETUNED_SOLO_RUN__`
-and `__PREPARED_LEAGUE_POOL__`, matching architecture/action limits to the source.
-Then create this YAML with the same `--create` command above. Its final evaluation
-uses the common fixed league; `competitive_score` first requires 80% completion,
-then compares wins, collision rate and successful lap time. No run starts from the
-template until the actual source and pool paths are supplied.
+contains 18 trials: two finetuned LSTM512 starts (Hermite/Dynamic), three rewards
+(sparse, stronger first-gate bonus, progress/safety), and 128/512/1536-iteration
+input ramps. Each run uses 2,048 worlds, 262,144 transitions per PPO iteration,
+and 6,144 PPO iterations (98,304 optimizer updates, including 80 critic-only PPO).
+It uses the prepared 16-model fixed pool; each initial Solo points to its existing
+pool copy. Final evaluation runs 4,096 races against that same fixed pool.
+`competitive_score` requires 80% completion before comparing wins, collisions and time.
+Create once, then start one agent on each 32GB GPU machine:
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.sweep \
+  --machine "$(hostname -s)" --create lsy_drone_racing/control/rl_race_multi/sweeps/multi_reward.yaml
+
+tmux new -s multi-night 'pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.sweep \
+  --machine "$(hostname -s)" --sweep ENTITY/lsy-drone-racing/SWEEP_ID'
+```
+
+Use the same sweep ID on every machine; agents stop after the shared 18-trial budget.
 
 ## Evaluation and official simulation
 
@@ -308,24 +314,32 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.export \
 Use `--stage=race` for solo evaluation/export. Multi evaluation races against the
 recorded pool under full-race rules; `--official=False` selects training rules.
 `--opponents=fixed` evaluates only the recorded fixed league for fair comparisons.
-For official simulation, edit a **copy** of the multi TOML with two controllers:
-
-```toml
-[[controller]]
-file = "rl_race_multi_controller.py"
-model_dir = "/absolute/MULTI_RUN/exported"
-[[controller]]
-file = "rl_race_multi_controller.py"
-model_dir = "/absolute/SOLO_RUN/exported"
-```
+Git-tracked actor bundles are in `deploy_model/`: the active Solo LSTM at its root,
+six Solo alternatives in `solo_candidates/NAME/`, the active Multi in `multi/`,
+and completed Multi alternatives in `multi/candidates/RUN/`. `catalog.json` lists
+the available names, defaults and evaluation status. No training outputs are needed.
+`--overwrite=True` replaces only bundle files, preserving archived subfolders.
 
 ```bash
+pixi run -e gpu python scripts/sim.py --config=level2_LSTM_solo.toml --n_runs=1 --render=True
 pixi run -e gpu python scripts/multi_sim.py \
-  --config=/absolute/path/to/multi_config.toml --n_runs=1 --render=False
+  --config=multi_level2_RL.toml --n_runs=1 --render=True
 ```
 
-Export the solo model separately. Each controller maintains its own memory; at
-100 Hz it holds each trained 50 Hz action for two calls.
+`multi_level2_RL.toml` defaults to the active Multi versus the active MLP.
+Change either `[[controller]]` block to select another model:
+
+| Policy | `file` | `model_dir` |
+|---|---|---|
+| MLP | `rl_race_controller.py` | `deploy_model` or `deploy_model/candidates/NAME` |
+| Solo LSTM | `rl_race_multi_controller.py` | `deploy_model` or `deploy_model/solo_candidates/NAME` |
+| Multi LSTM | `rl_race_multi_controller.py` | `deploy_model/multi` or `deploy_model/multi/candidates/RUN` |
+
+Paths resolve relative to the selected controller's `rl_race` or `rl_race_multi`
+package. Each drone retains its own policy state; Solo exports ignore opponent
+features. At 100 Hz, each controller holds its trained 50 Hz action for two calls.
+The TOML copies preserve official physics and randomization; they do not add the
+training-only `estimator_mix` wrapper.
 
 ## Validation
 

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import pickle
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -50,7 +49,7 @@ def export(
     destination: str | None = None,
     overwrite: bool = False,
 ) -> str:
-    """Write ``config.json`` and ``policy.msgpack`` for a run's checkpoint; return the path."""
+    """Write the actor bundle, retaining archived candidate subfolders on overwrite."""
     run = Path(run_dir).expanduser().resolve()
     target = Path(destination).expanduser().resolve() if destination else RL_DIR / "deploy_model"
     if target == run or target in run.parents:
@@ -67,8 +66,7 @@ def export(
     if target.exists():
         if not overwrite:
             raise FileExistsError(f"{target} exists; pass --overwrite=True to replace it")
-        shutil.rmtree(target)
-    target.mkdir(parents=True)
+    target.mkdir(parents=True, exist_ok=True)
     bundle = {
         "format_version": 2,
         "action_order": list(ACTION_ORDER),

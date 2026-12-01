@@ -409,6 +409,8 @@ def test_pool_can_load_and_infer_with_original_rl_race_package_blocked(tmp_path)
 def test_old_manifest_is_not_extended_by_new_default_folder_files(tmp_path, monkeypatch):
     from lsy_drone_racing.control.rl_race_multi import league
 
+    # Keep the test independent of a user's populated manual league folder.
+    monkeypatch.setattr(league, "__file__", str(tmp_path / "league.py"))
     model = recurrent(tmp_path / "solo.pkl")
     pool = League(
         str(tmp_path / "solo.pkl"),
@@ -418,7 +420,6 @@ def test_old_manifest_is_not_extended_by_new_default_folder_files(tmp_path, monk
         capacity=3,
     )
     # Simulate a later changed default folder. Evaluation must use the recorded pool.
-    monkeypatch.setattr(league, "__file__", str(tmp_path / "league.py"))
     weights = tmp_path / "league_pool/weights"
     weights.mkdir(parents=True)
     (weights / "bad.pkl").write_bytes(b"new unrelated file")

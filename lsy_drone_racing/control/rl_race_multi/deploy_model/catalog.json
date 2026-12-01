@@ -1,0 +1,127 @@
+{
+  "controller": "rl_race_multi_controller.py",
+  "solo_default": "nqrtdfwp_s1_real",
+  "solo_model_dir": "deploy_model",
+  "solo_selection": "Lowest successful lap time in the final estimator_mix evaluation among six real-finetuned Solo LSTMs.",
+  "solo_candidates": [
+    {
+      "name": "5ts22ayl_s2_real",
+      "model_dir": "deploy_model/solo_candidates/5ts22ayl_s2_real",
+      "mixed_completion_rate": 0.9729817708333334,
+      "mixed_mean_success_time": 14.345305806859036,
+      "checkpoint_sha256": "9ad0d0f05af3949408aa724d330a360b097ee457c553f33ef81fc2212e57fbb0",
+      "policy_sha256": "351dbf289d548ced9e09b84da68fb0d76c77c3ea487173f799e08d5da4ac19bb",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "8i8g46fq_s1_real",
+      "model_dir": "deploy_model/solo_candidates/8i8g46fq_s1_real",
+      "mixed_completion_rate": 0.9710286458333334,
+      "mixed_mean_success_time": 14.036164612726921,
+      "checkpoint_sha256": "97eda7d9c9af1211b7ad95f85179496e291217fca90d1b7b14f18bfdf53fd109",
+      "policy_sha256": "be4a8b50f8681b3ccc69472acc83d167853997cb5acc77cf6bab2b427effea87",
+      "export_bytes": 2880614
+    },
+    {
+      "name": "bb0hobql_s2_real",
+      "model_dir": "deploy_model/solo_candidates/bb0hobql_s2_real",
+      "mixed_completion_rate": 0.9768880208333334,
+      "mixed_mean_success_time": 14.030616148199014,
+      "checkpoint_sha256": "e1d07345dc01993995ebc0bc416a3162ab63d323e4eecb3a4bdc9b0880cfe6bf",
+      "policy_sha256": "731d77d61cfbdbad7eb6ff58ca7b8d74fdb858157d33d06b84644131e3788298",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "foz8qdfb_s1_real",
+      "model_dir": "deploy_model/solo_candidates/foz8qdfb_s1_real",
+      "mixed_completion_rate": 0.9762369791666666,
+      "mixed_mean_success_time": 13.926155072524175,
+      "checkpoint_sha256": "7fa6871fff8e68955f08ff268d610fd2e127004f5f5e62a3114445b1e4d10234",
+      "policy_sha256": "94e35a94ce3eacc77ca5a7d811579b244298e060f69790f05e0349f35b54ba2b",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "nqrtdfwp_s1_real",
+      "model_dir": "deploy_model/solo_candidates/nqrtdfwp_s1_real",
+      "mixed_completion_rate": 0.9684244791666666,
+      "mixed_mean_success_time": 13.899925732973243,
+      "checkpoint_sha256": "4b8aa43a6e8ba05d6507007e9d3bebc2e489c0b8a8c5e05e90d83b660e73feb5",
+      "policy_sha256": "9d2e81accbdb29e15949207e161f972e045de2c6912e880a521b1d6672eb6c55",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "ojybniv0_s1_real",
+      "model_dir": "deploy_model/solo_candidates/ojybniv0_s1_real",
+      "mixed_completion_rate": 0.9586588541666666,
+      "mixed_mean_success_time": 14.737296785765876,
+      "checkpoint_sha256": "3f014e578014e34fbfed7f044125c319a7904fb6ef4b0e6b2f8c9d9cad8de34e",
+      "policy_sha256": "7238d7f3a5419cf6c56635f89bf678a52ee19b0bf3b4447fa860e67d5c118b7a",
+      "export_bytes": 6788214
+    }
+  ],
+  "multi_default": "htllkbih_s1",
+  "multi_model_dir": "deploy_model/multi",
+  "multi_selection": "Lowest final competitive_score among completed and evaluated Multi runs; experimental policies, not a reliability certification.",
+  "multi_candidates": [
+    {
+      "name": "7r6h9agm_s1",
+      "model_dir": "deploy_model/multi/candidates/7r6h9agm_s1",
+      "evaluation_complete": true,
+      "completion_rate": 0.34765625,
+      "win_rate": 0.25244140625,
+      "collision_rate": 0.3515625,
+      "competitive_score": 1087.43896484375,
+      "checkpoint_sha256": "e06504f346bf24bca25ce34c563c132de667e3f8c0fcaba78b1a375dba1d9bdd",
+      "policy_sha256": "6fe577378bbc547e88b9c4cdfda89d8646ed35ee9cdfe7012588d39ef57fbf5d",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "93hgv3i5_s1",
+      "model_dir": "deploy_model/multi/candidates/93hgv3i5_s1",
+      "evaluation_complete": true,
+      "completion_rate": 0.375244140625,
+      "win_rate": 0.20849609375,
+      "collision_rate": 0.29052734375,
+      "competitive_score": 1085.16845703125,
+      "checkpoint_sha256": "0f6bd02e14c24f3834cadcf97d9f6f95d565585bbd587be274a57de1b87005e5",
+      "policy_sha256": "31544eb70f2361617d43c607ac5539fe6b702f1f3e4351e3bbc6ac5e4491ba73",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "g0b2m7w6_s1",
+      "model_dir": "deploy_model/multi/candidates/g0b2m7w6_s1",
+      "evaluation_complete": true,
+      "completion_rate": 0.450927734375,
+      "win_rate": 0.240966796875,
+      "collision_rate": 0.279541015625,
+      "competitive_score": 1076.678466796875,
+      "checkpoint_sha256": "fe097921188ac5b36e847c92181f3223fb49259164b0559e9cbd27d82a3b8d53",
+      "policy_sha256": "8d437918aa232cb70d56b8d74142c4abc366e19069216ba22346663e24982e6f",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "htllkbih_s1",
+      "model_dir": "deploy_model/multi/candidates/htllkbih_s1",
+      "evaluation_complete": true,
+      "completion_rate": 0.5224609375,
+      "win_rate": 0.233154296875,
+      "collision_rate": 0.259765625,
+      "competitive_score": 1069.522705078125,
+      "checkpoint_sha256": "4fca1c32e8742f03b9b7479e9ae70a4a1c598f0ea013cfc1e26dafd962e0ed8d",
+      "policy_sha256": "6949cc5944cf6aba60f4baba13d84de8f66ac17f19c7f3dc5cce9b59a91b9e60",
+      "export_bytes": 6788214
+    },
+    {
+      "name": "rix13yh2_s1",
+      "model_dir": "deploy_model/multi/candidates/rix13yh2_s1",
+      "evaluation_complete": false,
+      "completion_rate": null,
+      "win_rate": null,
+      "collision_rate": null,
+      "competitive_score": null,
+      "checkpoint_sha256": "58f35198659dd2e671e0163c47128ca0aa9dcfd9b9d2ce158e4e378634699572",
+      "policy_sha256": "f6768de9e80de4cfa38b667a15b65af6ebd1c3aa8801940be5bf24c19d40e88a",
+      "export_bytes": 6788214
+    }
+  ]
+}

@@ -1,6 +1,5 @@
 """Export recurrent actor and its own normalizer, without optimizer or physics state."""
 
-import shutil
 from pathlib import Path
 
 import fire
@@ -17,6 +16,7 @@ def export(
     destination: str | None = None,
     overwrite: bool = False,
 ) -> str:
+    """Export the actor, retaining archived candidate subfolders on overwrite."""
     run = Path(run_dir).expanduser().resolve()
     target = Path(destination).expanduser().resolve() if destination else run / "exported"
     if target == run or target in run.parents:
@@ -25,8 +25,7 @@ def export(
     if target.exists():
         if not overwrite:
             raise FileExistsError(target)
-        shutil.rmtree(target)
-    target.mkdir(parents=True)
+    target.mkdir(parents=True, exist_ok=True)
     stats, actor, _ = checkpoints.inference_params(model)
     data = dict(
         actor=jax.device_get(actor), mean=jax.device_get(stats.mean), std=jax.device_get(stats.std)

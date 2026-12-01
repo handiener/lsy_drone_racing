@@ -1,0 +1,80 @@
+{
+  "default": "D1_m3vanngj_s1_real",
+  "selection": "Lowest successful lap time in the final estimator_mix evaluation among eight real-finetuned MLPs.",
+  "controller": "rl_race_controller.py",
+  "default_model_dir": "deploy_model",
+  "candidates": [
+    {
+      "name": "D1_m3vanngj_s1_real",
+      "model_dir": "deploy_model/candidates/D1_m3vanngj_s1_real",
+      "mixed_completion_rate": 0.966796875,
+      "mixed_mean_success_time": 14.314902039409086,
+      "checkpoint_sha256": "27d258efbcec1401f112cd53e165ec626f7a06476d0969bc7f9f9510f7529ecb",
+      "policy_sha256": "0d91a14aac58fa305acc6a74c3f7461badd6bce67701947c4b4723f62744a42d",
+      "export_bytes": 586426
+    },
+    {
+      "name": "D2_iizjabi3_s1_real",
+      "model_dir": "deploy_model/candidates/D2_iizjabi3_s1_real",
+      "mixed_completion_rate": 0.962890625,
+      "mixed_mean_success_time": 14.523948300924552,
+      "checkpoint_sha256": "67b670af93664e0e9da209be42ef0e068b9feb12fece3af0fb8d1f42b2f3fc1f",
+      "policy_sha256": "74b75083a4b3237adaae97149dd9f3a1994cda8d63f6a7d764b890d3edc4581b",
+      "export_bytes": 586426
+    },
+    {
+      "name": "D3_td4wlm3u_s1_real",
+      "model_dir": "deploy_model/candidates/D3_td4wlm3u_s1_real",
+      "mixed_completion_rate": 0.96484375,
+      "mixed_mean_success_time": 14.416875527777009,
+      "checkpoint_sha256": "a094f90375ab3ad60015d946828204070f30222f4fc8ea4c143000849380f820",
+      "policy_sha256": "3d4dda6b93b7cddfe9aa23d5d131202e4219deb007d00409106cfe4f036b5ee3",
+      "export_bytes": 586426
+    },
+    {
+      "name": "D4_532yqj8y_s1_real",
+      "model_dir": "deploy_model/candidates/D4_532yqj8y_s1_real",
+      "mixed_completion_rate": 0.9612630208333334,
+      "mixed_mean_success_time": 14.439065044466375,
+      "checkpoint_sha256": "cc8c0c06881be32c4922c866ceb92bee22495c61bcf47ed2f3dd494b6c1cb6bc",
+      "policy_sha256": "4314a05067aae7edce33259544f26317a106d5fb18ffc1ff4e2bb1a67e9fac45",
+      "export_bytes": 586426
+    },
+    {
+      "name": "H1_b0ixjlyy_s2_real",
+      "model_dir": "deploy_model/candidates/H1_b0ixjlyy_s2_real",
+      "mixed_completion_rate": 0.9765625,
+      "mixed_mean_success_time": 14.48783966700236,
+      "checkpoint_sha256": "a2503fe5df3a71bf9acc6ebd3b155b3cd859f04b6ec43b6fcbac5fcfa87e27e0",
+      "policy_sha256": "f5d2667cc2677552db5cc6e063de7c77f506445bfe4bed3e61803cd8448ac62f",
+      "export_bytes": 586426
+    },
+    {
+      "name": "H2_is02b8lb_s1_real",
+      "model_dir": "deploy_model/candidates/H2_is02b8lb_s1_real",
+      "mixed_completion_rate": 0.9742838541666666,
+      "mixed_mean_success_time": 15.41768759674266,
+      "checkpoint_sha256": "70657da00f47bf437069e91d78dc7b9d3eac5aecd1b95ba6bcbe83eb0d05317d",
+      "policy_sha256": "2c9dda38905b6fb159b2912c8094336b725e0ec046dba87020a5d23f0a22c0b4",
+      "export_bytes": 586426
+    },
+    {
+      "name": "H3_haspxo0s_s2_real",
+      "model_dir": "deploy_model/candidates/H3_haspxo0s_s2_real",
+      "mixed_completion_rate": 0.9713541666666666,
+      "mixed_mean_success_time": 14.727265091108572,
+      "checkpoint_sha256": "8478ede36754d7f00a9bc12412a4f9243911d683008ab6592e48a3d490839837",
+      "policy_sha256": "28a398298f0143ca34d53fcc37599fffdb3416d9215bb23cd9d9dccb6683848c",
+      "export_bytes": 586426
+    },
+    {
+      "name": "H4_u3isjquo_s1_real",
+      "model_dir": "deploy_model/candidates/H4_u3isjquo_s1_real",
+      "mixed_completion_rate": 0.9762369791666666,
+      "mixed_mean_success_time": 14.781840276066244,
+      "checkpoint_sha256": "cf383d5ad1a5d12671a7fe18354428f78a79d9d8385dc652b4e902068e3d8132",
+      "policy_sha256": "c53cda4f7fbf34bcde2ab471bae25c8f1313b1511f395680341787b28c13a381",
+      "export_bytes": 586426
+    }
+  ]
+}
