@@ -15,7 +15,9 @@ git worktree add ../lsy_flight_logs flight-logs
 ## Layout
 
 ```text
-runs/<YYYY-MM-DD>/<run_id>/   one folder per deploy.py run, files unchanged
+runs/<YYYY-MM-DD>/<run_id>/           ungrouped recordings, files unchanged
+runs/<YYYY-MM-DD>/<source_group>/<run_id>/
+                                     original MLP_* / LSTM_* source folders
   events.jsonl                host recording: mocap poses sent, observations, actions,
                               attitude commands (collective PWM), loop timing, e-stop
   metadata.json               resolved config, code commit, clock anchor
@@ -29,10 +31,13 @@ notes/                        lab-day notes
 
 `runs.csv` columns: `outcome` is `finished`, `safety_bound`, `ctrl_c`, `no_flight`
 or `terminated_other`. `vbat_*` come from the onboard log and need motors running.
+`group` preserves the source folder name; `path` locates each run relative to this worktree.
 
 ## Adding a lab day
 
 1. Copy the new `runs/deploy_*` folders from the deployment PC to `runs/<date>/`.
+   Preserve grouped source folders as `runs/<date>/MLP_*/deploy_*` or
+   `runs/<date>/LSTM_*/deploy_*`; keep their original names.
 2. Add one row per run to `labels.csv`.
 3. Run `python tools/build_index.py`, then commit and push. `.gitignore` re-includes
    `runs/`, which checkouts often exclude locally; check that `git status` lists the new runs.

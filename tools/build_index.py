@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIELDS = [
     "date", "run_id", "track", "policy", "model", "action_thrust_max", "outcome",
     "gates_passed", "gates_total", "steps", "duration_s", "max_x", "max_collective_pwm",
-    "has_onboard", "vbat_start_v", "vbat_min_v", "notes",
+    "has_onboard", "vbat_start_v", "vbat_min_v", "notes", "group", "path",
 ]  # fmt: skip
 
 
@@ -104,9 +104,17 @@ def main() -> None:
     with (ROOT / "labels.csv").open() as f:
         labels = {row["run_id"]: row for row in csv.DictReader(f)}
     rows = []
-    for run in sorted((ROOT / "runs").glob("*/deploy_*")):
+    for run in sorted((ROOT / "runs").rglob("deploy_*")):
+        if not run.is_dir():
+            continue
         label = labels.get(run.name, {})
-        row = {"date": run.parent.name, "run_id": run.name}
+        relative = run.relative_to(ROOT / "runs")
+        row = {
+            "date": relative.parts[0],
+            "run_id": run.name,
+            "group": "/".join(relative.parts[1:-1]),
+            "path": run.relative_to(ROOT).as_posix(),
+        }
         row |= {k: label.get(k, "") for k in ("policy", "model", "action_thrust_max", "notes")}
         row |= host_stats(run) | battery(run)
         rows.append(row)
