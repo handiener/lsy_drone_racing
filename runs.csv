@@ -49,20 +49,45 @@ date,run_id,track,policy,model,action_thrust_max,outcome,gates_passed,gates_tota
 2026-12-01,deploy_20261201T085137.933689Z,newtrack_splits,,,,other,0,20,508,10.19,0.53,65535,True,4.01,3.2,
 2026-12-01,deploy_20261201T085936.634964Z,newtrack_splits,,,,other,0,20,506,10.14,0.58,65535,True,4.08,3.37,
 2026-12-01,deploy_20261201T103607.979340Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,0.8,finished,20,20,1009,20.25,2.45,65222,True,4.04,3.16,Completed all 20 gate passages in 20.252 s; real_track_fixed_gain.toml
-2026-12-01,deploy_20261201T114104.549791Z,newtrack_splits,,,,ctrl_c,1,20,447,8.96,1.97,64923,True,4.15,3.52,
-2026-12-01,deploy_20261201T114301.299239Z,newtrack_splits,,,,ctrl_c,5,20,322,6.45,2.18,64968,True,4.13,3.48,
-2026-12-01,deploy_20261201T114433.243132Z,newtrack_splits,,,,ctrl_c,5,20,341,6.83,2.24,64998,True,4.11,3.46,
-2026-12-01,deploy_20261201T114610.903199Z,newtrack_splits,,,,ctrl_c,1,20,119,2.37,0.51,64347,True,4.09,3.5,
-2026-12-01,deploy_20261201T115052.611373Z,newtrack_splits,,,,ctrl_c,8,20,467,9.36,2.19,64858,True,4.03,3.48,
-2026-12-01,deploy_20261201T115546.042999Z,newtrack_splits,,,,safety_bound,1,20,90,1.79,0.51,64312,True,3.96,3.41,
-2026-12-01,deploy_20261201T115946.396050Z,newtrack_splits,,,,ctrl_c,5,20,481,9.64,2.32,65534,True,4.08,3.45,
-2026-12-01,deploy_20261201T120117.941952Z,newtrack_splits,,,,ctrl_c,6,20,499,10.01,2.23,65487,True,4.05,3.39,
-2026-12-01,deploy_20261201T120321.373633Z,newtrack_splits,,,,ctrl_c,1,20,128,2.55,0.5,64308,True,4.03,3.45,
-2026-12-01,deploy_20261201T120649.346147Z,newtrack_splits,,,,ctrl_c,1,20,176,3.52,0.53,64348,True,4.03,3.23,
-2026-12-01,deploy_20261201T120937.286309Z,newtrack_splits,,,,ctrl_c,5,20,421,8.44,2.17,65053,True,4.1,3.26,
-2026-12-01,deploy_20261201T121056.394790Z,newtrack_splits,,,,safety_bound,1,20,77,1.53,0.54,64330,True,4.06,3.16,
-2026-12-01,deploy_20261201T121147.859966Z,newtrack_splits,,,,safety_bound,0,20,251,5.03,1.16,65535,True,4.05,3.29,
-2026-12-01,deploy_20261201T130706.919413Z,newtrack_splits,,,,other,0,20,1388,27.86,0.63,65535,True,4.0,2.88,
-2026-12-01,deploy_20261201T130826.272108Z,newtrack_splits,,,,other,0,20,1388,27.87,0.69,65535,True,3.87,2.85,
-2026-12-01,deploy_20261201T131440.011028Z,newtrack_splits,,,,safety_bound,5,20,305,6.11,2.39,65082,True,3.79,2.87,
-2026-12-01,deploy_20261201T131551.096832Z,newtrack_splits,,,,other:DisconnectedError,2,20,209,4.18,2.4,65034,True,3.77,2.83,
+2026-12-01,deploy_20261201T114104.549791Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,1,20,447,8.96,1.97,64923,True,4.15,3.52,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T114301.299239Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,5,20,322,6.45,2.18,64968,True,4.13,3.48,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T114433.243132Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,5,20,341,6.83,2.24,64998,True,4.11,3.46,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T114610.903199Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,1,20,119,2.37,0.51,64347,True,4.09,3.5,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T115052.611373Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,8,20,467,9.36,2.19,64858,True,4.03,3.48,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T115546.042999Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,safety_bound,1,20,90,1.79,0.51,64312,True,3.96,3.41,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T115946.396050Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,5,20,481,9.64,2.32,65534,True,4.08,3.45,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T120117.941952Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,6,20,499,10.01,2.23,65487,True,4.05,3.39,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T120321.373633Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,1,20,128,2.55,0.5,64308,True,4.03,3.45,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T120649.346147Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,1,20,176,3.52,0.53,64348,True,4.03,3.23,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T120937.286309Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,ctrl_c,5,20,421,8.44,2.17,65053,True,4.1,3.26,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T121056.394790Z,newtrack_splits,MLP_D2_iizjabi3_s1_real,deploy_model/candidates/D2_iizjabi3_s1_real,,safety_bound,1,20,77,1.53,0.54,64330,True,4.06,3.16,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T121147.859966Z,newtrack_splits,attitude_mpc,,,safety_bound,0,20,251,5.03,1.16,65535,True,4.05,3.29,Source folder: MLP_D2_iizjabi3_s1_real
+2026-12-01,deploy_20261201T122453.463955Z,newtrack_splits,MLP_D4_532yqj8y_s1_real,deploy_model/candidates/D4_532yqj8y_s1_real,,ctrl_c,5,20,372,7.45,2.16,65250,True,4.05,3.11,Source folder: MLP_D4_532yqj8y_s1_real
+2026-12-01,deploy_20261201T122550.392299Z,newtrack_splits,MLP_D4_532yqj8y_s1_real,deploy_model/candidates/D4_532yqj8y_s1_real,,ctrl_c,4,20,270,5.4,2.13,65247,True,3.89,2.96,Source folder: MLP_D4_532yqj8y_s1_real
+2026-12-01,deploy_20261201T122643.621609Z,newtrack_splits,MLP_D4_532yqj8y_s1_real,deploy_model/candidates/D4_532yqj8y_s1_real,,ctrl_c,9,20,589,11.81,2.41,65186,True,4.0,2.76,Source folder: MLP_D4_532yqj8y_s1_real
+2026-12-01,deploy_20261201T122757.039175Z,newtrack_splits,MLP_D4_532yqj8y_s1_real,deploy_model/candidates/D4_532yqj8y_s1_real,,safety_bound,4,20,235,4.7,2.15,65312,True,3.96,2.98,Source folder: MLP_D4_532yqj8y_s1_real
+2026-12-01,deploy_20261201T122935.799968Z,newtrack_splits,MLP_D4_532yqj8y_s1_real,deploy_model/candidates/D4_532yqj8y_s1_real,,other:DisconnectedError,4,20,262,5.25,2.16,65299,True,3.93,3.06,Source folder: MLP_D4_532yqj8y_s1_real
+2026-12-01,deploy_20261201T123431.250796Z,newtrack_splits,MLP_H2_is02b8lb_s1_real,deploy_model/candidates/H2_is02b8lb_s1_real,,safety_bound,3,20,173,3.45,2.3,64715,True,4.15,3.31,Source folder: MLP_H2_is02b8lb_s1_real
+2026-12-01,deploy_20261201T123549.787316Z,newtrack_splits,MLP_H2_is02b8lb_s1_real,deploy_model/candidates/H2_is02b8lb_s1_real,,safety_bound,3,20,167,3.34,2.21,64611,True,4.13,3.5,Source folder: MLP_H2_is02b8lb_s1_real
+2026-12-01,deploy_20261201T123655.847227Z,newtrack_splits,MLP_H2_is02b8lb_s1_real,deploy_model/candidates/H2_is02b8lb_s1_real,,ctrl_c,3,20,200,4.0,2.2,65456,True,4.11,3.52,Source folder: MLP_H2_is02b8lb_s1_real
+2026-12-01,deploy_20261201T123742.911657Z,newtrack_splits,MLP_H2_is02b8lb_s1_real,deploy_model/candidates/H2_is02b8lb_s1_real,,ctrl_c,3,20,182,3.64,2.19,65382,True,4.1,3.46,Source folder: MLP_H2_is02b8lb_s1_real
+2026-12-01,deploy_20261201T123957.298362Z,newtrack_splits,MLP_H3_haspxo0s_s2_real,deploy_model/candidates/H3_haspxo0s_s2_real,,safety_bound,2,20,122,2.43,2.51,64976,True,4.08,3.47,Source folder: MLP_H3_haspxo0s_s2_real
+2026-12-01,deploy_20261201T124224.880065Z,newtrack_splits,MLP_H3_haspxo0s_s2_real,deploy_model/candidates/H3_haspxo0s_s2_real,,safety_bound,2,20,121,2.41,2.52,65032,True,4.08,3.45,Source folder: MLP_H3_haspxo0s_s2_real
+2026-12-01,deploy_20261201T124355.330544Z,newtrack_splits,MLP_H3_haspxo0s_s2_real,deploy_model/candidates/H3_haspxo0s_s2_real,,safety_bound,2,20,123,2.45,2.51,65064,True,4.06,3.44,Source folder: MLP_H3_haspxo0s_s2_real
+2026-12-01,deploy_20261201T124749.402852Z,newtrack_splits,LSTM_5ts22ayl_s2_real,deploy_model/solo_candidates/5ts22ayl_s2_real,,ctrl_c,1,20,176,3.53,0.51,65359,True,4.04,3.47,Source folder: LSTM_5ts22ayl_s2_real
+2026-12-01,deploy_20261201T125002.077877Z,newtrack_splits,LSTM_5ts22ayl_s2_real,deploy_model/solo_candidates/5ts22ayl_s2_real,,ctrl_c,1,20,142,2.87,0.51,64777,True,4.1,3.26,Source folder: LSTM_5ts22ayl_s2_real
+2026-12-01,deploy_20261201T125110.423536Z,newtrack_splits,LSTM_5ts22ayl_s2_real,deploy_model/solo_candidates/5ts22ayl_s2_real,,safety_bound,1,20,75,1.5,0.51,64637,True,4.08,3.27,Source folder: LSTM_5ts22ayl_s2_real
+2026-12-01,deploy_20261201T125332.118050Z,newtrack_splits,LSTM_ojybniv0_s1_real,deploy_model/solo_candidates/ojybniv0_s1_real,,ctrl_c,1,20,274,5.5,1.98,65487,True,4.06,3.27,Source folder: LSTM_ojybniv0_s1_real
+2026-12-01,deploy_20261201T125440.694869Z,newtrack_splits,LSTM_ojybniv0_s1_real,deploy_model/solo_candidates/ojybniv0_s1_real,,ctrl_c,2,20,287,5.81,2.33,65534,True,4.04,3.26,Source folder: LSTM_ojybniv0_s1_real
+2026-12-01,deploy_20261201T125555.921411Z,newtrack_splits,LSTM_ojybniv0_s1_real,deploy_model/solo_candidates/ojybniv0_s1_real,,ctrl_c,0,20,119,2.39,0.51,65534,True,4.02,3.26,Source folder: LSTM_ojybniv0_s1_real
+2026-12-01,deploy_20261201T125730.519002Z,newtrack_splits,LSTM_ojybniv0_s1_real,deploy_model/solo_candidates/ojybniv0_s1_real,,ctrl_c,0,20,137,2.77,0.52,65530,True,4.08,3.18,Source folder: LSTM_ojybniv0_s1_real
+2026-12-01,deploy_20261201T130312.805680Z,newtrack_splits,jump_controller,,,no_flight,0,,0,,,,True,4.02,,
+2026-12-01,deploy_20261201T130353.481301Z,newtrack_splits,jump_controller,,,no_flight,0,,0,,,,True,4.02,,
+2026-12-01,deploy_20261201T130535.021589Z,newtrack_splits,jump_controller,,,no_flight,0,,0,,,,True,4.01,,
+2026-12-01,deploy_20261201T130706.919413Z,newtrack_splits,jump_controller,,,other,0,20,1388,27.86,0.63,65535,True,4.0,2.88,
+2026-12-01,deploy_20261201T130826.272108Z,newtrack_splits,jump_controller,,,other,0,20,1388,27.87,0.69,65535,True,3.87,2.85,
+2026-12-01,deploy_20261201T131440.011028Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,,safety_bound,5,20,305,6.11,2.39,65082,True,3.79,2.87,
+2026-12-01,deploy_20261201T131551.096832Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,,other:DisconnectedError,2,20,209,4.18,2.4,65034,True,3.77,2.83,
+2026-12-01,deploy_20261201T132340.488835Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,,ctrl_c,5,20,342,6.85,2.43,65222,True,4.02,3.23,
+2026-12-01,deploy_20261201T132557.563193Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,,ctrl_c,12,20,1491,29.94,2.4,65322,True,4.01,3.22,
+2026-12-01,deploy_20261201T132920.751029Z,newtrack_splits,fixed_gain,models/fixed_gain_ekfkemag,,ctrl_c,12,20,642,12.88,2.46,65234,True,3.97,3.13,
