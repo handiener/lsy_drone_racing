@@ -81,11 +81,13 @@ Crazyflie sign and is flipped (`stab_pitch_deg`). The firmware runs yaw in angle
 logged `action` is the controller's output (roll, pitch, yaw in rad, collective thrust in N),
 not the normalized [-1, 1] policy output.
 
-### Jump test thrust analysis
+### Jump test acceleration analysis
 
-`pixi run jump` writes `reports/analysis/jump_hop.html`: commanded vs. achieved thrust (mocap
-and accelerometer) for one hop and for all 8 burns of the 1 Dec jump test overlaid, with the
-simulated hop and a per-hop table (hover gain, burn plateau, rise/fall times, battery).
+`pixi run jump` writes `reports/analysis/jump_hop.html`: commanded thrust ÷ m vs. achieved
+acceleration along body z (specific force, i.e. thrust plus drag over mass, from mocap and the
+accelerometer) for one hop and for all 8 burns of the 1 Dec jump test overlaid, with the
+simulated hop as its accelerometer would read it (drag included) and a per-hop table (hover gain,
+burn level, change during the burn, climb speed, rise/fall times, battery).
 `pixi run jump --share out.html` also writes a standalone page with the findings (Plotly from
 cdn.plot.ly). The simulated hop is `analysis/jump_sim_step.json`, written by
 `tools/sim_jump_step.py` with crazyflow's training dynamics (needs the `lsy_drone_racing`

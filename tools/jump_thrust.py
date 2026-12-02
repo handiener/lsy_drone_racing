@@ -1,13 +1,15 @@
-"""Jump test (1 Dec): commanded thrust vs. thrust achieved, from mocap and from the accelerometer.
+"""Jump test (1 Dec): commanded vs. achieved acceleration along body z, real and simulated.
 
 Usage (from the repository root):
     pixi run jump                         # -> reports/analysis/jump_hop.html (served by `pixi run serve`)
     pixi run jump --share jump_share.html # one self-contained page (plotly from cdn.plot.ly) to share
 
-Achieved thrust = m * specific force along body z, with m = 43.4 g (the sim mass; the drone weighs
-44.0-44.2 g with a pack). Mocap: second derivative of position plus gravity, rotated into the body
-frame (50 Hz). Accelerometer: acc.z (100 Hz). The simulated hop (black dashed) comes from
-analysis/jump_sim_step.json, written by tools/sim_jump_step.py with the training dynamics.
+Achieved = specific force along body z [m/s^2], i.e. (thrust + drag) / m, what an accelerometer
+reads. Accelerometer: acc.z * g (100 Hz). Mocap: second derivative of position plus gravity, along
+body z (50 Hz). Neither needs the mass. The command is shown as commanded thrust / m with the sim
+mass of 43.4 g (the drone weighs 44.0-44.2 g with a pack). The simulated hop (black dashed) comes
+from analysis/jump_sim_step.json, written by tools/sim_jump_step.py with the training dynamics,
+including crazyflow's linear drag.
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ T0, T1 = 4.8, 7.4  # window of the single-hop figure [s]
 PRE, POST = 0.3, 0.9  # overlay window around burn start [s]
 SPINUP = 0.15  # s excluded at burn start for the plateau mean
 G, M, DT = 9.81, 0.0434, 0.02
+FULL, BRAKE = 0.8 / M, 0.2 / M  # commanded full thrust and brake thrust / m [m/s^2]
 S = fr.SERIES
 
 
@@ -41,7 +44,7 @@ def box(x: np.ndarray, n: int) -> np.ndarray:
 
 
 def signals(run) -> dict:
-    """Command and achieved thrust [N] of one run: mocap (50 Hz grid) and accelerometer (100 Hz)."""
+    """Commanded thrust / m and achieved specific force along body z [m/s^2] of one run."""
     s, o = run.steps, run.onboard
     t = np.arange(s.t.iloc[0], s.t.iloc[-1], DT)
     pos = np.stack([np.interp(t, s.t, s[f"pos_{a}"]) for a in "xyz"], 1)
@@ -50,12 +53,12 @@ def signals(run) -> dict:
     acc = np.full_like(pos, np.nan)
     acc[1:-1] = (pos[2:] - 2 * pos[1:-1] + pos[:-2]) / DT**2
     body_z = np.stack([fr.quat_matrix(x)[:, 2] for x in q])
-    mocap = M * np.einsum("nj,nj->n", body_z, acc + [0, 0, G])
+    mocap = np.einsum("nj,nj->n", body_z, acc + [0, 0, G])
     a = o.dropna(subset=["acc.z"])
-    imu = M * G * a["acc.z"].to_numpy()
+    imu = G * a["acc.z"].to_numpy()
     vb = o.dropna(subset=["vbat_v"])
     return dict(
-        t_cmd=s.t.to_numpy(), cmd=s.action_3.to_numpy(),
+        t_cmd=s.t.to_numpy(), cmd=s.action_3.to_numpy() / M,
         t_moc=t, moc=mocap, moc_s=box(mocap, 5),  # 100 ms
         t_imu=a.t.to_numpy(), imu=imu, imu_s=box(imu, 10),  # 100 ms
         t_vb=vb.t.to_numpy(), vb=vb.vbat_v.to_numpy(),
@@ -98,6 +101,8 @@ def collect_hops() -> list[dict]:
             pre = mean(ti, imu, ta - 0.2, ta)
             plateau = mean(ti, imu, ta + SPINUP, tb)  # tb is the first brake step
             top = mean(ti, imu, tb - 0.06, tb)
+            start = mean(ti, imu, ta + SPINUP, ta + SPINUP + 0.05)
+            vz = np.gradient(s.pos_z.to_numpy(), s.t.to_numpy())
             hops.append(dict(
                 run=run, name=f"{run.meta['started_utc'][11:16]} hop {jump + 1}", t_burn=ta, burn_s=tb - ta,
                 sig=sig, win=lambda tt, ta=ta: (tt >= ta - PRE) & (tt <= ta + POST),
@@ -107,7 +112,8 @@ def collect_hops() -> list[dict]:
                 hover_cmd=hover_cmd, hover_gain=hover_imu / hover_cmd,
                 rise63=crossing(ti, imu, pre + 0.63 * (plateau - pre), ta, True),
                 rise90=crossing(ti, imu, pre + 0.9 * (plateau - pre), ta, True),
-                fall63=crossing(ti, imu, top - 0.63 * (top - 0.2), tb, False),
+                fall63=crossing(ti, imu, top - 0.63 * (top - BRAKE), tb, False),
+                start=start, end=top, vz_end=float(np.interp(tb, s.t, vz)),
                 vb_pre=mean(sig["t_vb"], sig["vb"], ta - 0.5, ta),
                 vb_min=float(np.min(sig["vb"][(sig["t_vb"] >= ta) & (sig["t_vb"] <= tb)])),
             ))  # fmt: skip
@@ -118,17 +124,23 @@ def load_sim() -> dict | None:
     if not SIM.exists():
         return None
     sim = json.loads(SIM.read_text())
-    t, T = np.asarray(sim["t"]), np.asarray(sim["T"])
-    pre, top = T[(t > -0.2) & (t < 0)].mean(), T[(t > sim["t_brake"] - 0.05) & (t < sim["t_brake"])].mean()
-    sim["rise63"] = crossing(t, T, pre + 0.63 * (top - pre), 0.0, True)
-    sim["rise90"] = crossing(t, T, pre + 0.9 * (top - pre), 0.0, True)
-    sim["fall63"] = crossing(t, T, top - 0.63 * (top - 0.2), sim["t_brake"], False)
-    sim["plateau"] = float(top)
+    t, a, tb = np.asarray(sim["t"]), np.asarray(sim["acc"]), sim["t_brake"]
+    sim["cmd"] = np.asarray(sim["cmd"]) / sim["mass"]
+
+    def mean(lo, hi):
+        return float(a[(t >= lo) & (t < hi)].mean())
+
+    pre, plateau, top = mean(-0.2, 0), mean(SPINUP, tb), mean(tb - 0.06, tb)
+    sim["rise63"] = crossing(t, a, pre + 0.63 * (plateau - pre), 0.0, True)
+    sim["rise90"] = crossing(t, a, pre + 0.9 * (plateau - pre), 0.0, True)
+    sim["fall63"] = crossing(t, a, top - 0.63 * (top - BRAKE), tb, False)
+    sim["plateau"], sim["start"], sim["end"] = plateau, mean(SPINUP, SPINUP + 0.05), top
+    sim["vz_end"] = float(np.interp(tb, t, sim["vz_body"]))
     return sim
 
 
 def hlines(fig: go.Figure, cap_label: str) -> None:
-    for y, label in ((M * G, f"weight m·g = {M * G:.3f} N"), (0.8, cap_label)):
+    for y, label in ((G, f"hover: g = {G} m/s²"), (FULL, cap_label)):
         fig.add_hline(y=y, line=dict(color=fr.TEXT_2, width=1, dash="dot"), annotation_text=label,
                       annotation_position="bottom right", annotation_font_color=fr.TEXT_2)  # fmt: skip
 
@@ -147,12 +159,12 @@ def fig_one_hop(one: dict) -> go.Figure:
     def w(tt):
         return (tt >= T0) & (tt <= T1)
 
-    fig.add_trace(go.Scatter(x=sig["t_cmd"][w(sig["t_cmd"])], y=sig["cmd"][w(sig["t_cmd"])], name="commanded thrust",
+    fig.add_trace(go.Scatter(x=sig["t_cmd"][w(sig["t_cmd"])], y=sig["cmd"][w(sig["t_cmd"])], name="commanded thrust ÷ m",
                              mode="lines", line=dict(color=S[0], width=2, shape="hv")))  # fmt: skip
     for suffix, label_suffix, visible, width in (("", "", True, 2), ("_s", ", 100 ms smoothing", False, 2.5)):
         for key, label, color, t_key in (("moc", "mocap", S[1], "t_moc"), ("imu", "accelerometer", S[2], "t_imu")):
             tt = sig[t_key]
-            fig.add_trace(go.Scatter(x=tt[w(tt)], y=sig[key + suffix][w(tt)], name=f"achieved thrust ({label}{label_suffix})",
+            fig.add_trace(go.Scatter(x=tt[w(tt)], y=sig[key + suffix][w(tt)], name=f"achieved ({label}{label_suffix})",
                                      mode="lines", visible=visible, line=dict(color=color, width=width)))  # fmt: skip
     # traces: 0 command, 1-2 raw, 3-4 smoothed
     fig.update_layout(updatemenus=[dict(
@@ -163,11 +175,11 @@ def fig_one_hop(one: dict) -> go.Figure:
             dict(label="both", method="update", args=[{"visible": [True] * 5, "opacity": [1, 0.35, 0.35, 1, 1]}]),
         ],
     )])  # fmt: skip
-    hlines(fig, "thrust cap 0.80 N (full PWM in the sim)")
+    hlines(fig, f"full command 0.80 N ÷ m = {FULL:.1f} m/s²")
     fig = fr.style(fig, 600)
-    fig.update_layout(hovermode="x unified", xaxis_title="t [s] since first control step", yaxis_title="thrust [N]",
+    fig.update_layout(hovermode="x unified", xaxis_title="t [s] since first control step", yaxis_title="acceleration along body z [m/s²]",
                       margin=dict(t=110))  # fmt: skip
-    fig.update_traces(hovertemplate="%{y:.3f} N")
+    fig.update_traces(hovertemplate="%{y:.2f} m/s²")
     return fig
 
 
@@ -183,25 +195,25 @@ def fig_overlay(hops: list[dict], sim: dict | None) -> go.Figure:
         ov.add_trace(go.Scatter(x=tc[h["win"](tc)] - h["t_burn"], y=sig["cmd"][h["win"](tc)], mode="lines",
                                 name=f"{h['name']} command", legendgroup=h["name"], showlegend=False,
                                 line=dict(color=S[i % len(S)], width=1.2, dash="dot", shape="hv"),
-                                hovertemplate=f"{h['name']} command %{{y:.3f}} N<extra></extra>"))  # fmt: skip
+                                hovertemplate=f"{h['name']} command %{{y:.2f}} m/s²<extra></extra>"))  # fmt: skip
     for k, (key, t_key, label) in enumerate(signals_):
         for i, h in enumerate(hops):
             sig, tt = h["sig"], h["sig"][t_key]
             ov.add_trace(go.Scatter(
                 x=tt[h["win"](tt)] - h["t_burn"], y=sig[key][h["win"](tt)], mode="lines", visible=k == 0,
                 name=f"{h['name']} ({h['vb_pre']:.2f} V)", legendgroup=h["name"],
-                line=dict(color=S[i % len(S)], width=2), hovertemplate=f"{h['name']} {label} %{{y:.3f}} N<extra></extra>",
+                line=dict(color=S[i % len(S)], width=2), hovertemplate=f"{h['name']} {label} %{{y:.2f}} m/s²<extra></extra>",
             ))  # fmt: skip
     extra = []
     if sim:
-        st, sT, sc = (np.asarray(sim[k]) for k in ("t", "T", "cmd"))
+        st, sT, sc = (np.asarray(sim[k]) for k in ("t", "acc", "cmd"))
         sw = (st >= -PRE) & (st <= POST)
-        ov.add_trace(go.Scatter(x=st[sw], y=sT[sw], mode="lines", name="sim: training dynamics", legendgroup="sim",
+        ov.add_trace(go.Scatter(x=st[sw], y=sT[sw], mode="lines", name="sim incl. drag (training dynamics)", legendgroup="sim",
                                 line=dict(color=fr.TEXT, width=2.5, dash="dash"),
-                                hovertemplate="sim thrust %{y:.3f} N<extra></extra>"))  # fmt: skip
+                                hovertemplate="sim %{y:.2f} m/s²<extra></extra>"))  # fmt: skip
         ov.add_trace(go.Scatter(x=st[sw], y=sc[sw], mode="lines", name="sim command", legendgroup="sim", showlegend=False,
                                 line=dict(color=fr.TEXT, width=1, dash="dot", shape="hv"),
-                                hovertemplate="sim command %{y:.3f} N<extra></extra>"))  # fmt: skip
+                                hovertemplate="sim command %{y:.2f} m/s²<extra></extra>"))  # fmt: skip
         extra = [True, True]
     n = len(hops)
 
@@ -212,10 +224,10 @@ def fig_overlay(hops: list[dict], sim: dict | None) -> go.Figure:
         type="buttons", direction="left", x=1.0, xanchor="right", y=1.02, yanchor="bottom", showactive=True, active=0,
         buttons=[dict(label=label, method="update", args=[{"visible": vis(k)}]) for k, (_, _, label) in enumerate(signals_)],
     )])  # fmt: skip
-    hlines(ov, "thrust cap 0.80 N")
+    hlines(ov, f"full command {FULL:.1f} m/s²")
     ov = fr.style(ov, 620)
-    ov.update_layout(hovermode="x unified", xaxis_title="t [s] since burn start", yaxis_title="thrust [N]",
-                     margin=dict(t=110, r=190), legend=dict(title=dict(text="hop (vbat before burn)"), orientation="v",
+    ov.update_layout(hovermode="x unified", xaxis_title="t [s] since burn start", yaxis_title="acceleration along body z [m/s²]",
+                     margin=dict(t=110, r=230), legend=dict(title=dict(text="hop (vbat before burn)"), orientation="v",
                      yref="paper", y=1, yanchor="top", x=1.01, xanchor="left"))  # fmt: skip
     return ov
 
@@ -224,33 +236,42 @@ def hop_table(hops: list[dict], sim: dict | None) -> str:
     ms = lambda x: "–" if np.isnan(x) else f"{1000 * x:.0f}"  # noqa: E731
     rows = [{
         "hop": html.escape(h["name"]), "run": html.escape(h["run"].name[7:22]),
-        "hover": f"{h['hover_cmd']:.3f} ({h['hover_gain']:.2f})", "burn": f"{h['burn_s']:.2f}",
-        "imu": f"{h['imu']:.3f} ({h['imu'] / h['cmd']:.0%})", "moc": f"{h['moc']:.3f} ({h['moc'] / h['cmd']:.0%})",
+        "hover": f"{h['hover_cmd']:.2f} ({h['hover_gain']:.2f})", "burn": f"{h['burn_s']:.2f}",
+        "imu": f"{h['imu']:.1f} ({h['imu'] / h['cmd']:.0%})", "moc": f"{h['moc']:.1f} ({h['moc'] / h['cmd']:.0%})",
+        "drop": f"{h['start']:.1f} → {h['end']:.1f}", "vz": f"{h['vz_end']:.1f}",
         "r63": ms(h["rise63"]), "r90": ms(h["rise90"]), "f63": ms(h["fall63"]),
         "vb": f"{h['vb_pre']:.2f} → {h['vb_min']:.2f}",
     } for h in hops]  # fmt: skip
     if sim:
-        rows.append({"hop": "sim (training)", "run": "crazyflow", "hover": "0.426 (1.00)", "burn": "0.50",
-                     "imu": f"{sim['plateau']:.3f} ({sim['plateau'] / 0.8:.0%})", "moc": "", "r63": ms(sim["rise63"]),
+        rows.append({"hop": "sim incl. drag", "run": "crazyflow", "hover": f"{G:.2f} (1.00)", "burn": f"{sim['t_brake']:.2f}",
+                     "imu": f"{sim['plateau']:.1f} ({sim['plateau'] / FULL:.0%})", "moc": "",
+                     "drop": f"{sim['start']:.1f} → {sim['end']:.1f}", "vz": f"{sim['vz_end']:.1f}", "r63": ms(sim["rise63"]),
                      "r90": ms(sim["rise90"]), "f63": ms(sim["fall63"]), "vb": ""})  # fmt: skip
-    cols = [("hop", "hop"), ("run", "run"), ("hover", "hover cmd [N] (achieved/cmd)"), ("burn", "burn [s]"),
-            ("imu", "burn plateau, accel. [N]"), ("moc", "burn plateau, mocap [N]"), ("r63", "rise 63 % [ms]"),
-            ("r90", "rise 90 % [ms]"), ("f63", "fall 63 % [ms]"), ("vb", "vbat before → min in burn [V]")]  # fmt: skip
-    return "<div class='scroll'>" + fr.table_html(rows, cols, {"hover", "burn", "imu", "moc", "r63", "r90", "f63", "vb"}) + "</div>"
+    cols = [("hop", "hop"), ("run", "run"), ("hover", "hover cmd ÷ m [m/s²] (achieved/cmd)"), ("burn", "burn [s]"),
+            ("imu", "burn plateau, accel. [m/s²]"), ("moc", "burn plateau, mocap [m/s²]"),
+            ("drop", "start → end of burn, accel. [m/s²]"), ("vz", "climb speed at burn end [m/s]"),
+            ("r63", "rise 63 % [ms]"), ("r90", "rise 90 % [ms]"), ("f63", "fall 63 % [ms]"),
+            ("vb", "vbat before → min in burn [V]")]  # fmt: skip
+    num = {"hover", "burn", "imu", "moc", "drop", "vz", "r63", "r90", "f63", "vb"}
+    return "<div class='scroll'>" + fr.table_html(rows, cols, num) + "</div>"
 
 
-def findings(hops: list[dict], sim: dict | None) -> dict:
+def findings(hops: list[dict], sim: dict) -> dict:
     morning = [h for h in hops if h["name"] < "12"]
     afternoon = [h for h in hops if h["name"] >= "12"]
-    rng = lambda xs, f="{:.2f}": f"{f.format(min(xs))}–{f.format(max(xs))}"  # noqa: E731
+    rng = lambda xs, f="{:.1f}": f"{f.format(min(xs))}–{f.format(max(xs))}"  # noqa: E731
+    drag = -sim["drag_zz"] / sim["mass"]  # m/s^2 per m/s of climb speed
     return dict(
         plateau=rng([h["imu"] for h in hops]), share=rng([h["imu"] / h["cmd"] for h in hops], "{:.0%}"),
-        hover_m=rng([h["hover_gain"] for h in morning]), hover_a=rng([h["hover_gain"] for h in afternoon]),
+        sim=f"{sim['plateau']:.1f}", sim_share=f"{sim['plateau'] / FULL:.0%}", full=f"{FULL:.1f}",
+        hover_m=rng([h["hover_gain"] for h in morning], "{:.2f}"), hover_a=rng([h["hover_gain"] for h in afternoon], "{:.2f}"),
         hover_cmd_m=rng([h["hover_cmd"] for h in morning]), hover_cmd_a=rng([h["hover_cmd"] for h in afternoon]),
         rise63=f"{1000 * np.nanmedian([h['rise63'] for h in hops]):.0f}",
         rise90=f"{1000 * np.nanmedian([h['rise90'] for h in hops]):.0f}",
-        sim63=f"{1000 * sim['rise63']:.0f}" if sim else "–", sim90=f"{1000 * sim['rise90']:.0f}" if sim else "–",
-        n=len(hops),
+        sim63=f"{1000 * sim['rise63']:.0f}", sim90=f"{1000 * sim['rise90']:.0f}",
+        drop_a=rng([h["start"] - h["end"] for h in afternoon]), vz_a=rng([h["vz_end"] for h in afternoon]),
+        drop_sim=f"{sim['start'] - sim['end']:.1f}", vz_sim=f"{sim['vz_end']:.1f}",
+        drag=f"{drag:.2f}", drag_n=f"{-sim['drag_zz']:.4f}", n=len(hops),
     )  # fmt: skip
 
 
@@ -283,31 +304,32 @@ th{color:var(--muted);font-weight:600} td.num{text-align:right;font-variant-nume
 def share_page(f: dict, body_figs: str, table: str) -> str:
     js = plotly.offline.get_plotlyjs_version()
     kpis = "".join(f"<div class='kpi'><b>{v}</b><span>{k}</span></div>" for v, k in (
-        (f"{f['plateau']} N", f"thrust at full command (0.80 N), {f['n']} hops: {f['share']}"),
-        (f"{f['rise63']} ms", f"median rise to 63 % of the plateau; sim {f['sim63']} ms"),
-        (f"{f['hover_a']} / {f['hover_m']}", "achieved ÷ commanded in hover, afternoon / morning"),
+        (f"{f['plateau']} m/s²", f"real, {f['n']} burns at full command ({f['share']} of {f['full']} m/s²); sim incl. drag {f['sim']} m/s² ({f['sim_share']})"),
+        (f"{f['rise63']} ms", f"median rise to 63 % of the burn level; sim {f['sim63']} ms"),
+        (f"{f['drop_a']} m/s²", f"fall during an afternoon burn; sim {f['drop_sim']} m/s², mostly drag"),
     ))  # fmt: skip
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Jump test thrust</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Jump test: acceleration</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
 <script src="https://cdn.plot.ly/plotly-{js}.min.js" charset="utf-8"></script>
 <style>{SHARE_CSS}</style></head><body>
-<header class="strip"><h1>The drone reaches only ~80 % of the commanded full thrust, but the motors respond as fast as in the sim</h1>
-<p>Jump test on 1 Dec 2026, drone 2 (cf21B_500): hover, full-thrust burn, brake. Achieved thrust from the onboard accelerometer and from mocap, compared with the command and with the same hop in crazyflow using the training dynamics.</p></header>
+<header class="strip"><h1>At full thrust the real drone accelerates at {f['plateau']} m/s², the sim at {f['sim']} m/s²</h1>
+<p>Jump test on 1 Dec 2026, drone 2 (cf21B_500): hover, full-thrust burn, brake. Acceleration along body z (specific force, what an accelerometer reads: thrust plus air drag, divided by mass) from the onboard accelerometer and from mocap, compared with the command and with the same hop in crazyflow using the training dynamics, drag included. Motor response and drag match the sim; the top-end thrust does not.</p></header>
 <main class="band">
 <div class="kpis">{kpis}</div>
 <h2>What it shows</h2>
 <ul>
-<li><b>Full thrust is the gap.</b> Commanded 0.80 N, achieved {f['plateau']} N ({f['share']}) in all {f['n']} burns. Accelerometer and mocap agree, so it is the thrust, not the sensor.</li>
-<li><b>The motor lag matches the sim.</b> Relative to its own plateau the real thrust reaches 63 % after a median {f['rise63']} ms and 90 % after {f['rise90']} ms; crazyflow with the training dynamics needs {f['sim63']} / {f['sim90']} ms. The build-up only looks slow because the real thrust levels off early, at about 0.64 N. There may be ~10 ms of extra delay, which is at the 100 Hz resolution of the log.</li>
-<li><b>Thrust falls with the battery.</b> The plateau drops from hop to hop (about 0.66 → 0.63 → 0.61 N in both afternoon runs) and slightly within each burn, as the battery sags by 0.3–0.5 V.</li>
-<li><b>The morning hardware was weaker at mid throttle.</b> Same controller, firmware and PWM mapping, but holding the weight took {f['hover_cmd_m']} N commanded in the morning against {f['hover_cmd_a']} N in the afternoon. At full throttle the motors are near their limit in both, so the burns end up similar. Which pack flew in the afternoon, and whether props were changed, is not logged.</li>
+<li><b>Full thrust is the gap.</b> The command of 0.80 N would give {f['full']} m/s² without drag. The sim, drag included, reaches {f['sim']} m/s² over the burn; the real drone {f['plateau']} m/s² ({f['share']}). Accelerometer and mocap agree, so it is the drone, not the sensor.</li>
+<li><b>The motor lag matches the sim.</b> Relative to its own burn level, the real acceleration reaches 63 % after a median {f['rise63']} ms and 90 % after {f['rise90']} ms; the sim needs {f['sim63']} / {f['sim90']} ms. The build-up only looks slow because the real drone levels off lower. There may be ~10 ms of extra delay, at the 100 Hz resolution of the log.</li>
+<li><b>The fall during a burn is mostly air drag.</b> The sim has linear drag along body z ({f['drag_n']} N per m/s, i.e. {f['drag']} m/s² per m/s of climb). Over a burn, the sim's acceleration drops by {f['drop_sim']} m/s² while it climbs to {f['vz_sim']} m/s; the real drone's drops by {f['drop_a']} m/s² while climbing to {f['vz_a']} m/s. At the real climb speed, the sim's drag accounts for about 0.8 m/s² of that; the rest, up to ~0.7 m/s² in the 2nd and 3rd hops, is not explained (battery, rotor inflow at climb speed, or the drag being larger than fitted).</li>
+<li><b>The battery lowers the level from hop to hop.</b> The burn level drops by 0.4–0.7 m/s² per hop in both afternoon runs, with the voltage before the burn. Within a burn the voltage stays flat after the first step.</li>
+<li><b>The morning hardware was weaker at mid throttle.</b> Same controller, firmware and PWM mapping, but holding hover took a command of {f['hover_cmd_m']} m/s² (thrust ÷ m) in the morning against {f['hover_cmd_a']} m/s² in the afternoon. At full throttle the motors are near their limit in both, so the burns end up similar. Which pack flew in the afternoon, and whether props were changed, is not logged.</li>
 </ul>
-<p class="muted">What this means for training: in the sim the drone gets the full 0.80 N, about 25 % more than it really delivers at full throttle. Modelling the real thrust as topping out near 0.65 N (lower as the battery runs down) matters more than the motor lag, which the sim already models well. Achieved thrust uses the sim mass of 43.4 g; the drone weighs 44.0–44.2 g with a pack, which moves every number by under 2 %.</p>
+<p class="muted">What this means for training: at full command the sim gives 2–3 m/s² more acceleration than the real drone, i.e. 0.08–0.14 N of thrust. Modelling the top-end thrust (lower as the battery runs down) matters more than motor lag or drag, which the sim already models well. The measured accelerations do not depend on the mass; only the command line (thrust ÷ m) uses the sim mass of 43.4 g, and the drone weighs 44.0–44.2 g with a pack (under 2 % difference).</p>
 {body_figs}
 <h2>Per hop</h2>{table}
-<p class="muted">Plateau = mean from {SPINUP:.2f} s after burn start to burn end. Rise and fall times are measured on the raw accelerometer (100 Hz), rise relative to each burn's own plateau, fall towards the 0.2 N brake command. Hover columns: the second half of the hover before each burn.</p>
+<p class="muted">Burn level (plateau) = mean from {SPINUP:.2f} s after burn start to burn end; start → end = the first 50 ms and the last 60 ms of that window. Rise and fall times on the raw accelerometer (100 Hz), rise relative to each burn's own level, fall towards the brake command (0.2 N ÷ m = {BRAKE:.1f} m/s²). Hover columns: the second half of the hover before each burn. The morning burns were 0.3 s long and were still rising when they ended.</p>
 </main>
 </body></html>"""
 
@@ -322,29 +344,30 @@ def main() -> None:
     f1, f2 = fig_one_hop(one), fig_overlay(hops, sim)
     table = hop_table(hops, sim)
     for h in hops:
-        print(f"{h['name']:12s} hover {h['hover_cmd']:.3f} ({h['hover_gain']:.2f})  plateau {h['imu']:.3f}  "
+        print(f"{h['name']:12s} hover {h['hover_cmd']:.2f} ({h['hover_gain']:.2f})  plateau {h['imu']:.2f} m/s^2  "
               f"rise63 {1000 * h['rise63']:.0f} ms  vbat {h['vb_pre']:.2f}->{h['vb_min']:.2f}")  # fmt: skip
 
     intro_one = (f"<h2>One hop: {ONE_RUN}, hop {ONE_JUMP + 1}</h2><p class='muted'>Buttons above the plot switch "
-                 "between raw and 100 ms smoothed achieved thrust.</p>")  # fmt: skip
+                 "between raw and 100 ms smoothed achieved acceleration.</p>")  # fmt: skip
     intro_ov = (f"<h2>All {len(hops)} burns overlaid</h2><p class='muted'>Aligned at burn start. Solid: achieved "
-                "thrust (signal chosen with the buttons); dotted: each hop's commanded thrust. Black dashed: the same hop in "
-                "crazyflow with the training dynamics (first_principles, cf21B_500: rotor spin-up and spin-down per motor, "
-                "no command delay), 0.5 s burn. Click a hop in the legend to hide it. The morning hops (08:51, 08:59) "
+                "acceleration along body z (signal chosen with the buttons); dotted: each hop's commanded thrust ÷ m. Black "
+                "dashed: the same hop in crazyflow with the training dynamics (first_principles, cf21B_500: rotor spin-up and "
+                "spin-down per motor, linear drag, no command delay), 0.5 s burn, as an accelerometer would read it. Click a hop in the legend to hide it. The morning hops (08:51, 08:59) "
                 "used two different battery packs.</p>")  # fmt: skip
     out = ROOT / "reports/analysis"
     out.mkdir(parents=True, exist_ok=True)
     fr.ensure_js(ROOT / "reports")
     local = (f"<nav><a href='../index.html'>← all days</a> · <a href='../2026-12-01/jump_test/{ONE_RUN}.html'>run page</a></nav>"
-             "<h1>Jump test: commanded vs. achieved thrust</h1><p class='muted'>Achieved thrust = m · specific force along "
-             f"body z, m = {M * 1000:.1f} g (sim mass; measured 44.0–44.2 g). Mocap: second derivative of position plus gravity, "
-             "rotated into the body frame (50 Hz). Accelerometer: acc.z (100 Hz). Numbers use raw data.</p>"
+             "<h1>Jump test: commanded vs. achieved acceleration</h1><p class='muted'>Achieved = specific force along body z "
+             "(thrust plus drag, divided by mass). Accelerometer: acc.z · g (100 Hz). Mocap: second derivative of position "
+             "plus gravity, along body z (50 Hz). Command: thrust ÷ m with the sim mass of "
+             f"{M * 1000:.1f} g (measured 44.0–44.2 g). Numbers use raw data.</p>"
              + intro_one + fr.fig_div(f1) + intro_ov + fr.fig_div(f2) + "<h2>Per hop</h2>" + table)  # fmt: skip
-    (out / "jump_hop.html").write_text(fr.page("Jump test: thrust", local, "../plotly.min.js"))
+    (out / "jump_hop.html").write_text(fr.page("Jump test: acceleration", local, "../plotly.min.js"))
     print("wrote", out / "jump_hop.html")
     if args.share:
         figs = intro_ov + fr.fig_div(f2) + intro_one + fr.fig_div(f1)
-        Path(args.share).write_text(share_page(findings(hops, sim), figs, table))
+        Path(args.share).write_text(share_page(findings(hops, sim), figs, table))  # needs the sim data
         print("wrote", args.share)
 
 
