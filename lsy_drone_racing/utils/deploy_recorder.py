@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -52,6 +53,14 @@ def code_identity(root: Path) -> dict:
         return {"commit": None, "dirty": None}
 
 
+def run_name_slug(name: str) -> str:
+    """Turn a free-text run name into a folder-safe slug: "New battery, 0.8" -> new-battery-0-8."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if not slug:
+        raise ValueError(f"Run name {name!r} has no letters or digits")
+    return slug
+
+
 class DeploymentRecorder:
     """Copy records into a bounded queue; serialize and flush on a writer thread.
 
@@ -60,11 +69,21 @@ class DeploymentRecorder:
     complete lines in events.jsonl remain readable without a final summary.
     """
 
-    def __init__(self, output_dir: Path | str | None, metadata: dict, queue_size: int = 2048):
-        """Create a new output directory and write metadata before connecting to hardware."""
+    def __init__(
+        self,
+        output_dir: Path | str | None,
+        metadata: dict,
+        queue_size: int = 2048,
+        name: str | None = None,
+    ):
+        """Create a new output directory and write metadata before connecting to hardware.
+
+        Without output_dir the directory is runs/deploy_<UTC stamp>, e.g. deploy_20261201T132920,
+        with _<name> appended when a name is given.
+        """
         if output_dir is None:
-            stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
-            output_dir = Path("runs") / f"deploy_{stamp}"
+            stamp = f"deploy_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}"
+            output_dir = Path("runs") / (f"{stamp}_{run_name_slug(name)}" if name else stamp)
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=False)
         self._queue: queue.Queue = queue.Queue(maxsize=queue_size)

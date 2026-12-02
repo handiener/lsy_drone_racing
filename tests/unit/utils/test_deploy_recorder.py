@@ -1,6 +1,7 @@
 """Recording durability and failure isolation without drone hardware."""
 
 import json
+import re
 import threading
 from pathlib import Path
 
@@ -69,3 +70,24 @@ def test_full_queue_does_not_block_flight(tmp_path: Path, monkeypatch: pytest.Mo
     summary = json.loads((path / "summary.json").read_text())
     assert not summary["complete"]
     assert summary["records_dropped"] == 2
+
+
+def test_name_appended_to_default_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
+    recorder = DeploymentRecorder(None, {}, name="New battery, thrust 0.8")
+    recorder.close()
+    (run,) = (tmp_path / "runs").iterdir()
+    assert re.fullmatch(r"deploy_\d{8}T\d{6}_new-battery-thrust-0-8", run.name)
+
+
+def test_name_without_letters_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(ValueError):
+        DeploymentRecorder(None, {}, name=" -- ")
+
+
+def test_default_directory_is_stamp_to_the_second(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
+    DeploymentRecorder(None, {}).close()
+    (run,) = (tmp_path / "runs").iterdir()
+    assert re.fullmatch(r"deploy_\d{8}T\d{6}", run.name)
