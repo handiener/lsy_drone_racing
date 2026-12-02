@@ -130,11 +130,10 @@ def train(
     max_episode_steps: int = 1250,
     reference_path: str = "hermite",
     sim_to_real: str = "none",
-    sim_to_real_nominal_prob: float = 0.35,
+    sim_to_real_nominal_prob: float = 0.10,
     sim_to_real_nominal_decay_fraction: float = 0.0,
     sim_to_real_nominal_final_prob: float = 0.0,
     sim_to_real_inference_delay_ms: float | None = None,
-    sim_to_real_hardware_prior: str = "ab_joint_v4",
     sim_to_real_boundary_margin_x: float = 0.10,
     sim_to_real_boundary_margin_y: float = 0.08,
     # Schedule.
@@ -200,7 +199,6 @@ def train(
         sim_to_real,
         sim_to_real_nominal_prob,
         sim_to_real_inference_delay_ms,
-        sim_to_real_hardware_prior,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
         nominal_final_prob=sim_to_real_nominal_final_prob,
     )

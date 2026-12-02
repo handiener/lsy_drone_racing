@@ -9,7 +9,7 @@ from crazyflow.utils import CORE_NDIM_KEY
 from flax.struct import dataclass, field
 from jax.scipy.spatial.transform import Rotation
 
-from .actuator import firmware_motor_map
+from .actuator import available_thrust, firmware_motor_map, limit_motor_forces
 
 
 @dataclass
@@ -48,6 +48,9 @@ class HardwareState:
     floor_hit: Any = field(metadata={CORE_NDIM_KEY: 1})
     floor_since_command: Any = field(metadata={CORE_NDIM_KEY: 1})
     idle_force: Any = field(metadata={CORE_NDIM_KEY: 1})
+    force_limit: Any = field(metadata={CORE_NDIM_KEY: 1})
+    capacity_slope: Any = field(metadata={CORE_NDIM_KEY: 1})
+    capacity_fade: Any = field(metadata={CORE_NDIM_KEY: 1})
 
 
 class RealisticPlant:
@@ -59,14 +62,12 @@ class RealisticPlant:
         single: bool,
         recurrent: bool = False,
         inference_delay_ms: float | None = None,
-        hardware_prior: str = "ab_joint_v4",
         boundary_margin_xy: tuple[float, float] | None = (0.10, 0.08),
     ) -> None:
         """Replace this simulator's attitude/motor stages without modifying Crazyflow files."""
         from crazyflow.sim.pipeline import insert_fn_before
 
         self.single, self.recurrent = single, recurrent
-        self.hardware_prior = hardware_prior
         self.boundary_margin_xy = boundary_margin_xy
         self.n, self.d = core.data.sim_data.states.pos.shape[:2]
         self.shape = (self.n,) if single else (self.n, self.d)
@@ -123,6 +124,9 @@ class RealisticPlant:
                 floor_hit=scalar.astype(bool),
                 floor_since_command=scalar.astype(bool),
                 idle_force=scalar,
+                force_limit=scalar + 0.8,
+                capacity_slope=scalar,
+                capacity_fade=scalar,
             )
             return sd.replace(plugins=dict(sd.plugins, realistic=plugin))
 
@@ -188,6 +192,10 @@ class RealisticPlant:
             force = jnp.maximum(mapped["motor_force"], p.idle_force)
             # Small residual curve/health uncertainty follows the identified cubic mapping.
             force = 0.2 * jnp.power(jnp.maximum(force / 0.2, 0), p.gamma) * p.gain * p.motor_scale
+            maximum = available_thrust(
+                p.force_limit, p.voltage, p.capacity_slope, p.charge, p.capacity_fade
+            )
+            force = limit_motor_forces(force, maximum, p.motor_scale)
             p = p.replace(motor_force=force, motor_pwm=mapped["motor_pwm"])
             actual_ctrl = updated.controls.attitude
             actual_ctrl = actual_ctrl.replace(
@@ -294,7 +302,6 @@ class RealisticPlant:
 
         insert_fn_before(core.sim.step_pipeline, "attitude_controller", command_timing)
         core.sim.step_pipeline["attitude_controller"] = firmware_attitude
-        core.sim.step_pipeline["achievable_rpm"] = lambda sd: sd
         core.sim.step_pipeline["clip_rotor_vel_cmd"] = actual_rpm
         insert_fn_before(core.sim.step_pipeline, "integration", correlated_wrench)
         core.sim.step_pipeline["clip_floor_pos"] = floor_contact
@@ -307,74 +314,17 @@ class RealisticPlant:
         shape = self.shape
         mask = mask if self.single else jnp.broadcast_to(mask[:, None], shape)
         keys = jax.random.split(jax.random.fold_in(key, 8139), 36)
-        enabled = state["cap"] != jnp.float32(0.8)
 
         def u(i: int, lo: float, hi: float, tail: tuple = ()) -> Any:
             return jax.random.uniform(keys[i], shape + tail, minval=lo, maxval=hi)
 
-        def active(value: Any, nominal: float = 0.0) -> Any:
-            return jnp.where(
-                enabled.reshape(shape + (1,) * (value.ndim - len(shape))), value, nominal
-            )
+        from .prior import sample_episode
 
-        family = jax.random.randint(keys[32], shape, 0, 10)
-        # Retain slow recovery, while replacing the unsupported 2--7x fast-rise
-        # tail by the milder asymmetry supported after correcting for body drag.
-        rate = jnp.where(family < 5, u(0, 0.50, 0.90), u(0, 0.80, 1.35))
-        accel = jnp.where(
-            family < 5, u(28, 0.7, 1.3), jnp.where(family < 8, u(28, 1.0, 2.2), u(28, 0.8, 1.3))
-        )
-        decel = jnp.where(
-            family < 5, u(29, 0.5, 1.25), jnp.where(family < 8, u(29, 0.5, 1.0), u(29, 0.8, 1.3))
-        )
-        sample = dict(
-            enabled=enabled,
-            rate=active(rate, 1.0),
-            cap=jnp.full(shape, 0.8),
-            delay=jnp.zeros(shape, jnp.int32),
-            tau=active(u(1, 0.060, 0.085)),
-            gain=active(u(2, 0.80, 1.08), 1.0),
-            gamma=active(u(3, 0.85, 1.12), 1.0),
-            motor_scale=active(u(4, 0.93, 1.07, (4,)), 1.0),
-            voltage=active(u(5, 3.55, 4.18), 4.0),
-            resistance=active(u(6, 0.10, 0.90)),
-            discharge=active(u(7, 0.001, 0.012)),
-            com=active(u(8, -0.002, 0.002, (3,))),
-            com_turn=jnp.zeros(shape + (3,)),
-            inertia=active(u(9, 0.70, 1.50, (3,)), 1.0),
-            gust_std=active(u(10, 0.0, 0.004)),
-            com_noise_std=active(u(11, 0.0, 0.0001)),
-            wake_coefficient=active(u(12, 0.0, 0.06)),
-            sag=active(u(13, 0.0, 0.002)),
-            drop_prob=active(u(14, 0.0, 0.003)),
-            drop_size=active(u(15, 0.02, 0.10)),
-            inference_base_ticks=jnp.where(enabled, self.inference_ticks, 0),
-            margin=active(u(17, 0.02, 0.08)),
-            firmware=enabled.astype(jnp.float32),
-            controller_bias=active(u(22, -0.018, 0.018, (3,))),
-            turn_bias=active(u(23, -0.07, 0.07, (3,))),
-            gyro_bias=active(u(24, -0.02, 0.02, (3,))),
-            floor_z=active(u(25, 0.04, 0.06), -0.001),
-            restitution=active(u(26, 0.10, 0.40)),
-            friction=active(u(27, 0.2, 0.7)),
-            accel_scale=active(accel, 1.0),
-            decel_scale=active(decel, 1.0),
-            idle_force=active(u(30, 0.0, 0.022)),
-            observation_age_s=active(u(31, 0.006, 0.016)),
-            drag_scale=jnp.ones(shape + (3,)),
-            controller_noise_std=jnp.zeros(shape),
-            ab_domain=jnp.zeros(shape, bool),
-            ab_hardware_id=jnp.full(shape, -1, jnp.int32),
-        )
+        sample = sample_episode(state["enabled"], key, self.inference_ticks)
         if getattr(self, "boundary_margin_xy", None) is not None:
-            # Training envelope is independent of hardware health, including
-            # nominal physics. Draw once per episode; evaluation passes zeros.
+            # The training envelope also applies to nominal episodes.
             maximum = jnp.array((*self.boundary_margin_xy, 0.0), jnp.float32)
             sample["margin"] = u(17, 0.0, 1.0, (3,)) * maximum
-        if getattr(self, "hardware_prior", "broad_v3") == "ab_joint_v4":
-            from .prior import sample_parameters
-
-            sample = sample_parameters(sample, key)
         if old is not None:
             sample = {
                 k: jnp.where(mask.reshape(shape + (1,) * (v.ndim - len(shape))), v, old[k])
@@ -444,8 +394,17 @@ class RealisticPlant:
                 current = old["raw_" + name]
             fields["raw_" + name] = jnp.where(mask[..., None], raw[name], current)
             fields["observed_" + name] = jnp.where(mask[..., None], raw[name], observed)
-        filtered = state["omega"] if advance or old is None else old["omega_filtered"]
-        previous = filtered if old is None else old["omega_filtered"]
+        previous = raw["ang_vel"] if old is None else old["omega_filtered"]
+        alpha = -jnp.expm1(-0.02 / jnp.maximum(sample["tau"], 1e-8))
+        filtered = (
+            jnp.where(
+                sample["tau"][..., None] > 0,
+                previous + alpha[..., None] * (raw["ang_vel"] - previous),
+                raw["ang_vel"],
+            )
+            if advance
+            else previous
+        )
         observed_omega = (1 - fraction) * filtered + fraction * previous
         if not advance and old is not None:
             observed_omega = old["omega"]
@@ -465,10 +424,6 @@ class RealisticPlant:
             controller_noise=noise,
         )
 
-    def command(self, command: Any, state: dict) -> tuple[Any, dict]:
-        """Fractional policy-to-actuator delay is implemented inside the 500 Hz pipeline."""
-        return command, state
-
     def apply(self, data: Any, state: dict) -> Any:
         """Install absolute parameters and reset only new episodes' battery dynamics."""
 
@@ -478,9 +433,7 @@ class RealisticPlant:
         sd = data.sim_data
         p = sd.plugins["realistic"]
         reset = plant(state["reset_mask"])[..., None]
-        gain = jnp.maximum(0.7, state["gain"] - state["sag"] * state["age"]) * (
-            1 - jnp.where(state["drop"] > 0, state["drop_size"], 0.0)
-        )
+        gain = state["gain"] * (1 - jnp.where(state["drop"] > 0, state["drop_size"], 0.0))
         plugin = p.replace(
             gain=plant(gain)[..., None],
             gamma=plant(state["gamma"])[..., None],
@@ -505,6 +458,9 @@ class RealisticPlant:
             restitution=plant(state["restitution"])[..., None],
             friction=plant(state["friction"])[..., None],
             idle_force=plant(state["idle_force"])[..., None],
+            force_limit=plant(state["force_limit"])[..., None],
+            capacity_slope=plant(state["capacity_slope"])[..., None],
+            capacity_fade=plant(state["capacity_fade"])[..., None],
         )
         scale = jnp.sqrt(plant(state["inertia"]))
         J = self.J * scale[..., :, None] * scale[..., None, :]
@@ -528,9 +484,6 @@ class RealisticPlant:
     def guard(self, data: Any, state: dict) -> Any:
         """Use episode-fixed XY clearance without scaling track geometry or Z bounds."""
         margin = state["margin"]
-        # Old saved profiles used one scalar XY margin, in metres.
-        if margin.ndim == len(self.shape):
-            margin = margin[..., None] * jnp.array([1.0, 1.0, 0.0])
         margin = margin[:, None] if self.single else margin
         pos = data.sim_data.states.pos
         outside = jnp.any((pos < self.low + margin) | (pos > self.high - margin), axis=-1)

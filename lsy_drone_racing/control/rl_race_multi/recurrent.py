@@ -147,8 +147,8 @@ def episode_batch(
         if profile is None
         else {
             f"profile_{name}_{role}": profile[name][:, drone]
-            for name in ("rate", "cap", "delay", "tau")
-            for drone, role in enumerate(("ego", "opponent")[: profile["cap"].shape[1]])
+            for name in ("rate", "force_limit", "inference_ticks", "tau")
+            for drone, role in enumerate(("ego", "opponent")[: profile["enabled"].shape[1]])
         }
     )
     totals = {k: jnp.zeros(count) for k in state.metrics}

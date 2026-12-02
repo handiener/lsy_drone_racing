@@ -1,6 +1,6 @@
-"""Independent sim-to-real wrapper for this training stack."""
+"""Independent current sim-to-real wrapper for this training stack."""
 
 from .config import PRESETS, SimToRealConfig
-from .wrapper import HISTORY, SimToReal
+from .wrapper import SimToReal
 
-__all__ = ["HISTORY", "PRESETS", "SimToReal", "SimToRealConfig"]
+__all__ = ["PRESETS", "SimToReal", "SimToRealConfig"]

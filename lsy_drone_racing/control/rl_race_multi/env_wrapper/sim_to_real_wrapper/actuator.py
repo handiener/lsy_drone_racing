@@ -8,6 +8,8 @@ from typing import Any
 
 import jax.numpy as jnp
 
+from .prior import REFERENCE_VOLTAGE
+
 VOLTAGE_THRUST_CURVE = (
     -0.014058926705279723,
     0.04265273261724981,
@@ -15,6 +17,27 @@ VOLTAGE_THRUST_CURVE = (
     0.0020576974784587178,
 )
 MIN_COMPENSATED_FORCE = 0.02136263065537499
+
+
+def available_thrust(reference: Any, voltage: Any, slope: Any, charge: Any, fade: Any) -> Any:
+    """Total reachable thrust in N; the reference is the loaded 3.2 V plateau."""
+    return jnp.clip(
+        reference + slope * (voltage - REFERENCE_VOLTAGE) - fade * charge,
+        0.50,
+        jnp.maximum(0.70, reference),
+    )
+
+
+def limit_motor_forces(force: Any, total_limit: Any, motor_scale: Any) -> Any:
+    """Apply a common force-space reduction before the rotor ODE, retaining torque headroom.
+
+    This is an output-capacity approximation, not a second actor command scaling.
+    It preserves motor force differences until a lower bound is reached.
+    """
+    health = motor_scale / jnp.mean(motor_scale, axis=-1, keepdims=True)
+    maximum = total_limit / 4 * health
+    reduction = jnp.maximum(jnp.max(force - maximum, axis=-1, keepdims=True), 0.0)
+    return jnp.clip(force - reduction, 0.0, maximum)
 
 
 def voltage_to_motor_force(voltage: Any, coefficients: Any = VOLTAGE_THRUST_CURVE) -> Any:
@@ -108,12 +131,12 @@ def firmware_motor_map(
     collective = jnp.asarray(collective_pwm)
     torque = jnp.asarray(torque_pwm)
     voltage = jnp.asarray(vbat)
-    # Firmware integer control outputs and half-roll/pitch legacy allocation.
-    legacy = torque * jnp.asarray([1.0, -1.0, -1.0]) if body_frame else torque
-    legacy = jnp.trunc(jnp.clip(legacy, -32000.0, 32000.0))
-    roll = jnp.trunc(legacy[..., 0] / 2.0)
-    pitch = jnp.trunc(legacy[..., 1] / 2.0)
-    yaw = legacy[..., 2]
+    # Firmware integer control outputs and half-roll/pitch allocation.
+    pwm_torque = torque * jnp.asarray([1.0, -1.0, -1.0]) if body_frame else torque
+    pwm_torque = jnp.trunc(jnp.clip(pwm_torque, -32000.0, 32000.0))
+    roll = jnp.trunc(pwm_torque[..., 0] / 2.0)
+    pitch = jnp.trunc(pwm_torque[..., 1] / 2.0)
+    yaw = pwm_torque[..., 2]
     differential = jnp.stack(
         (-roll + pitch + yaw, -roll - pitch - yaw, roll - pitch + yaw, roll + pitch - yaw), axis=-1
     )

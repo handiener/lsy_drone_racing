@@ -2,7 +2,7 @@
 
 import inspect
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from functools import wraps
 from pathlib import Path
 from typing import Any
@@ -15,11 +15,7 @@ from brax.training.acme import running_statistics, specs
 
 from lsy_drone_racing.control.rl_race_multi import checkpoint
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import EnvConfig
-from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
-    HISTORY,
-    SimToReal,
-    SimToRealConfig,
-)
+from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from lsy_drone_racing.control.rl_race_multi.evaluation import config_from_record
 from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
 from lsy_drone_racing.control.rl_race_multi.train import _finetune_options, train
@@ -70,10 +66,9 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["sim_to_real"] == "realistic_mix" and not options["stop_on_success"]
     assert options["sim_to_real_nominal_prob"] == 0.5
     assert options["sim_to_real_nominal_decay_fraction"] == 0.75
-    assert options["sim_to_real_nominal_final_prob"] == 0.25
-    assert options["multi_sim_to_real_nominal_prob"] == 0.25
+    assert options["sim_to_real_nominal_final_prob"] == 0.10
+    assert options["multi_sim_to_real_nominal_prob"] == 0.10
     assert options["sim_to_real_inference_delay_ms"] == 18.0
-    assert options["sim_to_real_hardware_prior"] == "ab_joint_v4"
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["run_name"] == "selected_stronger_s22"
@@ -175,113 +170,121 @@ def test_solo_defaults_unchanged_multi_defaults_mixed_and_old_records_nominal():
     signature = inspect.signature(train)
     assert signature.parameters["sim_to_real"].default == "none"
     assert signature.parameters["multi_sim_to_real"].default == "realistic_mix"
-    assert signature.parameters["multi_sim_to_real_nominal_prob"].default == 0.25
+    assert signature.parameters["multi_sim_to_real_nominal_prob"].default == 0.10
     record = asdict(EnvConfig())
     record.pop("sim_to_real")
     assert config_from_record(record).sim_to_real.preset == "none"
-    record["sim_to_real"] = dict(preset="estimator_mix", nominal_prob=0.2)
-    assert config_from_record(record).sim_to_real == SimToRealConfig("estimator_mix", 0.2)
+    record["sim_to_real"] = dict(preset="realistic_mix", nominal_prob=0.2)
+    assert config_from_record(record).sim_to_real == SimToRealConfig("realistic_mix", 0.2)
 
 
-def profile(n: int, drones: int = 2, probability: float = 0.35) -> SimToReal:
-    wrapper = object.__new__(SimToReal)
+def profile(n: int, drones: int = 2, probability: float = 0.1, family: str = "lstm") -> Any:
+    import importlib
+
+    package = "rl_race" if family == "mlp" else "rl_race_multi"
+    module = importlib.import_module(
+        f"lsy_drone_racing.control.{package}.env_wrapper.sim_to_real_wrapper"
+    )
+    plant_module = importlib.import_module(
+        f"lsy_drone_racing.control.{package}.env_wrapper.sim_to_real_wrapper.plant"
+    )
+    wrapper = object.__new__(module.SimToReal)
     wrapper.n, wrapper.drones = n, drones
-    wrapper.config = SimToRealConfig("estimator_mix", probability)
+    wrapper.config = module.SimToRealConfig("realistic_mix", probability)
+    plant = object.__new__(plant_module.RealisticPlant)
+    plant.n, plant.d, plant.single = n, drones, family == "mlp"
+    plant.shape = (n,) if plant.single else (n, drones)
+    plant.inference_ticks = 1 if plant.single else 9
+    plant.boundary_margin_xy = (0.0, 0.0)
+    wrapper._plant = plant
     return wrapper
 
 
-@pytest.mark.parametrize("preset", ["reference", "estimator_mix"])
-@pytest.mark.parametrize("probability", [0.0, 0.35, 1.0])
-def test_single_drone_profiles_match_original_rl_race(preset: str, probability: float):
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import (
-        SimToReal as Original,
+def raw_snapshot(shape: tuple, angular: Any = 0.0) -> dict:
+    return dict(
+        pos=jnp.zeros(shape + (3,)),
+        vel=jnp.zeros(shape + (3,)),
+        quat=jnp.broadcast_to(jnp.array([0.0, 0.0, 0.0, 1.0]), shape + (4,)),
+        ang_vel=jnp.broadcast_to(jnp.asarray(angular, jnp.float32), shape + (3,)),
     )
 
-    original = object.__new__(Original)
-    original.n = 5
-    original.config = SimToRealConfig(preset, probability)
+
+@pytest.mark.parametrize("probability", [0.0, 0.1, 1.0])
+def test_single_drone_physics_matches_between_independent_stacks(probability: float):
+    original = profile(5, drones=1, probability=probability, family="mlp")
     wrapper = profile(5, drones=1, probability=probability)
-    wrapper.config = original.config
-    old_state = state = None
-    for t in range(5):
-        angular = jnp.arange(15, dtype=jnp.float32).reshape(5, 3) + t
+    wrapper._plant.inference_ticks = original._plant.inference_ticks
+    a = b = None
+    for t in range(3):
         mask = jnp.ones(5, bool) if t == 0 else jnp.array([False, True, False, False, True])
         key = jax.random.PRNGKey(t)
-        old_state = original.update(old_state, dict(ang_vel=angular), mask, key)
-        state = wrapper.update(state, dict(ang_vel=angular[:, None]), mask, key)
-        for name in old_state:
-            np.testing.assert_allclose(state[name][:, 0], old_state[name], rtol=1e-6)
+        a = original.update(a, raw_snapshot((5,), float(t)), mask, key)
+        b = wrapper.update(b, raw_snapshot((5, 1), float(t)), mask, key)
+        for name in a:
+            np.testing.assert_allclose(b[name][:, 0], a[name], rtol=2e-6, atol=1e-8)
 
 
 def test_mixture_is_independent_per_drone_and_fixed_between_resets():
     wrapper = profile(4096)
-    raw = dict(ang_vel=jnp.zeros((4096, 2, 3)))
+    raw = raw_snapshot((4096, 2))
     state = wrapper.update(None, raw, jnp.ones(4096, bool), jax.random.PRNGKey(1))
-    nominal = np.asarray(state["cap"]) == 0.8
-    np.testing.assert_allclose(nominal.mean(axis=0), 0.35, atol=0.025)
-    assert 0.10 < np.mean(nominal[:, 0] & nominal[:, 1]) < 0.15
-    assert np.any(state["cap"][:, 0] != state["cap"][:, 1])
+    nominal = ~np.asarray(state["enabled"])
+    np.testing.assert_allclose(nominal.mean(axis=0), 0.1, atol=0.02)
+    assert 0.005 < np.mean(nominal[:, 0] & nominal[:, 1]) < 0.02
+    assert np.any(state["force_limit"][:, 0] != state["force_limit"][:, 1])
     after = wrapper.update(state, raw, jnp.zeros(4096, bool), jax.random.PRNGKey(2))
-    for name in ("rate", "cap", "delay", "tau"):
+    for name in ("rate", "force_limit", "capacity_slope", "tau"):
         np.testing.assert_array_equal(after[name], state[name])
-    perturbed = np.asarray(state["cap"])[~nominal]
-    assert np.all((perturbed >= 0.68) & (perturbed <= 0.74))
+    capacity = np.asarray(state["force_limit"])[~nominal]
+    assert np.all((capacity >= 0.60) & (capacity <= 0.70))
 
 
-def test_history_delays_smoothing_and_masked_reset_advance_exactly_once():
+def test_filter_and_masked_reset_advance_exactly_once():
     wrapper = profile(2, probability=0)
-    raw = dict(ang_vel=jnp.zeros((2, 2, 3)))
-    state = wrapper.update(None, raw, jnp.ones(2, bool), jax.random.PRNGKey(0))
-    state.update(delay=jnp.array([[1, 3], [0, 0]]), tau=jnp.array([[0.0, 0.0], [0.04, 0.0]]))
-    for t in range(1, 5):
-        raw = dict(ang_vel=jnp.full((2, 2, 3), float(t)))
-        state = wrapper.update(state, raw, jnp.zeros(2, bool), jax.random.PRNGKey(t))
-    np.testing.assert_allclose(state["omega"][0, :, 0], [3, 1])
+    state = wrapper.update(None, raw_snapshot((2, 2)), jnp.ones(2, bool), jax.random.PRNGKey(0))
+    state.update(tau=jnp.full((2, 2), 0.04), observation_age_s=jnp.zeros((2, 2)))
+    expected = 0.0
     alpha = 1 - np.exp(-0.02 / 0.04)
-    expected = 0
     for t in range(1, 5):
+        state = wrapper.update(
+            state, raw_snapshot((2, 2), float(t)), jnp.zeros(2, bool), jax.random.PRNGKey(t)
+        )
         expected += alpha * (t - expected)
-    np.testing.assert_allclose(state["omega"][1, 0], expected, rtol=1e-6)
-    reset_raw = dict(ang_vel=jnp.full((2, 2, 3), 99.0))
+    np.testing.assert_allclose(state["omega"], expected, rtol=1e-6)
     reset = wrapper.update(
-        state, reset_raw, jnp.array([True, False]), jax.random.PRNGKey(9), advance=False
+        state,
+        raw_snapshot((2, 2), 99.0),
+        jnp.array([True, False]),
+        jax.random.PRNGKey(9),
+        advance=False,
     )
-    np.testing.assert_array_equal(reset["history"][0], np.full((2, HISTORY, 3), 99))
-    np.testing.assert_array_equal(reset["omega"][0], 99)
+    np.testing.assert_array_equal(reset["omega"][0], 99.0)
     for name in state:
         np.testing.assert_array_equal(reset[name][1], state[name][1])
 
 
 @pytest.mark.parametrize("family", ["mlp", "lstm"])
-@pytest.mark.parametrize("final_probability", [0.0, 0.25])
+@pytest.mark.parametrize("final_probability", [0.0, 0.10, 0.25])
 def test_nominal_curriculum_survives_episode_resets_and_disables_in_evaluation(
     family: str, final_probability: float
 ):
-    if family == "mlp":
-        from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import (
-            SimToReal as Wrapper,
-        )
-        from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import (
-            SimToRealConfig as Config,
-        )
-    else:
-        Wrapper, Config = SimToReal, SimToRealConfig
-    wrapper = object.__new__(Wrapper)
-    wrapper.n, wrapper.drones = 2048, 1
-    wrapper.config = Config(
-        "estimator_mix", 0.5, nominal_decay_steps=4, nominal_final_prob=final_probability
+    wrapper = profile(2048, drones=1, family=family)
+    Config = type(wrapper.config)
+    wrapper.config = replace(
+        wrapper.config,
+        nominal_prob=0.5,
+        nominal_decay_steps=4,
+        nominal_final_prob=final_probability,
     )
     shape = (2048,) if family == "mlp" else (2048, 1)
-    raw = dict(ang_vel=jnp.zeros(shape + (3,)))
+    raw = raw_snapshot(shape)
     state = None
     for step in range(7):
         state = wrapper.update(state, raw, jnp.ones(2048, bool), jax.random.PRNGKey(step))
         np.testing.assert_array_equal(state["curriculum_steps"], step)
         expected = final_probability + (0.5 - final_probability) * max(0, 1 - step / 4)
         np.testing.assert_allclose(state["nominal_probability"], expected)
-        np.testing.assert_allclose(
-            np.mean(np.asarray(state["cap"]) == np.float32(0.8)), expected, atol=0.035
-        )
+        np.testing.assert_allclose(np.mean(~np.asarray(state["enabled"])), expected, atol=0.035)
         if step >= 4:
             np.testing.assert_allclose(state["nominal_probability"], final_probability)
         if family == "lstm":
@@ -298,8 +301,4 @@ def test_nominal_curriculum_survives_episode_resets_and_disables_in_evaluation(
         assert evaluation.nominal_decay_steps == 0
         assert evaluation.nominal_final_prob == 0
         assert evaluation.boundary_margin_xy == (0, 0)
-    # Saved runs predating this field retain their original decay to zero.
-    legacy = Config.from_record(
-        dict(preset="realistic_mix", nominal_prob=0.5, nominal_decay_steps=100)
-    )
-    assert legacy.nominal_final_prob == 0
+    assert Config.from_record(asdict(config)) == config

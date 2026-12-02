@@ -1,55 +1,44 @@
 # Sim-to-real wrapper: MLP
 
-`realistic_mix` adds hardware and sensing variation to drone-racing simulation. This implementation runs independently of the other training stack.
+`realistic_mix` uses one physical reference (`calibrated_v5`) with bounded variation around it. Each training stack owns its implementation and runs independently.
 
-## What it models
+## Model
 
-- Battery sag, nonlinear thrust, motor differences, gradual thrust loss and brief dropouts.
-- Separate motor rise/fall response, inertia variation and fixed or changing center-of-mass offsets.
-- Observation delay, angular-rate filtering and small attitude/gyro biases.
-- Smooth thrust loss during descent and fast rotation, plus small correlated disturbances.
+The actor's action range and linear force-to-command mapping stay unchanged. Firmware allocation/voltage compensation is followed by a physical motor-capacity limit and Crazyflow's rotor dynamics.
 
-Solo finetuning starts with 50% nominal physics. This decreases linearly to 25% over the first 75% of the budget; the last 25% stays at 25% nominal / 75% perturbed. Perturbed episodes sample 70% joint hardware hypotheses and 30% broad randomization (`ab_joint_v4`). New episodes use the current ratio; existing episodes finish with their sampled physics. Parameters are sampled per episode; disturbances evolve during flight. Perturbed episodes use a **2 ms execution delay**; nominal episodes use zero.
+| Term | Current distribution or behavior |
+| --- | --- |
+| Maximum total thrust | Reference 0.65 N at **loaded 3.2 V**, standard deviation 0.015 N, truncated to 0.60–0.70 N |
+| Voltage-dependent capacity | Reference + 0.20 N/V × voltage difference; bounded to 0.50–0.70 N during flight |
+| Mid-throttle gain | Center 0.94, standard deviation 0.045, bounds 0.85–1.03; separate from capacity |
+| Motor response | Original rotor ODE with modest rise/fall variation near its nominal coefficients |
+| Execution delay | 2 ms in perturbed episodes, resolved at 500 Hz; zero in nominal episodes |
+| Observation | Small rate filtering, observation age, attitude and gyro biases |
+| Mechanics | Small COM offsets/drift and turn-dependent bias; inertia variation around nominal |
+| Flight disturbances | Small correlated forces, descent/turn-dependent lift loss and rare brief dropouts |
+
+Capacity limits apply per motor, with a common reduction when allocation saturates. They preserve mid-throttle lift and reduce available collective thrust during aggressive attitude commands. Capacity is not a uniform 20% scaling of every action.
+
+`prior.py` groups uncertainty by actuator, battery, mechanics, sensing and disturbances. Parameters are sampled once per episode. Voltage, accumulated load, capacity fade and correlated noise evolve during flight. The discharge and capacity-fade coefficients are fixed at 0.002 V and 0.0004 N per accumulated normalized-load second, respectively; gain is not independently faded again. Nominal physics is preserved exactly apart from the shared training bounds and ground-failure rule.
+
+The supplied eight jump tests support a 0.61–0.66 N full-command plateau and near-simulator motor response. Other uncertainty ranges are engineering assumptions, not identified causes of the real crashes. Battery pack, mass and hardware condition are physical uncertainties; time of day is not an input.
 
 ## Training and evaluation
 
-**Training:** each episode samples an inward margin of 0–10 cm per X side and 0–8 cm per Y side. Margins stay fixed for the episode; Z bounds and gate positions stay unchanged.
+Solo finetuning decreases nominal probability from **50% to 10%** over the first 75% of the budget, then holds 10%. Multi training uses a fixed **10% nominal / 90% perturbed** mixture, independently per drone. Existing episodes retain their sampled physics until reset.
 
-**Evaluation:** all built-in evaluation modes restore the original XY bounds. A curriculum-trained model defaults to pure-perturbation evaluation; nominal evaluation remains separately available. For custom evaluation, use `config.for_evaluation()`; use `config.for_evaluation("none")` for nominal physics. Ground contact after takeoff still counts as a crash in both training and evaluation.
-
-Multi-racing training uses a fixed 25% nominal / 75% perturbed mixture from the start, sampled independently for both drones. Training evaluation uses pure perturbations; standalone Multi evaluation uses the saved mixture unless overridden with `--sim_to_real_nominal_prob=0`.
-
-## Finetune
-
-Run from the repository root:
+Training samples inward margins of 0–10 cm per X side and 0–8 cm per Y side; Z bounds and gate positions stay unchanged. Evaluation restores official XY bounds. Built-in curriculum/Multi training evaluation uses pure perturbations; nominal evaluation is separately available. Standalone Multi evaluation uses its saved mixture unless overridden with `--sim_to_real_nominal_prob=0`. Ground contact after takeoff ends the episode; post-impact motion is not a calibration target.
 
 ```bash
-pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real \
-  --source="path/to/raw_run"
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real --source="path/to/raw_run"
 ```
 
-Defaults select the final wrapper, GPU, seed 22 and 768 PPO iterations. The source model's network, rewards and reference path are retained. Output directories are selected automatically; actors are saved under each run's `exported/`. CLI flags can override the defaults.
+Defaults retain the source network, rewards and reference path, use seed 22 and 768 PPO iterations with the existing batch settings, and export the final actor under the run's `exported/`. Only the current implementation is included. Historical wrapper evaluation requires its Git revision; existing actors remain usable as finetune starting weights.
 
-## Ablation findings
+## Original wrapper
 
-Paired comparisons used the same seed and 256 episodes per policy:
+Historical description only; this implementation is no longer included.
 
-- Removing COM offsets/noise reduced H3 onset matches from 22 to 5; nominal inertia reduced them to 13, and nominal motor response to 0. Their combination therefore matters for simulated failure coverage.
-- H2 matched in 70 episodes, including 61 nominal-physics episodes. Its ground-crash reproduction also exposes the stock floor-recovery loophole, rather than proving a hardware mismatch alone.
-- These tests support retaining multiple mechanisms together. Battery, wake and dropout effects were not individually established as real-world causes; D4 remains unresolved.
+The original `estimator_mix` sampled a rotor-dynamics multiplier of 0.75–0.90 and total thrust cap of 0.68–0.74 N per episode. With equal probability, angular-rate observations use either a 20/40/60 ms history delay or a low-pass filter with a 20–60 ms time constant, never both. This is coherent episode uncertainty, not independent white noise at every step.
 
-## Notes
-
-The new model reproduces some lower-gate failures, but D4's C-to-D crash remains unresolved. Aerodynamic and center-of-mass terms are stress hypotheses, not uniquely identified hardware effects.
-
-## Previous wrapper
-
-The original `estimator_mix` remains available for old checkpoints. It sampled the following per episode and held them fixed until reset:
-
-| Term | Perturbed episodes |
-| --- | --- |
-| Motor dynamics | Original rotor-dynamics coefficient multiplied by 0.75–0.90 |
-| Thrust limit | Total maximum thrust 0.68–0.74 N, divided equally among four motors |
-| Angular-rate observation | Equal chance of a 20/40/60 ms delay or a low-pass filter with a 20–60 ms time constant; these were not stacked |
-
-Nominal episodes used the original motor coefficient, a 0.8 N cap and no angular-rate delay/filter. Their probability came from the saved config (default 35%). This was episode-level randomization, not independent Gaussian noise added every step; the delayed/filtered rate changed the policy observation, not the true angular velocity. Legacy profiles did not add command inference delay, battery, COM, inertia or wake effects. The fixed `reference` preset instead used coefficient ×0.8, a 0.70 N cap and a 40 ms rate delay.
+Its nominal branch uses the original motor coefficient, a 0.8 N cap and no rate delay/filter; nominal probability is read from the saved config (original default 35%). It has no additional execution delay, battery, COM, inertia or wake model. The fixed `reference` preset used multiplier 0.8, cap 0.70 N and rate delay 40 ms.

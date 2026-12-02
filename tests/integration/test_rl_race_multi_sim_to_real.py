@@ -76,7 +76,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     assert model["network"] == network.metadata()
     assert model["env"]["reference_path"] == "dynamic"
     assert model["env"]["sim_to_real"] == asdict(
-        SimToRealConfig("realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.25)
+        SimToRealConfig("realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.10)
     )
     assert model["env"]["reward"] == asdict(cfg.reward)
     assert model["metadata"]["settings"]["reset_critic"] is False
@@ -93,7 +93,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
         report = json.loads((run / f"{label}_evaluation.json").read_text())
         assert report["episodes"] == 2
         expected = SimToRealConfig(
-            "realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.25
+            "realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.10
         ).for_evaluation(preset, probability)
         assert report["sim_to_real"] == json.loads(json.dumps(asdict(expected)))
     evaluate(
@@ -121,13 +121,12 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     # Default Multi construction installs mixed even without a train() caller.
     env = MultiRaceEnv(2, cfg, pool, nets, device="cpu", fixed_opponent=0)
     try:
-        assert env.cfg.sim_to_real == SimToRealConfig("realistic_mix", nominal_prob=0.25)
+        assert env.cfg.sim_to_real == SimToRealConfig("realistic_mix", nominal_prob=0.10)
         state = jax.jit(env.reset)(jax.random.split(jax.random.PRNGKey(6), 2))
         profile = state.info["sim_to_real"]
-        assert profile["cap"].shape == (2, 2)
+        assert profile["force_limit"].shape == (2, 2)
         np.testing.assert_allclose(
-            state.pipeline_state.sim_data.controls.force_torque.params["thrust_max"][..., 0],
-            profile["cap"] / 4,
+            state.pipeline_state.sim_data.controls.force_torque.params["thrust_max"][..., 0], 0.2
         )
         synthetic = dict(profile, omega=jnp.array([[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]] * 2))
         ego, opponent = env._features(
@@ -140,19 +139,17 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
         state = state.replace(pipeline_state=data)
         after = jax.jit(env.step)(state, jnp.zeros((2, 4)))
         np.testing.assert_array_equal(after.done, [1, 0])
-        for name in ("cap", "rate", "delay", "tau"):
+        for name in ("force_limit", "rate", "tau", "capacity_slope"):
             np.testing.assert_array_equal(after.info["sim_to_real"][name][1], profile[name][1])
-        np.testing.assert_allclose(
-            after.info["sim_to_real"]["history"][1, :, 1:], profile["history"][1, :, :-1]
-        )
+        np.testing.assert_allclose(after.info["sim_to_real"]["age"][1], 0.02)
         assert np.isfinite(after.obs).all() and np.isfinite(after.info["opponent_obs"]).all()
     finally:
         env.close()
 
 
 @pytest.mark.integration
-def test_reference_profile_changes_both_drone_rotor_dynamics_and_caps():
-    cfg = EnvConfig(sim_to_real=SimToRealConfig("reference", 0))
+def test_current_profile_updates_both_drones_without_compounding():
+    cfg = EnvConfig(sim_to_real=SimToRealConfig("realistic_mix", 0))
     space = build_action_space("attitude", "cf21B_500", "first_principles")
     action = cfg.action.with_thrust_bounds(float(space.low[3]), float(space.high[3]))
     env = MultiRaceEnv(2, cfg, SimpleNamespace(action=asdict(action)), None, device="cpu")
@@ -163,14 +160,13 @@ def test_reference_profile_changes_both_drone_rotor_dynamics_and_caps():
         profile = env._s2r.update(None, obs(data), jnp.ones(2, bool), jax.random.PRNGKey(0))
         once = env._s2r.apply(data, profile)
         twice = env._s2r.apply(once, profile)
-        np.testing.assert_allclose(
-            once.sim_data.params.rotor_dyn_coef,
-            np.broadcast_to(env._s2r.rotor_base * 0.8, (2, 2, 1, 4)),
-        )
+        assert profile["force_limit"].shape == (2, 2)
+        assert np.all(np.asarray(profile["force_limit"]) >= 0.60)
+        assert np.all(np.asarray(profile["force_limit"]) <= 0.70)
         np.testing.assert_array_equal(
             once.sim_data.params.rotor_dyn_coef, twice.sim_data.params.rotor_dyn_coef
         )
-        np.testing.assert_allclose(once.sim_data.controls.force_torque.params["thrust_max"], 0.175)
-        np.testing.assert_array_equal(profile["delay"], 2)
+        np.testing.assert_allclose(once.sim_data.controls.force_torque.params["thrust_max"], 0.2)
+        np.testing.assert_array_equal(profile["inference_ticks"], 9)
     finally:
         env.close()

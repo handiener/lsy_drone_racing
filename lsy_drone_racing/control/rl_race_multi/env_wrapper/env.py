@@ -63,7 +63,7 @@ class EnvConfig:
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
     start: StartConfig = field(default_factory=StartConfig)
-    sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: estimator_mix.
+    sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: calibrated realistic_mix.
     multi_reward: rewards.MultiRewardConfig | None = None  # None replays legacy Multi rewards.
 
 

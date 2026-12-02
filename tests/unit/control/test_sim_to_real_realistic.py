@@ -58,10 +58,10 @@ def reset(env: Any, seed: int = 17) -> Any:
 @pytest.mark.parametrize("family", ["mlp", "lstm"])
 def test_nominal_episodes_preserve_physical_states_and_policy_observations(family: str):
     hardware = make_env(family, probability=1.0, steps=20)
-    legacy = make_env(family, probability=1.0, steps=20, preset="estimator_mix")
+    nominal_env = make_env(family, probability=1.0, steps=20, preset="none")
     try:
-        a, b = reset(hardware), reset(legacy)
-        step_a, step_b = jax.jit(hardware.step), jax.jit(legacy.step)
+        a, b = reset(hardware), reset(nominal_env)
+        step_a, step_b = jax.jit(hardware.step), jax.jit(nominal_env.step)
         for k in range(4):
             np.testing.assert_allclose(a.obs, b.obs, atol=2e-6, rtol=2e-6)
             sa, sb = a.pipeline_state.sim_data, b.pipeline_state.sim_data
@@ -75,7 +75,7 @@ def test_nominal_episodes_preserve_physical_states_and_policy_observations(famil
             a, b = step_a(a, action), step_b(b, action)
     finally:
         hardware._core.close()
-        legacy._core.close()
+        nominal_env._core.close()
 
 
 @pytest.mark.parametrize("family", ["mlp", "lstm"])
@@ -367,6 +367,9 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
         gyro_bias=jnp.zeros((3, 1, 3)),
         bias_load=jnp.zeros((3, 1, 1)),
         idle_force=jnp.zeros((3, 1, 1)),
+        force_limit=jnp.full((3, 1, 1), 0.65),
+        capacity_slope=jnp.zeros((3, 1, 1)),
+        capacity_fade=jnp.zeros((3, 1, 1)),
     )
     commands = jnp.array([[0.4, -0.3, 0.1, 0.09], [0.4, -0.3, 0.1, 0.09], [0.0, 0.0, 0.0, 0.8]])[
         :, None
@@ -389,7 +392,7 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
     assert np.min(target_force[0]) < MIN_COMPENSATED_FORCE * 0.8
     assert np.min(target_force[1]) >= MIN_COMPENSATED_FORCE - 1e-6
     assert np.max(target_force[1]) <= 0.2 + 1e-6
-    assert np.max(target_force[2]) > 0.2 + 1e-4
+    np.testing.assert_allclose(target_force[2], 0.65 / 4, atol=2e-6)
 
 
 def test_ground_training_guard_ignores_takeoff_but_includes_nominal_episodes(hardware_env: Any):
@@ -488,11 +491,7 @@ def test_fractional_observation_age_follows_fresh_filter_and_resets_independentl
 
     current = raw_snapshot(0.0, 0.0)
     state = wrapper.update(None, current, jnp.ones(2, bool), jax.random.PRNGKey(1))
-    state.update(
-        tau=jnp.full(leading, 0.07),
-        observation_age_s=jnp.full(leading, 0.01),
-        delay=jnp.zeros(leading, jnp.int32),
-    )
+    state.update(tau=jnp.full(leading, 0.07), observation_age_s=jnp.full(leading, 0.01))
     base = np.asarray(state["inference_base_ticks"])
     alpha = 1 - np.exp(-0.02 / 0.07)
     previous_filtered = 0.0
@@ -527,7 +526,6 @@ def test_fractional_observation_age_follows_fresh_filter_and_resets_independentl
         for name in (
             "omega",
             "omega_filtered",
-            "history",
             "raw_pos",
             "raw_vel",
             "raw_quat",
@@ -554,7 +552,6 @@ def test_fractional_observation_age_follows_fresh_filter_and_resets_independentl
         for name in (
             "omega",
             "omega_filtered",
-            "history",
             "raw_pos",
             "raw_vel",
             "raw_quat",
@@ -648,7 +645,6 @@ def test_nominal_evaluation_keeps_floor_guard_and_saved_delay(family: str):
     assert saved.for_evaluation().boundary_margin_xy == (0.0, 0.0)
     assert saved.for_evaluation("realistic_mix", 0).boundary_margin_xy == (0.0, 0.0)
     assert saved.for_evaluation("realistic_mix", 0).nominal_prob == 0
-    assert Config("estimator_mix", 0.5).for_evaluation("none", 0).preset == "none"
 
 
 @pytest.mark.parametrize("family", ["mlp", "lstm"])

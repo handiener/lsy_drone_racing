@@ -73,9 +73,8 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["sim_to_real"] == "realistic_mix"
     assert options["sim_to_real_nominal_prob"] == 0.5
     assert options["sim_to_real_nominal_decay_fraction"] == 0.75
-    assert options["sim_to_real_nominal_final_prob"] == 0.25
+    assert options["sim_to_real_nominal_final_prob"] == 0.10
     assert options["sim_to_real_inference_delay_ms"] == 2.0
-    assert options["sim_to_real_hardware_prior"] == "ab_joint_v4"
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["run_name"] == "selected_model_s2_stronger_s22"
@@ -123,7 +122,7 @@ def test_race_continuation_restores_critic_and_installs_mixture(
             start_stage="race",
             continue_race=True,
             reference_path="dynamic",
-            sim_to_real="estimator_mix",
+            sim_to_real="realistic_mix",
             intermediate_eval=False,
             final_eval=False,
             save_step_checkpoints=True,
@@ -132,7 +131,7 @@ def test_race_continuation_restores_critic_and_installs_mixture(
     assert calls[0]["restore_params"] == (1, 2, 3)
     assert "restore_value_fn" not in calls[0]
     assert not calls[0]["run_evals"]
-    assert all(c.sim_to_real.preset == "estimator_mix" for c in configs)
+    assert all(c.sim_to_real.preset == "realistic_mix" for c in configs)
     assert all(c.reference_path == "dynamic" for c in configs)
     assert (run / "checkpoints/race_step_000000000100.pkl").is_file()
     assert (run / "checkpoints/race_final.pkl").is_file()
