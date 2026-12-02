@@ -33,9 +33,7 @@ def main(
     config: str = "level2.toml",
     controller: str | None = None,
     render: bool = False,
-    onboard_log: bool = False,
-    record: bool = False,
-    output_dir: str | None = None,
+    log: bool | str = False,
 ):
     """Deployment script to run the controller on the real drone.
 
@@ -44,11 +42,13 @@ def main(
         controller: The name of the controller file in `lsy_drone_racing/control/` or None. If None,
          the controller specified in the config file is used.
         render: Show a live MuJoCo window that mirrors the real race from mocap data.
-        onboard_log: Stream onboard telemetry (IMU, motor outputs, battery, controller commands) at
-         100 Hz until the drone is closed. Shares the host recording directory when enabled.
-        record: Save deployment data to a new directory under runs/.
-        output_dir: Explicit recording directory; also enables recording. Must not exist.
+        log: Record the flight to a new directory under runs/: host events plus onboard telemetry
+         (IMU, motor outputs, battery, controller commands) at 100 Hz. `--log` alone names the
+         directory by its UTC time stamp, e.g. runs/deploy_20261201T132920; `--log "new battery"`
+         appends a description: runs/deploy_20261201T132920_new-battery.
     """
+    # fire passes a bare --log as True and parses --log 0.8 as a float.
+    name = None if isinstance(log, bool) else str(log)
     root = Path(__file__).resolve().parents[1]
     config_path = root / "config" / config
     config = load_config(config_path)
@@ -57,18 +57,19 @@ def main(
 
     controller_path = root / "lsy_drone_racing/control" / config.controller.file
     recorder = None
-    if record or output_dir is not None:
+    if log is not False:
         recorder = DeploymentRecorder(
-            output_dir,
+            None,
             {
                 "config": config.to_dict(),
                 "config_file": file_identity(config_path),
                 "controller_file": file_identity(controller_path),
                 "code": code_identity(root),
                 "argv": sys.argv,
-                "onboard_log": onboard_log,
                 "notes": "Host snapshots without sensor timestamps; onboard data is separate.",
+                "run_name": name,
             },
+            name=name,
         )
     env: RealDroneRaceEnv | None = None
     viewer = None
@@ -106,16 +107,11 @@ def main(
 
         obs, info = env.reset(seed=config.env.seed, options=config.deploy)
         next_obs = obs  # Set next_obs to avoid errors when the loop never enters
-        if onboard_log:
-            if recorder:
-                log_path = recorder.output_dir / "onboard.jsonl"
-            else:
-                stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-                log_path = root / "logs" / "onboard" / f"onboard_{stamp}.jsonl"
+        if recorder:
             # Samples are written while flying. The log ends when the env closes the drone.
+            log_path = recorder.output_dir / "onboard.jsonl"
             env.unwrapped.drone.start_onboard_log(log_path)
-            if recorder:
-                recorder.record("onboard_log_started", path=log_path)
+            recorder.record("onboard_log_started", path=log_path)
         if recorder:
             recorder.record(
                 "reset",
