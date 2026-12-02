@@ -73,7 +73,16 @@ class SimToReal:
         """Advance history and resample only reset worlds; reset history never crosses episodes."""
         k1, k2, k3, k4, k5 = jax.random.split(key, 5)
         shape = (self.n,)
-        nominal = jax.random.uniform(k1, shape) < self.config.nominal_prob
+        clock = (
+            jnp.zeros(shape, jnp.int32)
+            if old is None
+            else old.get("curriculum_steps", jnp.zeros(shape, jnp.int32)) + 1
+        )
+        decay = self.config.nominal_decay_steps
+        probability = self.config.nominal_prob * (
+            jnp.maximum(1.0 - clock / max(decay, 1), 0.0) if decay else jnp.ones(shape)
+        )
+        nominal = jax.random.uniform(k1, shape) < probability
         if self.config.preset == "reference":
             rate, cap, delay, tau = (
                 jnp.full(shape, 0.8),
@@ -115,7 +124,13 @@ class SimToReal:
                 delayed,
             )
             omega = jnp.where(mask[:, None], raw["ang_vel"], omega)
-        state = dict(**values, history=history, omega=omega)
+        state = dict(
+            **values,
+            history=history,
+            omega=omega,
+            curriculum_steps=clock,
+            nominal_probability=probability,
+        )
         if getattr(self, "_plant", None) is not None:
             state = self._plant.update(state, old, raw, mask, key)
         return state

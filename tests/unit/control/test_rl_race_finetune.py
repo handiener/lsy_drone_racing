@@ -72,6 +72,7 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["policy_layers"] == (256, 256, 256)
     assert options["sim_to_real"] == "realistic_mix"
     assert options["sim_to_real_nominal_prob"] == 0.5
+    assert options["sim_to_real_nominal_decay_fraction"] == 0.75
     assert options["sim_to_real_inference_delay_ms"] == 2.0
     assert options["sim_to_real_hardware_prior"] == "ab_joint_v4"
     assert options["sim_to_real_boundary_margin_x"] == 0.10

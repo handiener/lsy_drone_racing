@@ -123,6 +123,7 @@ def evaluate(
             "inference_delay_ms": cfg.sim_to_real.inference_delay_ms,
             "hardware_prior": cfg.sim_to_real.hardware_prior,
             "boundary_margin_xy": cfg.sim_to_real.boundary_margin_xy,
+            "nominal_decay_steps": cfg.sim_to_real.nominal_decay_steps,
         },
         report_name=report_name,
         batch_size=count,

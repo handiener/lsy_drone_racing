@@ -131,6 +131,7 @@ def train(
     reference_path: str = "hermite",
     sim_to_real: str = "none",
     sim_to_real_nominal_prob: float = 0.35,
+    sim_to_real_nominal_decay_fraction: float = 0.0,
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_hardware_prior: str = "ab_joint_v4",
     sim_to_real_boundary_margin_x: float = 0.10,
@@ -192,6 +193,8 @@ def train(
     wandb_group: str | None = None,
 ) -> str:
     """Run the staged training and return the run directory."""
+    if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
+        raise ValueError("sim_to_real_nominal_decay_fraction must lie in [0, 1]")
     s2r_config = SimToRealConfig(
         sim_to_real,
         sim_to_real_nominal_prob,
@@ -302,8 +305,21 @@ def train(
                 thrust_max_fraction,
                 reference_path,
             )
-            cfg = replace(cfg, sim_to_real=s2r_config)
-            eval_cfg = replace(eval_cfg, sim_to_real=s2r_config.for_evaluation())
+            stage_budget = {
+                "pretrain": pretrain_max_steps,
+                "race": race_steps,
+                "anneal": anneal_steps,
+            }[stage]
+            profile = replace(
+                s2r_config,
+                nominal_decay_steps=(
+                    max(1, int(stage_budget * sim_to_real_nominal_decay_fraction / num_envs))
+                    if sim_to_real_nominal_decay_fraction
+                    else 0
+                ),
+            )
+            cfg = replace(cfg, sim_to_real=profile)
+            eval_cfg = replace(eval_cfg, sim_to_real=profile.for_evaluation())
             env = RaceEnv(num_envs, cfg, device=device, seed=seed)
             eval_env = RaceEnv(num_eval_envs, eval_cfg, device=device, seed=seed + 10_000)
             steps = {"pretrain": pretrain_max_steps, "race": race_steps, "anneal": anneal_steps}[
@@ -342,6 +358,11 @@ def train(
 
             def progress(step: int, metrics: dict[str, Any], stage: str = stage) -> None:
                 values = {k: float(v) for k, v in metrics.items() if np.ndim(v) == 0}
+                if profile.preset != "none":
+                    duration = profile.nominal_decay_steps * num_envs
+                    values["train/nominal_sampling_prob"] = profile.nominal_prob * (
+                        max(0.0, 1.0 - step / duration) if duration else 1.0
+                    )
                 is_eval = "eval/episode_reward" in values
                 if is_eval:
                     values.update(eval_summary(values))

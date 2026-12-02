@@ -20,6 +20,7 @@ def run(
     source_stage: str | None = None,
     sim_to_real: str = "realistic_mix",
     sim_to_real_nominal_prob: float = 0.5,
+    sim_to_real_nominal_decay_fraction: float = 0.75,
     sim_to_real_inference_delay_ms: float | None = 2.0,
     sim_to_real_hardware_prior: str = "ab_joint_v4",
     sim_to_real_boundary_margin_x: float = 0.10,
@@ -54,6 +55,8 @@ def run(
     """
     from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 
+    if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
+        raise ValueError("sim_to_real_nominal_decay_fraction must lie in [0, 1]")
     SimToRealConfig(
         sim_to_real,
         sim_to_real_nominal_prob,
@@ -152,6 +155,7 @@ def run(
         anneal_steps=0,
         sim_to_real=sim_to_real,
         sim_to_real_nominal_prob=sim_to_real_nominal_prob,
+        sim_to_real_nominal_decay_fraction=sim_to_real_nominal_decay_fraction,
         sim_to_real_inference_delay_ms=sim_to_real_inference_delay_ms,
         sim_to_real_hardware_prior=sim_to_real_hardware_prior,
         sim_to_real_boundary_margin_x=sim_to_real_boundary_margin_x,

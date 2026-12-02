@@ -84,7 +84,9 @@ class MultiRaceEnv(RaceEnv):
     ):
         """Construct both drones with the same profile distribution and independent samples."""
         if cfg.sim_to_real is None:
-            cfg = replace(cfg, sim_to_real=SimToRealConfig("estimator_mix"))
+            cfg = replace(cfg, sim_to_real=SimToRealConfig("realistic_mix", nominal_prob=0.0))
+        # train() always supplies nominal_prob=0 for Multi; preserve explicit
+        # profiles here so nominal evaluation can still request clean physics.
         self.cfg, self.n_envs, self.league, self.network = cfg, int(n_envs), league, network
         self.seed = seed
         self.config_path = Path(config_path or DEFAULT_CONFIG).resolve()
