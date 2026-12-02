@@ -2,7 +2,7 @@
 # sweep_agents.sh — run rl_race W&B sweep agents on the CIT room PCs (one agent per GPU).
 #
 #   sweep_agents.sh scan   [--rooms "9 10 11 12"]
-#   sweep_agents.sh start  SWEEP (--top N | --hosts "nc-9-1-1 nc-9-1-2") [--hours H] [--dry-run]
+#   sweep_agents.sh start  SWEEP (--top N | --hosts "nc-9-1-1 nc-9-1-2") [--hours H] [--force] [--dry-run]
 #   sweep_agents.sh status [SWEEP] [--rooms ...]
 #   sweep_agents.sh stop   SWEEP [--hosts ...] [--dry-run]
 #
@@ -143,7 +143,7 @@ session_of() { local id="${1##*/}"; echo "rlsweep-${id: -8}"; }
 label_of() { echo "${1#nc-}"; }
 
 parse_common() {  # sets HOSTS TOP HOURS DRY
-  HOSTS=""; TOP=""; HOURS=""; DRY=0
+  HOSTS=""; TOP=""; HOURS=""; DRY=0; FORCE=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --hosts) HOSTS="$2"; shift 2 ;;
@@ -151,6 +151,7 @@ parse_common() {  # sets HOSTS TOP HOURS DRY
       --hours) HOURS="$2"; shift 2 ;;
       --rooms) ROOMS="$2"; shift 2 ;;
       --dry-run) DRY=1; shift ;;
+      --force) FORCE=1; shift ;;  # --hosts: start even where the scan says not free
       *) die "unknown option $1" ;;
     esac
   done
@@ -159,7 +160,7 @@ parse_common() {  # sets HOSTS TOP HOURS DRY
 cmd_scan() {
   parse_common "$@"
   echo "Scanning rooms $ROOMS ..." >&2
-  scan_table "$ROOMS" | print_table
+  if [ "${RAW:-0}" = 1 ]; then scan_table "$ROOMS"; else scan_table "$ROOMS" | print_table; fi  # RAW=1: TSV
 }
 
 cmd_start() {
@@ -191,7 +192,7 @@ cmd_start() {
   [ -n "$HOURS" ] && hours_arg="--hours $HOURS"
   for host in $HOSTS; do
     local row; row=$(awk -F'\t' -v h="$host" '$1 == h' <<<"$rows")
-    if [ -n "$row" ] && [ "$(cut -f8 <<<"$row")" != "yes" ] && [ -z "$TOP" ]; then
+    if [ -n "$row" ] && [ "$(cut -f8 <<<"$row")" != "yes" ] && [ -z "$TOP" ] && [ $FORCE -eq 0 ]; then
       if [ "$(cut -f9 <<<"$row")" != "-" ]; then
         echo "skip $host: $(cut -f9 <<<"$row")" >&2
       else
