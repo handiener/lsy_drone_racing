@@ -16,6 +16,7 @@ from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.observations import ObsConfig
 from .env_wrapper.rewards import RewardConfig
 from .env_wrapper.starts import StartConfig
+from .env_wrapper.thrust_cap import ThrustCapConfig
 from .env_wrapper.thrust_curve import ThrustCurveConfig
 from .export import policy_arrays
 
@@ -36,6 +37,13 @@ def thrust_curve_config(stored: dict | None) -> ThrustCurveConfig:
     return ThrustCurveConfig(
         **{k: tuple(v) if isinstance(v, list) else v for k, v in stored.items()}
     )
+
+
+def thrust_cap_config(stored: dict | None) -> ThrustCapConfig:
+    """Rebuild the thrust-cap config from a stage config (None: runs from before the cap)."""
+    if stored is None:
+        return ThrustCapConfig()
+    return ThrustCapConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in stored.items()})
 
 
 def evaluate(
@@ -66,6 +74,7 @@ def evaluate(
         reward=RewardConfig(**c["reward"]),
         start=StartConfig(official_prob=1.0),
         thrust_curve=thrust_curve_config(c.get("thrust_curve")),
+        thrust_cap=thrust_cap_config(c.get("thrust_cap")),
     )
     arrays = jax.tree.map(
         jnp.asarray,

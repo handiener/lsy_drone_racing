@@ -176,6 +176,7 @@ THRUST_SWEEPS = [
     "thrust_curve_narrow.yaml",
     "thrust_curve_fixed_gain.yaml",
     "thrust_curve_floor.yaml",
+    "thrust_cap.yaml",
 ]
 
 

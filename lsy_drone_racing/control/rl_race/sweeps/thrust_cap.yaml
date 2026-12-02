@@ -1,0 +1,82 @@
+# Collective thrust cap (env_wrapper/thrust_cap.py): on 1 Dec 2026 the real drone delivered only
+# 0.62-0.70 N at full command (sim 0.8 N), ~0.70 N on a fresh pack, ~0.62 N late; near hover it
+# matched. The policy keeps its 0.8 N action range; the sim caps the total thrust per episode.
+#   firmware_cap  excess over cap/4 subtracted from all motors (powerDistributionCap, torque kept)
+#   default_clip  each motor clipped at cap/4 (crazyflow's clip with a lower ceiling)
+#   cap_dist      cap ~ U(0.62, 0.70) N per world and episode;  cap_065: fixed 0.65 N (control)
+# Otherwise as thrust_curve_floor.yaml (after the floor fix 4e13073): ideal thrust below the cap.
+# 4 variants x 3 seeds = 12 trials, one GPU each.
+# Run from a worktree: the agent is started with `pixi run --manifest-path <main checkout>` and
+# PYTHONPATH=<worktree> (tools/cluster/sweep_agents.sh with PIXI_MANIFEST), so the trial command
+# uses the already activated environment's python instead of `pixi run` in the worktree.
+name: thrust_cap
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 12
+metric:
+  name: final/leaderboard_score
+  goal: minimize
+command:
+  - ${env}
+  - python
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  seed:
+    values: [1, 2, 3]
+  experiment:
+    values:
+      - name: cap_dist_firmware_cap
+        thrust_cap: true
+        cap_range: [0.62, 0.70]
+        cap_mode: firmware
+      - name: cap_065_firmware_cap
+        thrust_cap: true
+        cap_range: [0.65, 0.65]
+        cap_mode: firmware
+      - name: cap_dist_default_clip
+        thrust_cap: true
+        cap_range: [0.62, 0.70]
+        cap_mode: clip
+      - name: cap_065_default_clip
+        thrust_cap: true
+        cap_range: [0.65, 0.65]
+        cap_mode: clip
+  config: {value: real_track.toml}
+  track_bounds: {value: true}
+  max_episode_steps: {value: 2000}
+  tilt_limit_deg: {value: 80}
+  yaw_limit_deg: {value: 70}
+  n_gates: {value: 2}
+  start_stage: {value: pretrain}
+  start_params: {value: null}
+  pretrain_max_steps: {value: 2013265920}
+  race_steps: {value: 12582912000}  # 3000 PPO iterations
+  anneal_steps: {value: 0}
+  switch_success: {value: 0.3}
+  num_envs: {value: 16384}
+  batch_size: {value: 4096}
+  num_minibatches: {value: 32}
+  unroll_length: {value: 32}
+  num_updates_per_batch: {value: 4}
+  policy_layers: {value: [256, 256, 256]}
+  value_layers: {value: [256, 256, 256, 256]}
+  activation: {value: swish}
+  official_start_prob: {value: 0.5}
+  learning_rate: {value: 0.0003}
+  policy_lr_after_switch: {value: 0.0001}
+  entropy_cost: {value: 0.005}
+  pretrain_time: {value: 0.2}
+  pretrain_crash: {value: 20}
+  race_gate: {value: 5}
+  race_lap: {value: 10}
+  race_time: {value: 0.05}
+  race_crash: {value: 20}
+  eval_every_steps: {value: 83886080}
+  num_eval_envs: {value: 512}
+  final_eval_episodes: {value: 1024}
+  final_eval_seeds: {value: [610000, 620000, 630000]}
+  final_eval_batch_size: {value: 256}
+  upload_checkpoint: {value: true}
+  sweep_trial_count: {value: 12}
+  cloud_checkpoint_budget_gb: {value: 50}

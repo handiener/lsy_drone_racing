@@ -37,6 +37,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig
+from lsy_drone_racing.control.rl_race.env_wrapper.thrust_cap import ThrustCapConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.thrust_curve import ThrustCurveConfig
 from lsy_drone_racing.control.rl_race.network import NetworkConfig
 from lsy_drone_racing.control.rl_race.optim import iteration_updates, lr_schedules, separate_lr
@@ -64,6 +65,7 @@ def env_config(
     track_bounds: bool = False,
     thrust: ThrustCurveConfig | None = None,
     obs_battery: bool = False,
+    cap: ThrustCapConfig | None = None,
 ) -> EnvConfig:
     """Environment configuration of a stage (``pretrain`` or ``race``).
 
@@ -88,6 +90,7 @@ def env_config(
         reward=reward,
         start=StartConfig(official_prob=official_prob),
         thrust_curve=thrust or ThrustCurveConfig(),
+        thrust_cap=cap or ThrustCapConfig(),
     )
 
 
@@ -131,6 +134,10 @@ def train(
     tc_gain: tuple[float, float] = (0.85, 1.0),
     tc_v_rest: tuple[float, float] = (3.6, 4.1),
     tc_sag: tuple[float, float] = (0.6, 0.9),
+    # Per-episode total thrust cap (N); see env_wrapper/thrust_cap.py. Mode firmware or clip.
+    thrust_cap: bool = False,
+    cap_range: tuple[float, float] = (0.62, 0.70),
+    cap_mode: str = "firmware",
     roll_limit_deg: float = 70.0,
     pitch_limit_deg: float = 70.0,
     yaw_limit_deg: float = 70.0,
@@ -253,6 +260,7 @@ def train(
     thrust = ThrustCurveConfig(
         enabled=thrust_curve, gain=tuple(tc_gain), v_rest=tuple(tc_v_rest), sag=tuple(tc_sag)
     )
+    cap = ThrustCapConfig(enabled=thrust_cap, cap=tuple(cap_range), mode=cap_mode)
     step_offset = start_step
     params = load_params(start_params) if start_params else None
     stage_log: list[dict[str, Any]] = []
@@ -276,6 +284,7 @@ def train(
                 track_bounds,
                 thrust,
                 obs_battery,
+                cap,
             )
             eval_cfg = env_config(
                 stage,
@@ -292,6 +301,7 @@ def train(
                 track_bounds,
                 thrust,
                 obs_battery,
+                cap,
             )
             env = RaceEnv(num_envs, cfg, config_path=config, device=device, seed=seed)
             eval_env = RaceEnv(

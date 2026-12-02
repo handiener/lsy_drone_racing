@@ -15,6 +15,11 @@
 # with its output in lsy_drone_racing/control/rl_race/outputs/logs/<host>_<id8>.log. The sessions
 # keep running after you log out. This script itself only starts, inspects or stops them.
 #
+# From a git worktree without its own pixi environment, set PIXI_MANIFEST to the main checkout's
+# pyproject.toml: the agent then runs `pixi run --manifest-path $PIXI_MANIFEST` with
+# PYTHONPATH=<worktree>, so the worktree's code runs in the main checkout's environment. The
+# sweep YAML's command must then call `python` (the activated environment), not `pixi run`.
+#
 # Requirements: `ssh nc-<room>-<row>-<pc>` works non-interactively from where you run this (a room
 # PC with a key in the shared ~/.ssh/authorized_keys, or lxhalle / your Mac with a forwarded agent),
 # and the project directory is on the shared home (same path everywhere). The agents run whatever
@@ -35,6 +40,7 @@ MAX_UTIL="${MAX_UTIL:-10}"
 PROJECT="${PROJECT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 LOG_DIR="$PROJECT/lsy_drone_racing/control/rl_race/outputs/logs"
 PIXI="${PIXI:-$(command -v pixi || echo "$HOME/.pixi/bin/pixi")}"
+PIXI_MANIFEST="${PIXI_MANIFEST:-}"
 ME="$(id -un)"
 LOCAL="$(hostname -s)"
 
@@ -176,6 +182,12 @@ cmd_start() {
   echo "Project $PROJECT at $(git -C "$PROJECT" rev-parse --abbrev-ref HEAD) $commit${dirty:+ (UNCOMMITTED CHANGES)}"
   [ -z "$dirty" ] || echo "warning: agents will run the uncommitted working tree" >&2
   local host label log remote hours_arg="" started=0
+  local manifest_arg="" pythonpath=""
+  if [ -n "$PIXI_MANIFEST" ]; then
+    [ -f "$PIXI_MANIFEST" ] || die "PIXI_MANIFEST $PIXI_MANIFEST not found"
+    manifest_arg="--manifest-path '$PIXI_MANIFEST' "
+    pythonpath="PYTHONPATH='$PROJECT' "
+  fi
   [ -n "$HOURS" ] && hours_arg="--hours $HOURS"
   for host in $HOSTS; do
     local row; row=$(awk -F'\t' -v h="$host" '$1 == h' <<<"$rows")
@@ -193,7 +205,7 @@ cmd_start() {
     log="$LOG_DIR/${host}_${session#rlsweep-}.log"
     remote="cd '$PROJECT' && mkdir -p '$LOG_DIR' && \
 if tmux has-session -t '$session' 2>/dev/null; then echo 'session exists'; exit 3; fi && \
-tmux new-session -d -s '$session' \"'$PIXI' run -e gpu python -m lsy_drone_racing.control.rl_race.sweep \
+tmux new-session -d -s '$session' \"$pythonpath'$PIXI' run $manifest_arg-e gpu python -m lsy_drone_racing.control.rl_race.sweep \
 --machine '$label' --sweep '$sweep' $hours_arg 2>&1 | tee -i -a '$log'\" && echo started"
     if [ $DRY -eq 1 ]; then
       echo "[dry-run] $host: $remote"

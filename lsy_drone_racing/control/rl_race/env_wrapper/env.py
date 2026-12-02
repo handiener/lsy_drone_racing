@@ -21,7 +21,7 @@ import numpy as np
 from brax.envs.base import Env, State
 from jax import Array
 
-from lsy_drone_racing.control.rl_race.env_wrapper import path, rewards, thrust_curve
+from lsy_drone_racing.control.rl_race.env_wrapper import path, rewards, thrust_cap, thrust_curve
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
     ACTION_SIZE,
     ActionConfig,
@@ -83,6 +83,8 @@ class EnvConfig:
     thrust_curve: thrust_curve.ThrustCurveConfig = field(
         default_factory=thrust_curve.ThrustCurveConfig
     )
+    # Per-episode total thrust cap (real drone's thrust ceiling); see env_wrapper/thrust_cap.py.
+    thrust_cap: thrust_cap.ThrustCapConfig = field(default_factory=thrust_cap.ThrustCapConfig)
 
 
 class RaceEnv(Env):
@@ -140,6 +142,8 @@ class RaceEnv(Env):
             )
         if self.cfg.thrust_curve.enabled:
             thrust_curve.install(core)
+        if self.cfg.thrust_cap.enabled:
+            thrust_cap.install(core, self.cfg.thrust_cap.mode)
         # Resets are done here (with path starts), not by the core.
         core.settings = core.settings.replace(autoreset=False)
         core._step = core.build_step_fn()
@@ -197,6 +201,11 @@ class RaceEnv(Env):
             key, tc_key = jax.random.split(key)
             tc = thrust_curve.sample(tc_key, self.n_envs, self.cfg.thrust_curve)
             data = thrust_curve.inject(data, tc)
+        cap = None
+        if self.cfg.thrust_cap.enabled:
+            key, cap_key = jax.random.split(key)
+            cap = thrust_cap.sample(cap_key, self.n_envs, self.cfg.thrust_cap)
+            data = thrust_cap.inject(data, cap)
         previous_action = jnp.zeros((self.n_envs, ACTION_SIZE), jnp.float32)
         raw = squeeze_drone_axis(race_obs(data))
         zeros = jnp.zeros(self.n_envs, jnp.float32)
@@ -212,6 +221,8 @@ class RaceEnv(Env):
         }
         if tc is not None:
             info["thrust_curve"] = tc
+        if cap is not None:
+            info["thrust_cap"] = cap
         return State(
             pipeline_state=data,
             obs=encode(raw, previous_action, self.cfg.obs, self._battery(tc)),
@@ -229,6 +240,9 @@ class RaceEnv(Env):
         tc = state.info.get("thrust_curve")
         if tc is not None:
             data = thrust_curve.inject(data, tc)
+        cap = state.info.get("thrust_cap")
+        if cap is not None:
+            data = thrust_cap.inject(data, cap)
         prev = squeeze_drone_axis(race_obs(data))
         prev_passed = prev["n_gates_passed"].astype(jnp.int32)
         data, (raw, _, terminated, truncated, _) = self._core._step(
@@ -290,6 +304,11 @@ class RaceEnv(Env):
             fresh = thrust_curve.sample(tc_key, self.n_envs, self.cfg.thrust_curve)
             tc = thrust_curve.resample(tc, fresh, done)
             data = thrust_curve.inject(data, tc)
+        if cap is not None:
+            key, cap_key = jax.random.split(key)
+            fresh = thrust_cap.sample(cap_key, self.n_envs, self.cfg.thrust_cap)
+            cap = thrust_cap.resample(cap, fresh, done)
+            data = thrust_cap.inject(data, cap)
         official = jnp.where(done, new_official.astype(jnp.float32), official)
         previous_action = jnp.where(done[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
         next_raw = squeeze_drone_axis(race_obs(data))
@@ -304,6 +323,8 @@ class RaceEnv(Env):
         }
         if tc is not None:
             info["thrust_curve"] = tc
+        if cap is not None:
+            info["thrust_cap"] = cap
         return State(
             pipeline_state=data,
             obs=encode(next_raw, previous_action, self.cfg.obs, self._battery(tc)),
@@ -329,6 +350,17 @@ class RaceEnv(Env):
         obs = encode(raw, state.info["previous_action"], self.cfg.obs, self._battery(values))
         info = dict(state.info, thrust_curve=values)
         return state.replace(pipeline_state=data, obs=obs, info=info)
+
+    def with_thrust_cap(self, state: State, values: dict[str, Array]) -> State:
+        """Replace the per-world thrust caps of a freshly reset state (for evaluation).
+
+        ``values`` holds an (n,) array ``cap_total`` (N); it applies until each world's episode
+        ends (then a new cap is sampled from the config's range).
+        """
+        if not self.cfg.thrust_cap.enabled:
+            raise ValueError("with_thrust_cap needs the thrust cap enabled")
+        data = thrust_cap.inject(state.pipeline_state, values)
+        return state.replace(pipeline_state=data, info=dict(state.info, thrust_cap=values))
 
     # Helpers ------------------------------------------------------------------------------------
 
