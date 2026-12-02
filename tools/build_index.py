@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +17,24 @@ FIELDS = [
     "gates_passed", "gates_total", "steps", "duration_s", "max_x", "max_collective_pwm",
     "has_onboard", "vbat_start_v", "vbat_min_v", "notes", "group", "path",
 ]  # fmt: skip
+
+
+def stamp_key(run_id: str) -> str:
+    """The run's time stamp part, so labels survive a suffix added to the folder name later.
+
+    deploy_20261201T103607.979340Z_success -> deploy_20261201T103607.979340Z
+    deploy_20261202T101500_new-battery     -> deploy_20261202T101500
+    """
+    match = re.match(r"deploy_\d{8}T\d{6}(?:\.\d+Z)?", run_id)
+    return match.group(0) if match else run_id
+
+
+def run_name(run: Path) -> str:
+    """The description given with deploy.py --log "...", if any."""
+    try:
+        return json.loads((run / "metadata.json").read_text()).get("run_name") or ""
+    except (OSError, json.JSONDecodeError):
+        return ""
 
 
 def track_name(cfg: dict) -> str:
@@ -107,7 +126,7 @@ def main() -> None:
     for run in sorted((ROOT / "runs").rglob("deploy_*")):
         if not run.is_dir():
             continue
-        label = labels.get(run.name, {})
+        label = labels.get(run.name) or labels.get(stamp_key(run.name), {})
         relative = run.relative_to(ROOT / "runs")
         row = {
             "date": relative.parts[0],
@@ -116,9 +135,11 @@ def main() -> None:
             "path": run.relative_to(ROOT).as_posix(),
         }
         row |= {k: label.get(k, "") for k in ("policy", "model", "action_thrust_max", "notes")}
+        row["notes"] = row["notes"] or run_name(run)
         row |= host_stats(run) | battery(run)
         rows.append(row)
-    missing = sorted(set(labels) - {r["run_id"] for r in rows})
+    found = {r["run_id"] for r in rows} | {stamp_key(r["run_id"]) for r in rows}
+    missing = sorted(set(labels) - found)
     if missing:
         raise SystemExit(f"labels.csv lists runs that do not exist: {missing}")
     with (ROOT / "runs.csv").open("w", newline="") as f:
