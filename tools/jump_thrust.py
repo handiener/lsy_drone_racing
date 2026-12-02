@@ -9,7 +9,9 @@ reads. Accelerometer: acc.z * g (100 Hz). Mocap: second derivative of position p
 body z (50 Hz). Neither needs the mass. The command is shown as commanded thrust / m with the sim
 mass of 43.4 g (the drone weighs 44.0-44.2 g with a pack). The simulated hop (black dashed) comes
 from analysis/jump_sim_step.json, written by tools/sim_jump_step.py with the training dynamics,
-including crazyflow's linear drag.
+including crazyflow's linear drag. The sim hops are also shown as the onboard accelerometer reads
+them (firmware 30 Hz low-pass, see accel_compare.imu_filter, ~8 ms late on a step); timing is
+compared on those.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import plotly.offline
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import flight_report as fr  # noqa: E402
+from accel_compare import imu_filter  # noqa: E402
 from flightlog import ROOT, find_runs, load_run  # noqa: E402
 
 RUNS = ROOT / "runs/2026-12-01/jump_test"
@@ -144,6 +147,12 @@ def sim_metrics(sim: dict) -> None:
     sim["rise90"] = crossing(t, a, pre + 0.9 * (plateau - pre), 0.0, True)
     sim["fall63"] = crossing(t, a, top - 0.63 * (top - BRAKE), tb, False)
     sim["plateau"], sim["start"], sim["end"] = plateau, mean(SPINUP, SPINUP + 0.05), top
+    # timing as the accelerometer would read it (firmware low pass), comparable to the real hops
+    af = sim["acc_imu"] = imu_filter(t, a)
+    pre_f, plat_f, top_f = (float(af[(t >= lo) & (t < hi)].mean()) for lo, hi in ((-0.2, 0), (SPINUP, tb), (tb - 0.06, tb)))
+    sim["rise63_imu"] = crossing(t, af, pre_f + 0.63 * (plat_f - pre_f), 0.0, True)
+    sim["rise90_imu"] = crossing(t, af, pre_f + 0.9 * (plat_f - pre_f), 0.0, True)
+    sim["fall63_imu"] = crossing(t, af, top_f - 0.63 * (top_f - BRAKE), tb, False)
     sim["vz_end"] = float(np.interp(tb, t, sim["vz_body"]))
 
 
@@ -222,7 +231,10 @@ def fig_overlay(hops: list[dict], sim: dict | None) -> go.Figure:
         ov.add_trace(go.Scatter(x=st[sw], y=sc[sw], mode="lines", name="sim command", legendgroup="sim", showlegend=False,
                                 line=dict(color=fr.TEXT, width=1, dash="dot", shape="hv"),
                                 hovertemplate="sim command %{y:.2f} m/s²<extra></extra>"))  # fmt: skip
-        extra = [True, True]
+        ov.add_trace(go.Scatter(x=st[sw], y=np.asarray(sim["acc_imu"])[sw], mode="lines", legendgroup="simimu",
+                                name="sim incl. drag, as the accelerometer reads it (30 Hz filter)",
+                                line=dict(color=fr.TEXT, width=1.5), hovertemplate="sim, filtered %{y:.2f} m/s²<extra></extra>"))  # fmt: skip
+        extra = [True, True, True]
         if "capped" in sim:
             c = sim["capped"]
             ct, ca = np.asarray(c["t"]), np.asarray(c["acc"])
@@ -230,7 +242,11 @@ def fig_overlay(hops: list[dict], sim: dict | None) -> go.Figure:
             ov.add_trace(go.Scatter(x=ct[cw], y=ca[cw], mode="lines", name=f"sim, thrust capped at {c['cap']:.2f} N",
                                     legendgroup="simcap", line=dict(color=fr.TEXT_2, width=2.5, dash="dashdot"),
                                     hovertemplate=f"sim capped {c['cap']:.2f} N %{{y:.2f}} m/s²<extra></extra>"))  # fmt: skip
-            extra.append(True)
+            ov.add_trace(go.Scatter(x=ct[cw], y=np.asarray(c["acc_imu"])[cw], mode="lines", legendgroup="simcapimu",
+                                    name=f"sim, capped at {c['cap']:.2f} N, as the accelerometer reads it",
+                                    line=dict(color=fr.TEXT_2, width=1.5),
+                                    hovertemplate=f"sim capped, filtered %{{y:.2f}} m/s²<extra></extra>"))  # fmt: skip
+            extra += [True, True]
         if "fixed_gain" in sim:
             c = sim["fixed_gain"]
             ct, ca = np.asarray(c["t"]), np.asarray(c["acc"])
@@ -258,6 +274,7 @@ def fig_overlay(hops: list[dict], sim: dict | None) -> go.Figure:
 
 def hop_table(hops: list[dict], sim: dict | None) -> str:
     ms = lambda x: "–" if np.isnan(x) else f"{1000 * x:.0f}"  # noqa: E731
+    msf = lambda d, k: f"{ms(d[k + '_imu'])} ({ms(d[k])})"  # noqa: E731  sim: as the accelerometer reads it (unfiltered)
     rows = [{
         "hop": html.escape(h["name"]), "run": html.escape(h["run"].name[7:22]),
         "hover": f"{h['hover_cmd']:.2f} ({h['hover_gain']:.2f})", "burn": f"{h['burn_s']:.2f}",
@@ -269,20 +286,20 @@ def hop_table(hops: list[dict], sim: dict | None) -> str:
     if sim:
         rows.append({"hop": "sim incl. drag", "run": "crazyflow", "hover": f"{G:.2f} (1.00)", "burn": f"{sim['t_brake']:.2f}",
                      "imu": f"{sim['plateau']:.1f} ({sim['plateau'] / FULL:.0%})", "moc": "",
-                     "drop": f"{sim['start']:.1f} → {sim['end']:.1f}", "vz": f"{sim['vz_end']:.1f}", "r63": ms(sim["rise63"]),
-                     "r90": ms(sim["rise90"]), "f63": ms(sim["fall63"]), "vb": ""})  # fmt: skip
+                     "drop": f"{sim['start']:.1f} → {sim['end']:.1f}", "vz": f"{sim['vz_end']:.1f}", "r63": msf(sim, "rise63"),
+                     "r90": msf(sim, "rise90"), "f63": msf(sim, "fall63"), "vb": ""})  # fmt: skip
         if "capped" in sim:
             c = sim["capped"]
             rows.append({"hop": f"sim, capped {c['cap']:.2f} N", "run": "crazyflow", "hover": f"{G:.2f} (1.00)",
                          "burn": f"{c['t_brake']:.2f}", "imu": f"{c['plateau']:.1f} ({c['plateau'] / FULL:.0%})", "moc": "",
-                         "drop": f"{c['start']:.1f} → {c['end']:.1f}", "vz": f"{c['vz_end']:.1f}", "r63": ms(c["rise63"]),
-                         "r90": ms(c["rise90"]), "f63": ms(c["fall63"]), "vb": ""})  # fmt: skip
+                         "drop": f"{c['start']:.1f} → {c['end']:.1f}", "vz": f"{c['vz_end']:.1f}", "r63": msf(c, "rise63"),
+                         "r90": msf(c, "rise90"), "f63": msf(c, "fall63"), "vb": ""})  # fmt: skip
         if "fixed_gain" in sim:
             c = sim["fixed_gain"]
             rows.append({"hop": "sim, fixed_gain model", "run": "crazyflow", "hover": f"{G / c['tc_gain']:.2f} (0.93)",
                          "burn": f"{c['t_brake']:.2f}", "imu": f"{c['plateau']:.1f} ({c['plateau'] / FULL:.0%})", "moc": "",
-                         "drop": f"{c['start']:.1f} → {c['end']:.1f}", "vz": f"{c['vz_end']:.1f}", "r63": ms(c["rise63"]),
-                         "r90": ms(c["rise90"]), "f63": ms(c["fall63"]), "vb": ""})  # fmt: skip
+                         "drop": f"{c['start']:.1f} → {c['end']:.1f}", "vz": f"{c['vz_end']:.1f}", "r63": msf(c, "rise63"),
+                         "r90": msf(c, "rise90"), "f63": msf(c, "fall63"), "vb": ""})  # fmt: skip
     cols = [("hop", "hop"), ("run", "run"), ("hover", "hover cmd ÷ m [m/s²] (achieved/cmd)"), ("burn", "burn [s]"),
             ("imu", "burn plateau, accel. [m/s²]"), ("moc", "burn plateau, mocap [m/s²]"),
             ("drop", "start → end of burn, accel. [m/s²]"), ("vz", "climb speed at burn end [m/s]"),
@@ -304,7 +321,9 @@ def findings(hops: list[dict], sim: dict) -> dict:
         hover_cmd_m=rng([h["hover_cmd"] for h in morning]), hover_cmd_a=rng([h["hover_cmd"] for h in afternoon]),
         rise63=f"{1000 * np.nanmedian([h['rise63'] for h in hops]):.0f}",
         rise90=f"{1000 * np.nanmedian([h['rise90'] for h in hops]):.0f}",
-        sim63=f"{1000 * sim['rise63']:.0f}", sim90=f"{1000 * sim['rise90']:.0f}",
+        sim63=f"{1000 * sim['rise63_imu']:.0f}", sim90=f"{1000 * sim['rise90_imu']:.0f}",
+        fall63=f"{1000 * np.nanmedian([h['fall63'] for h in hops]):.0f}", simf63=f"{1000 * sim['fall63_imu']:.0f}",
+        cap63i=f"{1000 * sim['capped']['rise63_imu']:.0f}" if "capped" in sim else "–",
         drop_a=rng([h["start"] - h["end"] for h in afternoon]), vz_a=rng([h["vz_end"] for h in afternoon]),
         drop_sim=f"{sim['start'] - sim['end']:.1f}", vz_sim=f"{sim['vz_end']:.1f}",
         drag=f"{drag:.2f}", drag_n=f"{-sim['drag_zz']:.4f}", n=len(hops),
@@ -384,7 +403,7 @@ def share_page(f: dict, body_figs: str, table: str) -> str:
 <li><b>Full thrust is the gap.</b> The command of 0.80 N would give {f['full']} m/s² without drag. The sim, drag included, reaches {f['sim']} m/s² over the burn; the real drone {f['plateau']} m/s² ({f['share']}). Accelerometer and mocap agree, so it is the drone, not the sensor.</li>
 <li><b>Capping the sim's thrust at {f['cap']} N reproduces the burns.</b> The cap is the best fit to the 8 hops (fitted range 0.645–0.690 N). In crazyflow, each motor's force is clipped at {f['cap']} N / 4 in the force-torque stage; everything else is as in training, including drag. The capped hop levels off at {f['cap_plateau']} m/s², climbs to {f['cap_vz']} m/s by the end of the burn (real afternoon hops {f['vz_a']} m/s) and drops by {f['cap_drop']} m/s² during the burn (real {f['drop_a']} m/s²: the battery sags on top of the drag). Its median RMS to the real burns is {f['rms_cap']} m/s², against {f['rms_sim']} m/s² for the uncapped sim. A single cap does not capture the battery: the best cap falls from about 0.70 N in the first hop of a pack to 0.64 N in the third.</li>
 <li><b>The fixed_gain training model is still too strong at full thrust.</b> It scales the whole thrust curve by 0.93 (firmware motor chain, 4.2 V, no sag), so a full command of 0.80 N gives at most 0.744 N. In the same hop it reaches {f['fg_plateau']} m/s² and {f['fg_vz']} m/s by the end of the burn; median RMS to the real burns {f['rms_fg']} m/s². In hover it is 7 % too weak, where the real afternoon drone is within 1–3 % of the command. The data call for the opposite shape: exact up to mid thrust, capped at the top.</li>
-<li><b>The motor lag matches the sim.</b> Relative to its own burn level, the real acceleration reaches 63 % after a median {f['rise63']} ms and 90 % after {f['rise90']} ms; the sim needs {f['sim63']} / {f['sim90']} ms. The build-up only looks slow because the real drone levels off lower. There may be ~10 ms of extra delay, at the 100 Hz resolution of the log.</li>
+<li><b>The motors respond as fast as in the sim, or faster.</b> The firmware low-pass filters the accelerometer at 30 Hz before logging it, which delays it by ~8 ms, so the sim is compared as the accelerometer would read it (solid black and gray lines). Relative to its own burn level, the real acceleration reaches 63 % after a median {f['rise63']} ms and 90 % after {f['rise90']} ms; the filtered sim needs {f['sim63']} / {f['sim90']} ms (capped {f['cap63i']} ms to 63 %). After the brake command it falls 63 % of the way in {f['fall63']} ms, the filtered sim in {f['simf63']} ms. The real response starts within the 10 ms log resolution of the filtered sim: the extra ~10 ms that the unfiltered comparison suggested is the sensor filter. What the sim does lack is the age of the mocap pose (~5–10 ms) and the radio (0–5 ms), less than one 20 ms control step.</li>
 <li><b>The fall during a burn is mostly air drag.</b> The sim has linear drag along body z ({f['drag_n']} N per m/s, i.e. {f['drag']} m/s² per m/s of climb). Over a burn, the sim's acceleration drops by {f['drop_sim']} m/s² while it climbs to {f['vz_sim']} m/s; the real drone's drops by {f['drop_a']} m/s² while climbing to {f['vz_a']} m/s. At the real climb speed, the sim's drag accounts for about 0.8 m/s² of that; the rest, up to ~0.7 m/s² in the 2nd and 3rd hops, is not explained (battery, rotor inflow at climb speed, or the drag being larger than fitted).</li>
 <li><b>The battery lowers the level from hop to hop.</b> The burn level drops by 0.4–0.7 m/s² per hop in both afternoon runs, with the voltage before the burn. Within a burn the voltage stays flat after the first step.</li>
 <li><b>The morning hardware was weaker at mid throttle.</b> Same controller, firmware and PWM mapping, but holding hover took a command of {f['hover_cmd_m']} m/s² (thrust ÷ m) in the morning against {f['hover_cmd_a']} m/s² in the afternoon. At full throttle the motors are near their limit in both, so the burns end up similar. Which pack flew in the afternoon, and whether props were changed, is not logged.</li>
@@ -392,7 +411,7 @@ def share_page(f: dict, body_figs: str, table: str) -> str:
 <p class="muted">What this means for training: at full command the sim gives 2–3 m/s² more acceleration than the real drone, i.e. 0.08–0.14 N of thrust. Modelling the top-end thrust (lower as the battery runs down) matters more than motor lag or drag, which the sim already models well. The measured accelerations do not depend on the mass; only the command line (thrust ÷ m) uses the sim mass of 43.4 g, and the drone weighs 44.0–44.2 g with a pack (under 2 % difference).</p>
 {body_figs}
 <h2>Per hop</h2>{table}
-<p class="muted">Burn level (plateau) = mean from {SPINUP:.2f} s after burn start to burn end; start → end = the first 50 ms and the last 60 ms of that window. Rise and fall times on the raw accelerometer (100 Hz), rise relative to each burn's own level, fall towards the brake command (0.2 N ÷ m = {BRAKE:.1f} m/s²). Hover columns: the second half of the hover before each burn. The morning burns were 0.3 s long and were still rising when they ended.</p>
+<p class="muted">Burn level (plateau) = mean from {SPINUP:.2f} s after burn start to burn end; start → end = the first 50 ms and the last 60 ms of that window. Rise and fall times on the raw accelerometer (100 Hz); for the sim as the accelerometer would read it (30 Hz firmware filter), unfiltered in brackets. Rise relative to each burn's own level, fall towards the brake command (0.2 N ÷ m = {BRAKE:.1f} m/s²). Hover columns: the second half of the hover before each burn. The morning burns were 0.3 s long and were still rising when they ended.</p>
 </main>
 </body></html>"""
 

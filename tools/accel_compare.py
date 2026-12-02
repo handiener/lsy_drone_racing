@@ -15,6 +15,9 @@ Model curve: what the sim would deliver for the recorded commands with the total
 crazyflow's first_principles rotor spin-up/-down for cf21B_500 at 500 Hz, plus its linear body
 drag with the drone's measured velocity. All four motors get the same command (attitude torques
 ignored). The same model without the cap (0.8 N, as in training) is in the legend, hidden.
+The model is also shown as the onboard accelerometer would read it (imu_filter): the firmware
+low-pass filters acc.* before logging (BMI088 OSR4, ~145 Hz, then a 2nd-order 30 Hz lpf2p at
+1 kHz), which delays it by ~8 ms. Compare timing against the filtered curve.
 """
 
 from __future__ import annotations
@@ -62,10 +65,40 @@ def rotor_thrust(t_cmd: np.ndarray, cmd: np.ndarray, t_out: np.ndarray, cap: flo
     return np.interp(t_out, t, 4 * (k0 + k1 * w + k2 * w * w))
 
 
-def model_acc(run, sig: dict, cap: float) -> np.ndarray:
-    """Specific force along body z [m/s^2] at the accelerometer times: rotor model + drag, / m."""
+def lpf2p(x: np.ndarray, fs: float, fc: float) -> np.ndarray:
+    """Crazyflie firmware lpf2p: 2nd-order Butterworth low pass (bilinear), started at steady state."""
+    ohm = np.tan(np.pi * fc / fs)
+    c = 1 + 2 * np.cos(np.pi / 4) * ohm + ohm**2
+    b0 = ohm**2 / c
+    a1, a2 = 2 * (ohm**2 - 1) / c, (1 - 2 * np.cos(np.pi / 4) * ohm + ohm**2) / c
+    y = np.empty_like(x)
+    d1 = d2 = x[0] / (4 * b0)
+    for i, v in enumerate(x):
+        d0 = v - d1 * a1 - d2 * a2
+        y[i] = b0 * (d0 + 2 * d1 + d2)
+        d2, d1 = d1, d0
+    return y
+
+
+def imu_filter(t: np.ndarray, y: np.ndarray, fs: float = 1000.0) -> np.ndarray:
+    """y [at times t, s] as the logged accelerometer would read it.
+
+    crazyflie-firmware sensors_bmi088_bmp3xx.c (flight mode): BMI088 at 1600 Hz with OSR4 (~145 Hz,
+    approximated as 1st order), then lpf2p with 30 Hz cutoff at the 1 kHz sensor rate. The
+    accelerometer is ~8 ms late on a step, ~10 ms at its 10 % mark.
+    """
+    tf = np.arange(t[0], t[-1] + 0.5 / fs, 1 / fs)
+    yf = np.interp(tf, t, y)
+    alpha = 1 - np.exp(-2 * np.pi * 145 / fs)
+    for i in range(1, len(yf)):
+        yf[i] = yf[i - 1] + alpha * (yf[i] - yf[i - 1])
+    return np.interp(t, tf, lpf2p(yf, fs, 30))
+
+
+def model_acc(run, sig: dict, cap: float, t: np.ndarray | None = None) -> np.ndarray:
+    """Specific force along body z [m/s^2] (default: at the accelerometer times): rotor model + drag, / m."""
     s = run.steps
-    t = sig["t_imu"]
+    t = sig["t_imu"] if t is None else t
     q = np.stack([np.interp(t, s.t, s[f"quat_{a}"]) for a in "xyzw"], 1)
     q /= np.linalg.norm(q, axis=1, keepdims=True)
     v = np.stack([np.interp(t, s.t, s[f"vel_{a}"]) for a in "xyz"], 1)
@@ -159,6 +192,9 @@ def fig_time(run, sig: dict, cap: float) -> go.Figure:
                              mode="lines", line=dict(color=fr.TEXT, width=2, dash="dash")), 1, 1)  # fmt: skip
     fig.add_trace(go.Scatter(x=sig["t_imu"], y=sig["model_08"], name="sim model as in training (0.80 N)", mode="lines",
                              visible="legendonly", line=dict(color="#9a9a9a", width=2, dash="longdash")), 1, 1)  # fmt: skip
+    # trace 8: the capped model through the firmware accelerometer filter (compare timing with this one)
+    fig.add_trace(go.Scatter(x=sig["t_imu"], y=sig["model_imu"], name=f"sim model, cap {cap:.2f} N, as the accelerometer reads it (30 Hz filter)",
+                             mode="lines", line=dict(color=fr.TEXT, width=1.5)), 1, 1)  # fmt: skip
     for y, label, where in ((G, f"g = {G} m/s²", "bottom left"),
                             (0.8 / M, f"full command 0.80 N ÷ m = {0.8 / M:.1f} m/s²", "top left")):
         fig.add_hline(y=y, line=dict(color=fr.TEXT_2, width=1, dash="dot"), annotation_text=label,
@@ -173,9 +209,9 @@ def fig_time(run, sig: dict, cap: float) -> go.Figure:
     fig.update_layout(updatemenus=[dict(
         type="buttons", direction="left", x=1.0, xanchor="right", y=1.02, yanchor="bottom", showactive=True, active=0,
         buttons=[
-            dict(label="raw", method="update", args=[{"visible": [True, True, "legendonly", False, False, True, True, "legendonly"], "opacity": [1] * 8}]),
-            dict(label="smoothed", method="update", args=[{"visible": [True, False, False, True, True, True, True, "legendonly"], "opacity": [1] * 8}]),
-            dict(label="both", method="update", args=[{"visible": [True] * 7 + ["legendonly"], "opacity": [1, 0.3, 0.3, 1, 1, 1, 1, 1]}]),
+            dict(label="raw", method="update", args=[{"visible": [True, True, "legendonly", False, False, True, True, "legendonly", True], "opacity": [1] * 9}]),
+            dict(label="smoothed", method="update", args=[{"visible": [True, False, False, True, True, True, True, "legendonly", True], "opacity": [1] * 9}]),
+            dict(label="both", method="update", args=[{"visible": [True] * 7 + ["legendonly", True], "opacity": [1, 0.3, 0.3, 1, 1, 1, 1, 1, 1]}]),
         ],
     )])  # fmt: skip
     fig = fr.style(fig, 680)
@@ -284,6 +320,8 @@ def main() -> None:
     run = load_run(Path(args.run).resolve())
     sig = signals(run)
     sig["model"], sig["model_08"] = model_acc(run, sig, args.cap), model_acc(run, sig, 0.8)
+    t_fine = np.arange(sig["t_imu"][0], sig["t_imu"][-1], 1e-3)  # filter on a 1 kHz grid, as the firmware does
+    sig["model_imu"] = np.interp(sig["t_imu"], t_fine, imu_filter(t_fine, model_acc(run, sig, args.cap, t_fine)))
     fit = fit_stats(sig)
     f1, (f2, st) = fig_time(run, sig, args.cap), fig_scatter(sig)
     full = st["med"][-1] if st["mid"] and st["mid"][-1] > 17 else float("nan")
@@ -295,6 +333,8 @@ def main() -> None:
         "give, without drag. Achieved = acceleration along body z as an accelerometer reads it (thrust plus drag, "
         "divided by mass): onboard accelerometer (100 Hz) and mocap (second derivative of position plus gravity, 50 Hz). "
         "Thin gray lines and rotated labels: gate passes. Bottom strip: a motor at the PWM limit. "
+        "Black dashed: the sim model; black solid: the same model as the accelerometer reads it (the firmware "
+        "low-pass filters acc at 30 Hz before logging, ~8 ms delay), so compare timing with the solid one. "
         "The y-axis stops at 25 m/s², which clips the floor impact (zoom out to see it). Raw mocap is noisy in "
         "fast flight and starts hidden: click it in the legend, or use “smoothed” (accelerometer: 100 ms average; "
         f"mocap: second derivative of a quadratic fitted to the positions within ±{1000 * MOCAP_HALF_WINDOW:.0f} ms). "
