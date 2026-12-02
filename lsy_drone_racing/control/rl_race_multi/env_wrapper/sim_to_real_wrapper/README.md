@@ -9,7 +9,7 @@
 - Observation delay, angular-rate filtering and small attitude/gyro biases.
 - Smooth thrust loss during descent and fast rotation, plus small correlated disturbances.
 
-Solo finetuning starts with 50% nominal physics. This decreases linearly to 25% over the first 75% of the budget; the last 25% stays at 25% nominal / 75% perturbed. Perturbed episodes sample 70% joint hardware hypotheses and 30% broad randomization (`ab_joint_v4`). New episodes use the current ratio; existing episodes finish with their sampled physics. Parameters are sampled per episode; disturbances evolve during flight. Perturbed episodes use a **18 ms execution delay**; nominal episodes use zero.
+Solo finetuning starts with 50% nominal physics. This decreases linearly to 25% over the first 75% of the budget; the last 25% stays at 25% nominal / 75% perturbed. Perturbed episodes sample 70% joint hardware hypotheses and 30% broad randomization (`ab_joint_v4`). New episodes use the current ratio; existing episodes finish with their sampled physics. Parameters are sampled per episode; disturbances evolve during flight. Perturbed episodes use an **18 ms execution delay**; nominal episodes use zero.
 
 ## Training and evaluation
 
@@ -40,4 +40,16 @@ Paired comparisons used the same seed and 256 episodes per policy:
 
 ## Notes
 
-The old `estimator_mix` only varied motor response, thrust limits and angular-rate delay/filtering; it remains available for compatibility. The new model reproduces some lower-gate failures, but D4's C-to-D crash remains unresolved. Aerodynamic and center-of-mass terms are stress hypotheses, not uniquely identified hardware effects.
+The new model reproduces some lower-gate failures, but D4's C-to-D crash remains unresolved. Aerodynamic and center-of-mass terms are stress hypotheses, not uniquely identified hardware effects.
+
+## Previous wrapper
+
+The original `estimator_mix` remains available for old checkpoints. It sampled the following per episode and held them fixed until reset:
+
+| Term | Perturbed episodes |
+| --- | --- |
+| Motor dynamics | Original rotor-dynamics coefficient multiplied by 0.75–0.90 |
+| Thrust limit | Total maximum thrust 0.68–0.74 N, divided equally among four motors |
+| Angular-rate observation | Equal chance of a 20/40/60 ms delay or a low-pass filter with a 20–60 ms time constant; these were not stacked |
+
+Nominal episodes used the original motor coefficient, a 0.8 N cap and no angular-rate delay/filter. Their probability came from the saved config (default 35%). This was episode-level randomization, not independent Gaussian noise added every step; the delayed/filtered rate changed the policy observation, not the true angular velocity. Legacy profiles did not add command inference delay, battery, COM, inertia or wake effects. The fixed `reference` preset instead used coefficient ×0.8, a 0.70 N cap and a 40 ms rate delay.

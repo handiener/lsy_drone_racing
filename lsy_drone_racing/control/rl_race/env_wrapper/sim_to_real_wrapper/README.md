@@ -40,4 +40,16 @@ Paired comparisons used the same seed and 256 episodes per policy:
 
 ## Notes
 
-The old `estimator_mix` only varied motor response, thrust limits and angular-rate delay/filtering; it remains available for compatibility. The new model reproduces some lower-gate failures, but D4's C-to-D crash remains unresolved. Aerodynamic and center-of-mass terms are stress hypotheses, not uniquely identified hardware effects.
+The new model reproduces some lower-gate failures, but D4's C-to-D crash remains unresolved. Aerodynamic and center-of-mass terms are stress hypotheses, not uniquely identified hardware effects.
+
+## Previous wrapper
+
+The original `estimator_mix` remains available for old checkpoints. It sampled the following per episode and held them fixed until reset:
+
+| Term | Perturbed episodes |
+| --- | --- |
+| Motor dynamics | Original rotor-dynamics coefficient multiplied by 0.75–0.90 |
+| Thrust limit | Total maximum thrust 0.68–0.74 N, divided equally among four motors |
+| Angular-rate observation | Equal chance of a 20/40/60 ms delay or a low-pass filter with a 20–60 ms time constant; these were not stacked |
+
+Nominal episodes used the original motor coefficient, a 0.8 N cap and no angular-rate delay/filter. Their probability came from the saved config (default 35%). This was episode-level randomization, not independent Gaussian noise added every step; the delayed/filtered rate changed the policy observation, not the true angular velocity. Legacy profiles did not add command inference delay, battery, COM, inertia or wake effects. The fixed `reference` preset instead used coefficient ×0.8, a 0.70 N cap and a 40 ms rate delay.
