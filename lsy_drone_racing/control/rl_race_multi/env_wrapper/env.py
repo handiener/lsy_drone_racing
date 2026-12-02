@@ -35,7 +35,7 @@ from lsy_drone_racing.control.rl_race_multi.env_wrapper.observations import (
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.starts import StartConfig, build_path_start
 
 from ..network import zeros as recurrent_zeros
-from .sim_to_real import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper import SimToReal, SimToRealConfig
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
 
@@ -215,9 +215,14 @@ class RaceEnv(Env):
         data = state.pipeline_state
         prev = squeeze_drone_axis(race_obs(data))
         prev_passed = prev["n_gates_passed"].astype(jnp.int32)
-        data, (raw, _, terminated, truncated, _) = self._core._step(
-            data, to_command(action, self.action_cfg)
-        )
+        perturb = state.info.get("sim_to_real")
+        command = to_command(action, self.action_cfg)
+        if self._s2r is not None:
+            command, perturb = self._s2r.command(command[:, None], perturb)
+            command = command[:, 0]
+        data, (raw, _, terminated, truncated, _) = self._core._step(data, command)
+        if self._s2r is not None:
+            terminated = terminated | self._s2r.guard(data, perturb)
         physical_raw = raw
         raw = squeeze_drone_axis(raw)
         terminated, truncated = terminated[:, 0], truncated[:, 0]
@@ -268,7 +273,6 @@ class RaceEnv(Env):
         # Auto-reset finished worlds: official reset, then path starts for a share of them.
         key, start_key = jax.random.split(state.info["rng"])
         terminal_raw = raw
-        perturb = state.info.get("sim_to_real")
         if self._s2r is not None:
             key, perturb_key = jax.random.split(key)
             perturb = self._s2r.update(perturb, physical_raw, jnp.zeros_like(done), perturb_key)

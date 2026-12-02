@@ -1,64 +1,5 @@
 {
   "controller": "rl_race_multi_controller.py",
-  "solo_default": "nqrtdfwp_s1_real",
-  "solo_model_dir": "deploy_model",
-  "solo_selection": "Lowest successful lap time in the final estimator_mix evaluation among six real-finetuned Solo LSTMs.",
-  "solo_candidates": [
-    {
-      "name": "5ts22ayl_s2_real",
-      "model_dir": "deploy_model/solo_candidates/5ts22ayl_s2_real",
-      "mixed_completion_rate": 0.9729817708333334,
-      "mixed_mean_success_time": 14.345305806859036,
-      "checkpoint_sha256": "9ad0d0f05af3949408aa724d330a360b097ee457c553f33ef81fc2212e57fbb0",
-      "policy_sha256": "351dbf289d548ced9e09b84da68fb0d76c77c3ea487173f799e08d5da4ac19bb",
-      "export_bytes": 6788214
-    },
-    {
-      "name": "8i8g46fq_s1_real",
-      "model_dir": "deploy_model/solo_candidates/8i8g46fq_s1_real",
-      "mixed_completion_rate": 0.9710286458333334,
-      "mixed_mean_success_time": 14.036164612726921,
-      "checkpoint_sha256": "97eda7d9c9af1211b7ad95f85179496e291217fca90d1b7b14f18bfdf53fd109",
-      "policy_sha256": "be4a8b50f8681b3ccc69472acc83d167853997cb5acc77cf6bab2b427effea87",
-      "export_bytes": 2880614
-    },
-    {
-      "name": "bb0hobql_s2_real",
-      "model_dir": "deploy_model/solo_candidates/bb0hobql_s2_real",
-      "mixed_completion_rate": 0.9768880208333334,
-      "mixed_mean_success_time": 14.030616148199014,
-      "checkpoint_sha256": "e1d07345dc01993995ebc0bc416a3162ab63d323e4eecb3a4bdc9b0880cfe6bf",
-      "policy_sha256": "731d77d61cfbdbad7eb6ff58ca7b8d74fdb858157d33d06b84644131e3788298",
-      "export_bytes": 6788214
-    },
-    {
-      "name": "foz8qdfb_s1_real",
-      "model_dir": "deploy_model/solo_candidates/foz8qdfb_s1_real",
-      "mixed_completion_rate": 0.9762369791666666,
-      "mixed_mean_success_time": 13.926155072524175,
-      "checkpoint_sha256": "7fa6871fff8e68955f08ff268d610fd2e127004f5f5e62a3114445b1e4d10234",
-      "policy_sha256": "94e35a94ce3eacc77ca5a7d811579b244298e060f69790f05e0349f35b54ba2b",
-      "export_bytes": 6788214
-    },
-    {
-      "name": "nqrtdfwp_s1_real",
-      "model_dir": "deploy_model/solo_candidates/nqrtdfwp_s1_real",
-      "mixed_completion_rate": 0.9684244791666666,
-      "mixed_mean_success_time": 13.899925732973243,
-      "checkpoint_sha256": "4b8aa43a6e8ba05d6507007e9d3bebc2e489c0b8a8c5e05e90d83b660e73feb5",
-      "policy_sha256": "9d2e81accbdb29e15949207e161f972e045de2c6912e880a521b1d6672eb6c55",
-      "export_bytes": 6788214
-    },
-    {
-      "name": "ojybniv0_s1_real",
-      "model_dir": "deploy_model/solo_candidates/ojybniv0_s1_real",
-      "mixed_completion_rate": 0.9586588541666666,
-      "mixed_mean_success_time": 14.737296785765876,
-      "checkpoint_sha256": "3f014e578014e34fbfed7f044125c319a7904fb6ef4b0e6b2f8c9d9cad8de34e",
-      "policy_sha256": "7238d7f3a5419cf6c56635f89bf678a52ee19b0bf3b4447fa860e67d5c118b7a",
-      "export_bytes": 6788214
-    }
-  ],
   "multi_default": "htllkbih_s1",
   "multi_model_dir": "deploy_model/multi",
   "multi_selection": "Lowest final competitive_score among completed and evaluated Multi runs; experimental policies, not a reliability certification.",
@@ -123,5 +64,6 @@
       "policy_sha256": "f6768de9e80de4cfa38b667a15b65af6ebd1c3aa8801940be5bf24c19d40e88a",
       "export_bytes": 6788214
     }
-  ]
+  ],
+  "solo_status": "Old sim-to-real solo exports removed; select a newly trained export explicitly."
 }

@@ -15,7 +15,7 @@ from brax.training.acme import running_statistics, specs
 
 from lsy_drone_racing.control.rl_race_multi import checkpoint
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import EnvConfig
-from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real import (
+from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
     HISTORY,
     SimToReal,
     SimToRealConfig,
@@ -67,13 +67,20 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["hidden_size"] == 8 and options["policy_layers"] == (16,)
     assert options["reference_path"] == "dynamic" and not options["reset_critic"]
     assert options["start_stage"] == options["end_stage"] == "race"
-    assert options["sim_to_real"] == "estimator_mix" and not options["stop_on_success"]
+    assert options["sim_to_real"] == "realistic_mix" and not options["stop_on_success"]
+    assert options["sim_to_real_nominal_prob"] == 0.5
+    assert options["sim_to_real_inference_delay_ms"] == 18.0
+    assert options["sim_to_real_hardware_prior"] == "ab_joint_v4"
+    assert options["sim_to_real_boundary_margin_x"] == 0.10
+    assert options["sim_to_real_boundary_margin_y"] == 0.08
+    assert options["run_name"] == "selected_stronger_s22"
+    assert Path(options["output_root"]).name == "stronger sim to real finetune"
     assert options["solo_config"] == str(source / "solo_track.toml")
     assert options["multi_config"] == str(source / "multi_track.toml")
-    assert options["race_steps"] == (1073741824 if large else 536870912)
+    assert options["race_steps"] == (1610612736 if large else 805306368)
     size = options["batch_size"] * options["num_minibatches"] * options["unroll_length"]
-    assert options["race_steps"] // size == 4096
-    assert options["race_steps"] // size * 4 * 4 == 65536
+    assert options["race_steps"] // size == 6144
+    assert options["race_steps"] // size * 4 * 4 == 98304
     assert options["checkpoint_every_iterations"] == 1024
     assert before == (source / "checkpoints/race_final.pkl").read_bytes()
 
@@ -93,8 +100,8 @@ def test_finetune_accepts_pkl_and_explicit_steps_and_rejects_partial_rollout(sou
 def test_finetune_recomputes_iteration_count_when_minibatches_change(source: Path):
     options = _finetune_options(str(source), dict(num_minibatches=32))
     size = options["batch_size"] * options["num_minibatches"] * options["unroll_length"]
-    assert options["race_steps"] // size == 512
-    assert options["race_steps"] // size * 32 * 4 == 65536
+    assert options["race_steps"] // size == 768
+    assert options["race_steps"] // size * 32 * 4 == 98304
 
 
 @pytest.mark.parametrize("cli", [False, True])
@@ -182,7 +189,9 @@ def profile(n: int, drones: int = 2, probability: float = 0.35) -> SimToReal:
 @pytest.mark.parametrize("preset", ["reference", "estimator_mix"])
 @pytest.mark.parametrize("probability", [0.0, 0.35, 1.0])
 def test_single_drone_profiles_match_original_rl_race(preset: str, probability: float):
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real import SimToReal as Original
+    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import (
+        SimToReal as Original,
+    )
 
     original = object.__new__(Original)
     original.n = 5

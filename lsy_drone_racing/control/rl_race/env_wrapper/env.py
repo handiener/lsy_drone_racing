@@ -34,7 +34,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper.observations import (
 )
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig, build_path_start
 
-from .sim_to_real import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper import SimToReal, SimToRealConfig
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
 
@@ -198,9 +198,12 @@ class RaceEnv(Env):
         prev = squeeze_drone_axis(race_obs(data))
         prev_passed = prev["n_gates_passed"].astype(jnp.int32)
         perturb = state.info.get("sim_to_real")
-        data, (raw, _, terminated, truncated, _) = self._core._step(
-            data, to_command(action, self.action_cfg)
-        )
+        command = to_command(action, self.action_cfg)
+        if self._s2r is not None:
+            command, perturb = self._s2r.command(command, perturb)
+        data, (raw, _, terminated, truncated, _) = self._core._step(data, command)
+        if self._s2r is not None:
+            terminated = terminated | self._s2r.guard(data, perturb)
         raw = squeeze_drone_axis(raw)
         terminated, truncated = terminated[:, 0], truncated[:, 0]
         passed = raw["n_gates_passed"].astype(jnp.int32)

@@ -1,4 +1,4 @@
-"""Fine-tune a chosen race/anneal checkpoint with the original sim-to-real profiles."""
+"""Fine-tune a chosen race/anneal checkpoint with a selected sim-to-real profile."""
 
 from __future__ import annotations
 
@@ -18,11 +18,15 @@ RL_DIR = Path(__file__).resolve().parent
 def run(
     source: str,
     source_stage: str | None = None,
-    sim_to_real: str = "estimator_mix",
-    sim_to_real_nominal_prob: float = 0.35,
+    sim_to_real: str = "realistic_mix",
+    sim_to_real_nominal_prob: float = 0.5,
+    sim_to_real_inference_delay_ms: float | None = 2.0,
+    sim_to_real_hardware_prior: str = "ab_joint_v4",
+    sim_to_real_boundary_margin_x: float = 0.10,
+    sim_to_real_boundary_margin_y: float = 0.08,
     output_root: str | None = None,
     run_name: str | None = None,
-    steps: int = 2_147_483_648,
+    steps: int = 3_221_225_472,
     seed: int = 22,
     device: str = "gpu",
     checkpoint_every_iterations: int = 128,
@@ -44,15 +48,21 @@ def run(
     ``source`` is a run directory or one of its trusted ``checkpoints/*.pkl`` files.
     A directory uses its final evaluation's stage, or the latest available final stage.
     Optimizer/rollout state starts fresh; the actor, critic and normalizer are restored.
-    The default 512 PPO iterations double the old-track 256-iteration trial budget.
+    Defaults use realistic_mix and 768 PPO iterations, 1.5x the previous 512.
     Final evaluation measures both the training mixture and ordinary simulation.
     The exported actor is stored inside the new run, leaving deployed weights untouched.
     """
-    from .env_wrapper.sim_to_real import SimToRealConfig
+    from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 
-    SimToRealConfig(sim_to_real, sim_to_real_nominal_prob)
+    SimToRealConfig(
+        sim_to_real,
+        sim_to_real_nominal_prob,
+        sim_to_real_inference_delay_ms,
+        sim_to_real_hardware_prior,
+        boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+    )
     if sim_to_real == "none":
-        raise ValueError("Fine-tuning needs sim_to_real=reference or estimator_mix")
+        raise ValueError("Fine-tuning needs a non-nominal sim-to-real preset")
     if min(num_envs, batch_size, num_minibatches, unroll_length, num_updates_per_batch) <= 0:
         raise ValueError("PPO sizes must be positive")
     transitions = batch_size * num_minibatches * unroll_length
@@ -93,7 +103,7 @@ def run(
     config = json.loads((source_run / f"{source_stage}_config.json").read_text())
     env, network = config["env"], config["network"]
     if config["freq"] != 50:
-        raise ValueError("The original sim-to-real profiles require 50 Hz")
+        raise ValueError("Sim-to-real profiles require 50 Hz")
     if env["obs"].get("n_obstacles", 4) != 4:
         raise ValueError("This training entry requires the four-obstacle observation layout")
     allowed = inspect.signature(train).parameters
@@ -120,8 +130,9 @@ def run(
     )
     interval = min(checkpoint_every_iterations, steps // transitions) * transitions
     options.update(
-        run_name=run_name or f"{source_run.name}_sim2real_{sim_to_real}_s{seed}",
-        output_root=output_root or str(RL_DIR / "outputs/sim2real_training"),
+        run_name=run_name or f"{source_run.name}_stronger_s{seed}",
+        output_root=output_root
+        or str(RL_DIR / "outputs/sweeps/i09qw29r/league pool single/stronger sim to real finetune"),
         seed=seed,
         device=device,
         reference_path=env.get("reference_path", "hermite"),
@@ -141,6 +152,10 @@ def run(
         anneal_steps=0,
         sim_to_real=sim_to_real,
         sim_to_real_nominal_prob=sim_to_real_nominal_prob,
+        sim_to_real_inference_delay_ms=sim_to_real_inference_delay_ms,
+        sim_to_real_hardware_prior=sim_to_real_hardware_prior,
+        sim_to_real_boundary_margin_x=sim_to_real_boundary_margin_x,
+        sim_to_real_boundary_margin_y=sim_to_real_boundary_margin_y,
         num_envs=num_envs,
         batch_size=batch_size,
         num_minibatches=num_minibatches,

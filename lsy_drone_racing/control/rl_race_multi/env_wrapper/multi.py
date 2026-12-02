@@ -23,7 +23,7 @@ from . import rewards
 from .actions import to_command
 from .env import METRICS, EnvConfig, RaceEnv, load_track
 from .observations import encode
-from .sim_to_real import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper import SimToReal, SimToRealConfig
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config/multi_new_level2.toml"
 MIN_START_DISTANCE_M = 0.22  # Horizontal center separation; cf21B box diagonal is about 0.20 m.
@@ -293,7 +293,14 @@ class MultiRaceEnv(RaceEnv):
         joint = jnp.stack([action, opponent_action], axis=1)
         prev = state.pipeline_state
         commands = jnp.stack([to_command(action, self.action_cfg), opponent_command], axis=1)
+        perturb = info.get("sim_to_real")
+        if self._s2r is not None:
+            commands, perturb = self._s2r.command(commands, perturb)
         data, pair, positions = self._physics(prev, commands)
+        if self._s2r is not None:
+            data = data.replace(
+                disabled_drones=data.disabled_drones | self._s2r.guard(data, perturb)
+            )
         passed = data.n_gates_passed
         before = prev.n_gates_passed
         finished = (passed >= self.n_seq) & (before < self.n_seq)
@@ -377,7 +384,6 @@ class MultiRaceEnv(RaceEnv):
                 loss.astype(float),
                 draw.astype(float),
             )
-        perturb = info.get("sim_to_real")
         if self._s2r is not None:
             key, perturb_key = jax.random.split(key)
             perturb = self._s2r.update(

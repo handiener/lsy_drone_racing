@@ -36,7 +36,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper import rewards
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
-from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real import SimToRealConfig
+from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig
 from lsy_drone_racing.control.rl_race.network import NetworkConfig
 from lsy_drone_racing.control.rl_race.optim import iteration_updates, lr_schedules, separate_lr
@@ -131,6 +131,10 @@ def train(
     reference_path: str = "hermite",
     sim_to_real: str = "none",
     sim_to_real_nominal_prob: float = 0.35,
+    sim_to_real_inference_delay_ms: float | None = None,
+    sim_to_real_hardware_prior: str = "ab_joint_v4",
+    sim_to_real_boundary_margin_x: float = 0.10,
+    sim_to_real_boundary_margin_y: float = 0.08,
     # Schedule.
     pretrain_max_steps: int = 2_000_000_000,
     pretrain_crash: float | None = 20.0,
@@ -188,7 +192,13 @@ def train(
     wandb_group: str | None = None,
 ) -> str:
     """Run the staged training and return the run directory."""
-    s2r_config = SimToRealConfig(sim_to_real, sim_to_real_nominal_prob)
+    s2r_config = SimToRealConfig(
+        sim_to_real,
+        sim_to_real_nominal_prob,
+        sim_to_real_inference_delay_ms,
+        sim_to_real_hardware_prior,
+        boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+    )
     if eval_every_steps <= 0:
         raise ValueError("eval_every_steps must be positive")
     if reference_path not in {"hermite", "dynamic"}:
@@ -293,7 +303,7 @@ def train(
                 reference_path,
             )
             cfg = replace(cfg, sim_to_real=s2r_config)
-            eval_cfg = replace(eval_cfg, sim_to_real=s2r_config)
+            eval_cfg = replace(eval_cfg, sim_to_real=s2r_config.for_evaluation())
             env = RaceEnv(num_envs, cfg, device=device, seed=seed)
             eval_env = RaceEnv(num_eval_envs, eval_cfg, device=device, seed=seed + 10_000)
             steps = {"pretrain": pretrain_max_steps, "race": race_steps, "anneal": anneal_steps}[

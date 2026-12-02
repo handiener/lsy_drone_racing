@@ -15,7 +15,7 @@ from .env_wrapper.actions import ActionConfig
 from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.observations import ObsConfig
 from .env_wrapper.rewards import RewardConfig
-from .env_wrapper.sim_to_real import SimToRealConfig
+from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from .env_wrapper.starts import StartConfig
 from .export import policy_arrays
 
@@ -51,9 +51,9 @@ def evaluate(
     config = json.loads((run / f"{stage}_config.json").read_text())
     c = config["env"]
     cfg = EnvConfig(
-        sim_to_real=SimToRealConfig(**c.get("sim_to_real", {}))
-        if sim_to_real is None
-        else SimToRealConfig(sim_to_real, nominal_prob=0.0),
+        sim_to_real=SimToRealConfig.from_record(c.get("sim_to_real")).for_evaluation(
+            sim_to_real, nominal_prob=0.0 if sim_to_real is not None else None
+        ),
         max_episode_steps=c["max_episode_steps"],
         action=ActionConfig(**c["action"]),
         obs=ObsConfig(**c["obs"]),
@@ -120,6 +120,9 @@ def evaluate(
         sim_to_real={
             "preset": cfg.sim_to_real.preset,
             "nominal_prob": cfg.sim_to_real.nominal_prob,
+            "inference_delay_ms": cfg.sim_to_real.inference_delay_ms,
+            "hardware_prior": cfg.sim_to_real.hardware_prior,
+            "boundary_margin_xy": cfg.sim_to_real.boundary_margin_xy,
         },
         report_name=report_name,
         batch_size=count,

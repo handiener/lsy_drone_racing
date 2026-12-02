@@ -16,7 +16,7 @@ from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.multi import MultiRaceEnv
 from .env_wrapper.observations import ObsConfig
 from .env_wrapper.rewards import MultiRewardConfig, RewardConfig
-from .env_wrapper.sim_to_real import SimToRealConfig
+from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from .env_wrapper.starts import StartConfig
 from .league import League
 from .network import make_inference_fn, network_from_metadata
@@ -45,7 +45,7 @@ def config_from_record(record: dict) -> EnvConfig:
         reward=RewardConfig(**record["reward"]),
         start=StartConfig(official_prob=1.0),
         # Old checkpoints predate the wrapper: preserve their evaluation problem.
-        sim_to_real=SimToRealConfig(**(record.get("sim_to_real") or {})),
+        sim_to_real=SimToRealConfig.from_record(record.get("sim_to_real")),
         multi_reward=MultiRewardConfig(**record["multi_reward"])
         if record.get("multi_reward")
         else None,
@@ -82,13 +82,7 @@ def evaluate(
     cfg = config_from_record(model["env"])
     saved_profile = cfg.sim_to_real
     cfg = replace(
-        cfg,
-        sim_to_real=SimToRealConfig(
-            saved_profile.preset if sim_to_real is None else sim_to_real,
-            saved_profile.nominal_prob
-            if sim_to_real_nominal_prob is None
-            else sim_to_real_nominal_prob,
-        ),
+        cfg, sim_to_real=saved_profile.for_evaluation(sim_to_real, sim_to_real_nominal_prob)
     )
     nets = network_from_metadata(model["network"]).factory()(57, 4)
     params = jax.tree.map(jnp.asarray, checkpoint.inference_params(model))

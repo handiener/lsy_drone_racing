@@ -70,10 +70,16 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["official_start_prob"] == 0.75
     assert options["discounting"] == 0.9975 and options["gae_lambda"] == 0.98
     assert options["policy_layers"] == (256, 256, 256)
-    assert options["sim_to_real"] == "estimator_mix"
-    assert options["sim_to_real_nominal_prob"] == 0.35
+    assert options["sim_to_real"] == "realistic_mix"
+    assert options["sim_to_real_nominal_prob"] == 0.5
+    assert options["sim_to_real_inference_delay_ms"] == 2.0
+    assert options["sim_to_real_hardware_prior"] == "ab_joint_v4"
+    assert options["sim_to_real_boundary_margin_x"] == 0.10
+    assert options["sim_to_real_boundary_margin_y"] == 0.08
+    assert options["run_name"] == "selected_model_s2_stronger_s22"
+    assert Path(options["output_root"]).name == "stronger sim to real finetune"
     assert options["anneal_steps"] == 0
-    assert options["race_steps"] == 512 * 4_194_304
+    assert options["race_steps"] == 768 * 4_194_304
     assert options["eval_every_steps"] == 128 * 4_194_304
     assert options["policy_lr_after_switch"] == 2e-5
     assert options["learning_rate"] == 1e-4

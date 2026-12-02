@@ -21,7 +21,7 @@ from .env_wrapper.actions import ActionConfig
 from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.multi import MultiRaceEnv
 from .env_wrapper.observations import ObsConfig
-from .env_wrapper.sim_to_real import SimToRealConfig
+from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from .env_wrapper.starts import StartConfig
 from .league import League
 from .network import NetworkConfig, OpponentInputSchedule
@@ -94,16 +94,23 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         value_layers=tuple(net["value_layers"]),
         activation=net["activation"],
         noise_scale=net["noise_scale"],
-        run_name=f"{source_run.name}_mixed_s22",
+        run_name=f"{source_run.name}_stronger_s22",
         seed=22,
-        output_root=str(RL_DIR / "outputs/sim2real_training"),
+        output_root=str(
+            RL_DIR / "outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune"
+        ),
         learning_rate=1e-4,
         policy_lr_after_switch=2e-5,
         entropy_cost=0.001,
         warmup_iterations=5,
         lr_decay_to=0.5,
-        sim_to_real="estimator_mix",
-        sim_to_real_nominal_prob=0.35,
+        sim_to_real="realistic_mix",
+        sim_to_real_nominal_prob=0.5,
+        sim_to_real_inference_delay_ms=18.0,
+        sim_to_real_hardware_prior="ab_joint_v4",
+        sim_to_real_boundary_margin_x=0.10,
+        sim_to_real_boundary_margin_y=0.08,
+        intermediate_eval=False,
         multi_sim_to_real="estimator_mix",
         final_eval_episodes=1024,
         final_eval_seeds=(610000, 620000, 630000),
@@ -119,7 +126,7 @@ def _finetune_options(source: str, overrides: dict) -> dict:
             options[f"{kind}_config"] = str(local)
     options.update(overrides)
     if "run_name" not in overrides:
-        options["run_name"] = f"{source_run.name}_mixed_s{options['seed']}"
+        options["run_name"] = f"{source_run.name}_stronger_s{options['seed']}"
     options.update(
         config_file=None,
         finetune_source=None,
@@ -143,7 +150,7 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         if steps <= 0 or steps % size:
             raise ValueError(f"finetune_steps must be a positive multiple of {size:,}")
         iterations = steps // size
-    iterations = math.ceil(65536 / updates) if iterations is None else iterations
+    iterations = math.ceil(98304 / updates) if iterations is None else iterations
     if not isinstance(iterations, int) or iterations <= 0:
         raise ValueError("finetune_iterations must be a positive integer")
     interval = overrides.get("checkpoint_every_iterations")
@@ -157,7 +164,7 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         eval_every_steps=interval * size,
     )
     if options["sim_to_real"] == "none":
-        raise ValueError("Sim-to-real fine-tuning requires reference or estimator_mix")
+        raise ValueError("Sim-to-real fine-tuning requires a non-nominal wrapper preset")
     print(
         f"Fine-tune {path}\n{iterations:,} PPO iterations, {iterations * size:,} transitions, "
         f"{iterations * updates:,} optimizer updates",
@@ -178,6 +185,10 @@ def _train(
     sim_to_real: str = "none",
     multi_sim_to_real: str = "estimator_mix",
     sim_to_real_nominal_prob: float = 0.35,
+    sim_to_real_inference_delay_ms: float | None = None,
+    sim_to_real_hardware_prior: str = "ab_joint_v4",
+    sim_to_real_boundary_margin_x: float = 0.10,
+    sim_to_real_boundary_margin_y: float = 0.08,
     multi_reward: str = "competitive_sparse",
     multi_reward_overrides: dict | None = None,
     opponent_input_ramp_iterations: int = 512,
@@ -272,8 +283,20 @@ def _train(
     settings = {k: v for k, v in locals().copy().items()}
     if finetune_steps is not None or finetune_iterations is not None:
         raise ValueError("finetune_steps/iterations require finetune_source")
-    SimToRealConfig(sim_to_real, sim_to_real_nominal_prob)
-    SimToRealConfig(multi_sim_to_real, sim_to_real_nominal_prob)
+    SimToRealConfig(
+        sim_to_real,
+        sim_to_real_nominal_prob,
+        sim_to_real_inference_delay_ms,
+        sim_to_real_hardware_prior,
+        boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+    )
+    SimToRealConfig(
+        multi_sim_to_real,
+        sim_to_real_nominal_prob,
+        sim_to_real_inference_delay_ms,
+        sim_to_real_hardware_prior,
+        boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+    )
     competition = rewards.multi_preset(multi_reward, **(multi_reward_overrides or {}))
     if final_eval_opponents not in {"all", "fixed"}:
         raise ValueError("final_eval_opponents must be all or fixed")
@@ -439,11 +462,22 @@ def _train(
                 reward=reward,
                 start=StartConfig(official_prob=1.0 if stage == "multi" else official_start_prob),
                 sim_to_real=SimToRealConfig(
-                    multi_sim_to_real if stage == "multi" else sim_to_real, sim_to_real_nominal_prob
+                    multi_sim_to_real if stage == "multi" else sim_to_real,
+                    sim_to_real_nominal_prob,
+                    sim_to_real_inference_delay_ms,
+                    sim_to_real_hardware_prior,
+                    boundary_margin_xy=(
+                        sim_to_real_boundary_margin_x,
+                        sim_to_real_boundary_margin_y,
+                    ),
                 ),
                 multi_reward=competition if stage == "multi" else None,
             )
-            eval_cfg = replace(cfg, start=StartConfig(official_prob=1.0))
+            eval_cfg = replace(
+                cfg,
+                start=StartConfig(official_prob=1.0),
+                sim_to_real=cfg.sim_to_real.for_evaluation(),
+            )
             if stage == "multi":
                 solo = checkpoint.load(solo_checkpoint, network.metadata())
                 pool = League(

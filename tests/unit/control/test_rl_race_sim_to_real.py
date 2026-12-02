@@ -6,7 +6,10 @@ import numpy as np
 import pytest
 
 from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
-from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real import SimToReal, SimToRealConfig
+from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import (
+    SimToReal,
+    SimToRealConfig,
+)
 
 
 def processor(preset: str = "reference", n: int = 2) -> SimToReal:

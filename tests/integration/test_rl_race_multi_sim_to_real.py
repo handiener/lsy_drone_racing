@@ -17,7 +17,7 @@ from lsy_drone_racing.control.rl_race_multi import checkpoint
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import DEFAULT_CONFIG, EnvConfig
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.multi import DEFAULT_CONFIG as MULTI_CONFIG
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.multi import MultiRaceEnv
-from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real import SimToRealConfig
+from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from lsy_drone_racing.control.rl_race_multi.evaluation import evaluate
 from lsy_drone_racing.control.rl_race_multi.league import League
 from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
@@ -66,6 +66,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
             final_eval_episodes=2,
             final_eval_seeds=(610001,),
             final_eval_batch_size=2,
+            sim_to_real="realistic_mix",
             sim_to_real_nominal_prob=0.0,
             num_eval_envs=2,
         )
@@ -74,7 +75,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     assert model["steps"] == 108
     assert model["network"] == network.metadata()
     assert model["env"]["reference_path"] == "dynamic"
-    assert model["env"]["sim_to_real"] == dict(preset="estimator_mix", nominal_prob=0.0)
+    assert model["env"]["sim_to_real"] == asdict(SimToRealConfig("realistic_mix", 0.0))
     assert model["env"]["reward"] == asdict(cfg.reward)
     assert model["metadata"]["settings"]["reset_critic"] is False
     assert (run / "checkpoints/race_step_000000000004.pkl").is_file()
@@ -83,13 +84,14 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     assert (run / "solo_track.toml").read_bytes() == DEFAULT_CONFIG.read_bytes()
     assert path.read_bytes() == original
     for label, preset, probability in [
-        ("final", "estimator_mix", 0),
+        ("final", "realistic_mix", 0),
         ("nominal", "none", 0),
-        ("perturbed", "estimator_mix", 0),
+        ("perturbed", "realistic_mix", 0),
     ]:
         report = json.loads((run / f"{label}_evaluation.json").read_text())
         assert report["episodes"] == 2
-        assert report["sim_to_real"] == dict(preset=preset, nominal_prob=probability)
+        expected = SimToRealConfig("realistic_mix", 0.0).for_evaluation(preset, probability)
+        assert report["sim_to_real"] == json.loads(json.dumps(asdict(expected)))
     evaluate(
         str(run),
         stage="race",
@@ -102,8 +104,15 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
         report_name="middle",
     )
 
+    manual_weights = tmp_path / "manual_weights"
+    manual_weights.mkdir()
     pool = League(
-        str(path), model["network"], model["env"]["action"], tmp_path / "pool", capacity=3
+        str(path),
+        model["network"],
+        model["env"]["action"],
+        tmp_path / "pool",
+        capacity=3,
+        weights_dir=str(manual_weights),
     )
     # Default Multi construction installs mixed even without a train() caller.
     env = MultiRaceEnv(2, cfg, pool, nets, device="cpu", fixed_opponent=0)
