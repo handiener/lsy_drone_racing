@@ -39,6 +39,58 @@ Run folders are found by their `deploy_` prefix, at any depth under `runs/<date>
 prefix when renaming a folder. A suffix is fine: `labels.csv` rows still match by the time stamp,
 so `deploy_20261201T103607.979340Z_success` keeps the label of `deploy_20261201T103607.979340Z`.
 
+## Flight reports
+
+`pixi.toml` here sets up a small environment (numpy, pandas, plotly) for the analysis tools:
+
+```bash
+pixi run serve                     # http://localhost:8000/, pages rebuild when you reload them
+pixi run report                    # or: write all pages once -> reports/index.html
+pixi run report runs/2026-12-01    # one day (or a group / a single run folder)
+```
+
+`serve` rebuilds a page when you request it and its inputs changed since it was written: the
+run's files, new or removed run folders, `runs.csv` / `labels.csv`, or the code in `tools/`
+(reloaded without a restart). After copying new runs, editing labels or changing the plots, a
+browser reload is enough. Runs missing from `runs.csv`, or all runs when `labels.csv` is newer
+than `runs.csv`, get their index row computed on the fly; `runs.csv` itself still needs
+`pixi run index` before committing. `serve` listens on this machine only (`--host 0.0.0.0` to
+share it on the network).
+
+The pages are static HTML in `reports/` (git-ignored, regenerate at will): one page per day
+with all flight paths per group colored by outcome, gates passed per run and the run table,
+and one page per run with a 3D path, top and side views, and time series. In the 3D view a time
+slider (or play) moves a drone model along the path: attitude, heading (body x) and the thrust
+command (body z, length proportional to the command). A readout shows time, speed, height, gates passed, attitude and
+thrust. The slider time is drawn as a violet line in the time series; clicking a time series moves
+the slider there. The time series are
+position, velocity, commanded vs. measured roll/pitch/yaw, yaw rate, collective thrust command
+vs. motor PWMs, acceleration, battery and host loop timing, with gate passes marked.
+`tools/flightlog.py` loads a run into pandas tables for your own analysis:
+
+```python
+from flightlog import load_run   # with tools/ on sys.path
+run = load_run("runs/2026-12-01/fixed_gain/deploy_20261201T103607.979340Z_success")
+run.steps, run.onboard, run.events, run.track
+```
+
+Onboard samples are mapped to the host clock with a constant offset taken from the fastest
+packets, so onboard and mocap attitude line up within 10 ms. `stabilizer.pitch` has the legacy
+Crazyflie sign and is flipped (`stab_pitch_deg`). The firmware runs yaw in angle mode, so the
+`yaw_rate_deg_s` of `attitude_command_sent` is an absolute yaw setpoint (`cmd_yaw_deg`). The
+logged `action` is the controller's output (roll, pitch, yaw in rad, collective thrust in N),
+not the normalized [-1, 1] policy output.
+
+### Jump test thrust analysis
+
+`pixi run jump` writes `reports/analysis/jump_hop.html`: commanded vs. achieved thrust (mocap
+and accelerometer) for one hop and for all 8 burns of the 1 Dec jump test overlaid, with the
+simulated hop and a per-hop table (hover gain, burn plateau, rise/fall times, battery).
+`pixi run jump --share out.html` also writes a standalone page with the findings (Plotly from
+cdn.plot.ly). The simulated hop is `analysis/jump_sim_step.json`, written by
+`tools/sim_jump_step.py` with crazyflow's training dynamics (needs the `lsy_drone_racing`
+environment, see the script's docstring).
+
 ## Recording names
 
 `python scripts/deploy.py --config <file>.toml --log` records host events and onboard

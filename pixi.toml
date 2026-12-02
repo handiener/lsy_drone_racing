@@ -1,0 +1,16 @@
+[workspace]
+name = "lsy_flight_logs"
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "win-64"]
+
+[dependencies]
+python = ">=3.12,<3.14"
+numpy = ">=2"
+pandas = ">=2.2"
+plotly = ">=6"
+
+[tasks]
+index = "python tools/build_index.py"
+report = "python tools/flight_report.py"
+serve = "python tools/serve_reports.py"
+jump = "python tools/jump_thrust.py"
