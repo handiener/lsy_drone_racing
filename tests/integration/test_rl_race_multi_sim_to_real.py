@@ -76,7 +76,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     assert model["network"] == network.metadata()
     assert model["env"]["reference_path"] == "dynamic"
     assert model["env"]["sim_to_real"] == asdict(
-        SimToRealConfig("realistic_mix", 0.5, 18.0, nominal_decay_steps=3)
+        SimToRealConfig("realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.25)
     )
     assert model["env"]["reward"] == asdict(cfg.reward)
     assert model["metadata"]["settings"]["reset_critic"] is False
@@ -93,7 +93,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
         report = json.loads((run / f"{label}_evaluation.json").read_text())
         assert report["episodes"] == 2
         expected = SimToRealConfig(
-            "realistic_mix", 0.5, 18.0, nominal_decay_steps=3
+            "realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.25
         ).for_evaluation(preset, probability)
         assert report["sim_to_real"] == json.loads(json.dumps(asdict(expected)))
     evaluate(
@@ -121,7 +121,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     # Default Multi construction installs mixed even without a train() caller.
     env = MultiRaceEnv(2, cfg, pool, nets, device="cpu", fixed_opponent=0)
     try:
-        assert env.cfg.sim_to_real == SimToRealConfig("realistic_mix", nominal_prob=0.0)
+        assert env.cfg.sim_to_real == SimToRealConfig("realistic_mix", nominal_prob=0.25)
         state = jax.jit(env.reset)(jax.random.split(jax.random.PRNGKey(6), 2))
         profile = state.info["sim_to_real"]
         assert profile["cap"].shape == (2, 2)

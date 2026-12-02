@@ -9,7 +9,7 @@
 - Observation delay, angular-rate filtering and small attitude/gyro biases.
 - Smooth thrust loss during descent and fast rotation, plus small correlated disturbances.
 
-Solo finetuning starts with 50% nominal physics. This decreases linearly to zero over the first 75% of the budget; the last 25% uses pure perturbations. Perturbed episodes sample 70% joint hardware hypotheses and 30% broad randomization (`ab_joint_v4`). New episodes use the current ratio; existing episodes finish with their sampled physics. Parameters are sampled per episode; disturbances evolve during flight. Perturbed episodes use a **18 ms execution delay**; nominal episodes use zero.
+Solo finetuning starts with 50% nominal physics. This decreases linearly to 25% over the first 75% of the budget; the last 25% stays at 25% nominal / 75% perturbed. Perturbed episodes sample 70% joint hardware hypotheses and 30% broad randomization (`ab_joint_v4`). New episodes use the current ratio; existing episodes finish with their sampled physics. Parameters are sampled per episode; disturbances evolve during flight. Perturbed episodes use a **18 ms execution delay**; nominal episodes use zero.
 
 ## Training and evaluation
 
@@ -17,7 +17,7 @@ Solo finetuning starts with 50% nominal physics. This decreases linearly to zero
 
 **Evaluation:** all built-in evaluation modes restore the original XY bounds. A curriculum-trained model defaults to pure-perturbation evaluation; nominal evaluation remains separately available. For custom evaluation, use `config.for_evaluation()`; use `config.for_evaluation("none")` for nominal physics. Ground contact after takeoff still counts as a crash in both training and evaluation.
 
-Multi-racing training uses the final wrapper with zero nominal probability from the start, for both drones.
+Multi-racing training uses a fixed 25% nominal / 75% perturbed mixture from the start, sampled independently for both drones. Training evaluation uses pure perturbations; standalone Multi evaluation uses the saved mixture unless overridden with `--sim_to_real_nominal_prob=0`.
 
 ## Finetune
 

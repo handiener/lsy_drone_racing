@@ -27,6 +27,7 @@ multi_steps: 2684354560
 # Multi-only defaults; Dense/Sparse solo rewards and dynamics are unaffected.
 multi_reward: competitive_sparse
 multi_sim_to_real: realistic_mix
+multi_sim_to_real_nominal_prob: 0.25
 opponent_input_ramp_iterations: 512
 fixed_opponent_fraction: 0.25
 switch_success: 0.3

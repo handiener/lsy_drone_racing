@@ -22,7 +22,7 @@ parameters:
   activation: {value: leaky_relu}
   reference_path: {value: hermite}
   multi_sim_to_real: {value: realistic_mix}
-  sim_to_real_nominal_prob: {value: 0.0}
+  multi_sim_to_real_nominal_prob: {value: 0.25}
   num_envs: {value: 2048}
   batch_size: {value: 1024}
   unroll_length: {value: 64}

@@ -107,12 +107,14 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         sim_to_real="realistic_mix",
         sim_to_real_nominal_prob=0.5,
         sim_to_real_nominal_decay_fraction=0.75,
+        sim_to_real_nominal_final_prob=0.25,
         sim_to_real_inference_delay_ms=18.0,
         sim_to_real_hardware_prior="ab_joint_v4",
         sim_to_real_boundary_margin_x=0.10,
         sim_to_real_boundary_margin_y=0.08,
         intermediate_eval=False,
         multi_sim_to_real="realistic_mix",
+        multi_sim_to_real_nominal_prob=0.25,
         final_eval_episodes=1024,
         final_eval_seeds=(610000, 620000, 630000),
         final_eval_batch_size=256,
@@ -185,8 +187,10 @@ def _train(
     finetune_iterations: int | None = None,
     sim_to_real: str = "none",
     multi_sim_to_real: str = "realistic_mix",
+    multi_sim_to_real_nominal_prob: float = 0.25,
     sim_to_real_nominal_prob: float = 0.35,
     sim_to_real_nominal_decay_fraction: float = 0.0,
+    sim_to_real_nominal_final_prob: float = 0.0,
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_hardware_prior: str = "ab_joint_v4",
     sim_to_real_boundary_margin_x: float = 0.10,
@@ -293,10 +297,11 @@ def _train(
         sim_to_real_inference_delay_ms,
         sim_to_real_hardware_prior,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+        nominal_final_prob=sim_to_real_nominal_final_prob,
     )
     SimToRealConfig(
         multi_sim_to_real,
-        sim_to_real_nominal_prob,
+        multi_sim_to_real_nominal_prob,
         sim_to_real_inference_delay_ms,
         sim_to_real_hardware_prior,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
@@ -467,7 +472,9 @@ def _train(
                 start=StartConfig(official_prob=1.0 if stage == "multi" else official_start_prob),
                 sim_to_real=SimToRealConfig(
                     multi_sim_to_real if stage == "multi" else sim_to_real,
-                    0.0 if stage == "multi" else sim_to_real_nominal_prob,
+                    multi_sim_to_real_nominal_prob
+                    if stage == "multi"
+                    else sim_to_real_nominal_prob,
                     sim_to_real_inference_delay_ms,
                     sim_to_real_hardware_prior,
                     boundary_margin_xy=(
@@ -486,13 +493,16 @@ def _train(
                         if stage != "multi" and sim_to_real_nominal_decay_fraction
                         else 0
                     ),
+                    nominal_final_prob=0.0 if stage == "multi" else sim_to_real_nominal_final_prob,
                 ),
                 multi_reward=competition if stage == "multi" else None,
             )
             eval_cfg = replace(
                 cfg,
                 start=StartConfig(official_prob=1.0),
-                sim_to_real=cfg.sim_to_real.for_evaluation(),
+                sim_to_real=cfg.sim_to_real.for_evaluation(
+                    nominal_prob=0.0 if stage == "multi" else None
+                ),
             )
             if stage == "multi":
                 solo = checkpoint.load(solo_checkpoint, network.metadata())
@@ -634,8 +644,12 @@ def _train(
                     values = {k: float(v) for k, v in metrics.items() if np.ndim(v) == 0}
                     if cfg.sim_to_real.preset != "none":
                         duration = cfg.sim_to_real.nominal_decay_steps * num_envs
-                        values["train/nominal_sampling_prob"] = cfg.sim_to_real.nominal_prob * (
-                            max(0.0, 1.0 - step / duration) if duration else 1.0
+                        values["train/nominal_sampling_prob"] = (
+                            cfg.sim_to_real.nominal_final_prob
+                            + (cfg.sim_to_real.nominal_prob - cfg.sim_to_real.nominal_final_prob)
+                            * max(0.0, 1.0 - step / duration)
+                            if duration
+                            else cfg.sim_to_real.nominal_prob
                         )
                     if "eval/episode_success" in values:
                         values.update(eval_summary(values))
@@ -791,6 +805,7 @@ def _train(
                 batch_size=final_eval_batch_size,
                 device=device,
                 opponents=final_eval_opponents,
+                sim_to_real_nominal_prob=0.0 if stage_log[-1]["stage"] == "multi" else None,
             )
             if stage_log[-1]["stage"] == "race" and sim_to_real != "none":
                 for name, profile, probability in [

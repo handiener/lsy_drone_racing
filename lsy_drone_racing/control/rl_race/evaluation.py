@@ -124,6 +124,7 @@ def evaluate(
             "hardware_prior": cfg.sim_to_real.hardware_prior,
             "boundary_margin_xy": cfg.sim_to_real.boundary_margin_xy,
             "nominal_decay_steps": cfg.sim_to_real.nominal_decay_steps,
+            "nominal_final_prob": cfg.sim_to_real.nominal_final_prob,
         },
         report_name=report_name,
         batch_size=count,

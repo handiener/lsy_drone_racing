@@ -132,6 +132,7 @@ def train(
     sim_to_real: str = "none",
     sim_to_real_nominal_prob: float = 0.35,
     sim_to_real_nominal_decay_fraction: float = 0.0,
+    sim_to_real_nominal_final_prob: float = 0.0,
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_hardware_prior: str = "ab_joint_v4",
     sim_to_real_boundary_margin_x: float = 0.10,
@@ -201,6 +202,7 @@ def train(
         sim_to_real_inference_delay_ms,
         sim_to_real_hardware_prior,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+        nominal_final_prob=sim_to_real_nominal_final_prob,
     )
     if eval_every_steps <= 0:
         raise ValueError("eval_every_steps must be positive")
@@ -360,8 +362,12 @@ def train(
                 values = {k: float(v) for k, v in metrics.items() if np.ndim(v) == 0}
                 if profile.preset != "none":
                     duration = profile.nominal_decay_steps * num_envs
-                    values["train/nominal_sampling_prob"] = profile.nominal_prob * (
-                        max(0.0, 1.0 - step / duration) if duration else 1.0
+                    values["train/nominal_sampling_prob"] = (
+                        profile.nominal_final_prob
+                        + (profile.nominal_prob - profile.nominal_final_prob)
+                        * max(0.0, 1.0 - step / duration)
+                        if duration
+                        else profile.nominal_prob
                     )
                 is_eval = "eval/episode_reward" in values
                 if is_eval:

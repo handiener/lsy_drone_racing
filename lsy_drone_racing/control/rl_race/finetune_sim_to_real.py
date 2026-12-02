@@ -21,6 +21,7 @@ def run(
     sim_to_real: str = "realistic_mix",
     sim_to_real_nominal_prob: float = 0.5,
     sim_to_real_nominal_decay_fraction: float = 0.75,
+    sim_to_real_nominal_final_prob: float = 0.25,
     sim_to_real_inference_delay_ms: float | None = 2.0,
     sim_to_real_hardware_prior: str = "ab_joint_v4",
     sim_to_real_boundary_margin_x: float = 0.10,
@@ -63,6 +64,7 @@ def run(
         sim_to_real_inference_delay_ms,
         sim_to_real_hardware_prior,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+        nominal_final_prob=sim_to_real_nominal_final_prob,
     )
     if sim_to_real == "none":
         raise ValueError("Fine-tuning needs a non-nominal sim-to-real preset")
@@ -156,6 +158,7 @@ def run(
         sim_to_real=sim_to_real,
         sim_to_real_nominal_prob=sim_to_real_nominal_prob,
         sim_to_real_nominal_decay_fraction=sim_to_real_nominal_decay_fraction,
+        sim_to_real_nominal_final_prob=sim_to_real_nominal_final_prob,
         sim_to_real_inference_delay_ms=sim_to_real_inference_delay_ms,
         sim_to_real_hardware_prior=sim_to_real_hardware_prior,
         sim_to_real_boundary_margin_x=sim_to_real_boundary_margin_x,

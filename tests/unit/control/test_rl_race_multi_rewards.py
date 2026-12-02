@@ -198,7 +198,7 @@ def test_reward_sweep_budget_and_all_trial_arguments_are_valid():
     assert base.get("checkpoint_every_iterations") is None
     assert base["final_eval_opponents"] == "fixed"
     assert base["multi_sim_to_real"] == "realistic_mix"
-    assert base["sim_to_real_nominal_prob"] == 0.0
+    assert base["multi_sim_to_real_nominal_prob"] == 0.25
     allowed = set(inspect.signature(train).parameters)
     combinations = set()
     for item in plan["experiment"]["values"]:

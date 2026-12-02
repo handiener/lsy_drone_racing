@@ -70,6 +70,8 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["sim_to_real"] == "realistic_mix" and not options["stop_on_success"]
     assert options["sim_to_real_nominal_prob"] == 0.5
     assert options["sim_to_real_nominal_decay_fraction"] == 0.75
+    assert options["sim_to_real_nominal_final_prob"] == 0.25
+    assert options["multi_sim_to_real_nominal_prob"] == 0.25
     assert options["sim_to_real_inference_delay_ms"] == 18.0
     assert options["sim_to_real_hardware_prior"] == "ab_joint_v4"
     assert options["sim_to_real_boundary_margin_x"] == 0.10
@@ -173,6 +175,7 @@ def test_solo_defaults_unchanged_multi_defaults_mixed_and_old_records_nominal():
     signature = inspect.signature(train)
     assert signature.parameters["sim_to_real"].default == "none"
     assert signature.parameters["multi_sim_to_real"].default == "realistic_mix"
+    assert signature.parameters["multi_sim_to_real_nominal_prob"].default == 0.25
     record = asdict(EnvConfig())
     record.pop("sim_to_real")
     assert config_from_record(record).sim_to_real.preset == "none"
@@ -250,7 +253,10 @@ def test_history_delays_smoothing_and_masked_reset_advance_exactly_once():
 
 
 @pytest.mark.parametrize("family", ["mlp", "lstm"])
-def test_nominal_curriculum_survives_episode_resets_and_disables_in_evaluation(family: str):
+@pytest.mark.parametrize("final_probability", [0.0, 0.25])
+def test_nominal_curriculum_survives_episode_resets_and_disables_in_evaluation(
+    family: str, final_probability: float
+):
     if family == "mlp":
         from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import (
             SimToReal as Wrapper,
@@ -262,24 +268,38 @@ def test_nominal_curriculum_survives_episode_resets_and_disables_in_evaluation(f
         Wrapper, Config = SimToReal, SimToRealConfig
     wrapper = object.__new__(Wrapper)
     wrapper.n, wrapper.drones = 2048, 1
-    wrapper.config = Config("estimator_mix", 0.5, nominal_decay_steps=4)
+    wrapper.config = Config(
+        "estimator_mix", 0.5, nominal_decay_steps=4, nominal_final_prob=final_probability
+    )
     shape = (2048,) if family == "mlp" else (2048, 1)
     raw = dict(ang_vel=jnp.zeros(shape + (3,)))
     state = None
     for step in range(7):
         state = wrapper.update(state, raw, jnp.ones(2048, bool), jax.random.PRNGKey(step))
         np.testing.assert_array_equal(state["curriculum_steps"], step)
-        np.testing.assert_allclose(state["nominal_probability"], max(0, 0.5 * (1 - step / 4)))
+        expected = final_probability + (0.5 - final_probability) * max(0, 1 - step / 4)
+        np.testing.assert_allclose(state["nominal_probability"], expected)
+        np.testing.assert_allclose(
+            np.mean(np.asarray(state["cap"]) == np.float32(0.8)), expected, atol=0.035
+        )
         if step >= 4:
-            assert np.all(np.asarray(state["cap"]) < 0.8)
+            np.testing.assert_allclose(state["nominal_probability"], final_probability)
         if family == "lstm":
             frozen = wrapper.update(
                 state, raw, jnp.zeros(2048, bool), jax.random.PRNGKey(99), advance=False
             )
             np.testing.assert_array_equal(frozen["curriculum_steps"], state["curriculum_steps"])
-    config = Config("realistic_mix", 0.5, nominal_decay_steps=100)
+    config = Config(
+        "realistic_mix", 0.5, nominal_decay_steps=100, nominal_final_prob=final_probability
+    )
     for preset, probability in ((None, 0), ("realistic_mix", 0), ("none", 1)):
         evaluation = config.for_evaluation(preset)
         assert evaluation.nominal_prob == probability
         assert evaluation.nominal_decay_steps == 0
+        assert evaluation.nominal_final_prob == 0
         assert evaluation.boundary_margin_xy == (0, 0)
+    # Saved runs predating this field retain their original decay to zero.
+    legacy = Config.from_record(
+        dict(preset="realistic_mix", nominal_prob=0.5, nominal_decay_steps=100)
+    )
+    assert legacy.nominal_final_prob == 0

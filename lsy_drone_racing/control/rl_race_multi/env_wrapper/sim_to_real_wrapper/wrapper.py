@@ -91,8 +91,12 @@ class SimToReal:
             else old.get("curriculum_steps", jnp.zeros(shape, jnp.int32)) + int(advance)
         )
         decay = self.config.nominal_decay_steps
-        probability = self.config.nominal_prob * (
-            jnp.maximum(1.0 - clock / max(decay, 1), 0.0) if decay else jnp.ones(shape)
+        probability = (
+            self.config.nominal_final_prob
+            + (self.config.nominal_prob - self.config.nominal_final_prob)
+            * jnp.maximum(1.0 - clock / decay, 0.0)
+            if decay
+            else jnp.full(shape, self.config.nominal_prob)
         )
         nominal = jax.random.uniform(k1, shape) < probability
         if self.config.preset == "reference":

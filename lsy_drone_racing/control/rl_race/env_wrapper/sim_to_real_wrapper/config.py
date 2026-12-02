@@ -17,6 +17,7 @@ class SimToRealConfig:
     boundary_margin_xy: tuple[float, float] | None = (0.10, 0.08)
 
     nominal_decay_steps: int = 0  # Per-world control steps, independent of episode resets.
+    nominal_final_prob: float = 0.0  # Used only when nominal_decay_steps > 0.
 
     def __post_init__(self) -> None:
         """Reject unknown profiles and invalid mixture probabilities."""
@@ -26,6 +27,8 @@ class SimToRealConfig:
             raise ValueError(f"Unknown sim-to-real preset: {self.preset}")
         if not 0 <= self.nominal_prob <= 1:
             raise ValueError("nominal_prob must lie in [0, 1]")
+        if not 0 <= self.nominal_final_prob <= 1:
+            raise ValueError("nominal_final_prob must lie in [0, 1]")
         if self.inference_delay_ms is not None and not 0 <= self.inference_delay_ms <= 26:
             raise ValueError("inference_delay_ms must lie in [0, 26]")
         if self.hardware_prior not in ("broad_v3", "ab_joint_v4"):
@@ -57,10 +60,13 @@ class SimToRealConfig:
             else {}
         )
         if preset == "none" and self.preset == "realistic_mix":
-            return replace(self, nominal_prob=1.0, nominal_decay_steps=0, **boundary)
+            return replace(
+                self, nominal_prob=1.0, nominal_decay_steps=0, nominal_final_prob=0.0, **boundary
+            )
         return replace(
             self,
             nominal_decay_steps=0,
+            nominal_final_prob=0.0,
             preset=self.preset if preset is None else preset,
             nominal_prob=self.nominal_prob if nominal_prob is None else nominal_prob,
             **boundary,
