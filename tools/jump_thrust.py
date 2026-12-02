@@ -124,6 +124,15 @@ def load_sim() -> dict | None:
     if not SIM.exists():
         return None
     sim = json.loads(SIM.read_text())
+    sim_metrics(sim)
+    for key in ("capped", "fixed_gain"):
+        if key in sim:
+            sim_metrics(sim[key])
+    return sim
+
+
+def sim_metrics(sim: dict) -> None:
+    """Command in m/s^2 and the same burn metrics as for the real hops, in place."""
     t, a, tb = np.asarray(sim["t"]), np.asarray(sim["acc"]), sim["t_brake"]
     sim["cmd"] = np.asarray(sim["cmd"]) / sim["mass"]
 
@@ -136,7 +145,6 @@ def load_sim() -> dict | None:
     sim["fall63"] = crossing(t, a, top - 0.63 * (top - BRAKE), tb, False)
     sim["plateau"], sim["start"], sim["end"] = plateau, mean(SPINUP, SPINUP + 0.05), top
     sim["vz_end"] = float(np.interp(tb, t, sim["vz_body"]))
-    return sim
 
 
 def hlines(fig: go.Figure, cap_label: str) -> None:
@@ -215,6 +223,22 @@ def fig_overlay(hops: list[dict], sim: dict | None) -> go.Figure:
                                 line=dict(color=fr.TEXT, width=1, dash="dot", shape="hv"),
                                 hovertemplate="sim command %{y:.2f} m/s²<extra></extra>"))  # fmt: skip
         extra = [True, True]
+        if "capped" in sim:
+            c = sim["capped"]
+            ct, ca = np.asarray(c["t"]), np.asarray(c["acc"])
+            cw = (ct >= -PRE) & (ct <= POST)
+            ov.add_trace(go.Scatter(x=ct[cw], y=ca[cw], mode="lines", name=f"sim, thrust capped at {c['cap']:.2f} N",
+                                    legendgroup="simcap", line=dict(color=fr.TEXT_2, width=2.5, dash="dashdot"),
+                                    hovertemplate=f"sim capped {c['cap']:.2f} N %{{y:.2f}} m/s²<extra></extra>"))  # fmt: skip
+            extra.append(True)
+        if "fixed_gain" in sim:
+            c = sim["fixed_gain"]
+            ct, ca = np.asarray(c["t"]), np.asarray(c["acc"])
+            cw = (ct >= -PRE) & (ct <= POST)
+            ov.add_trace(go.Scatter(x=ct[cw], y=ca[cw], mode="lines", name="sim, fixed_gain training model (max 0.744 N)",
+                                    legendgroup="simfixed", line=dict(color="#9a9a9a", width=2.5, dash="longdash"),
+                                    hovertemplate="sim fixed_gain %{y:.2f} m/s²<extra></extra>"))  # fmt: skip
+            extra.append(True)
     n = len(hops)
 
     def vis(k):
@@ -247,6 +271,18 @@ def hop_table(hops: list[dict], sim: dict | None) -> str:
                      "imu": f"{sim['plateau']:.1f} ({sim['plateau'] / FULL:.0%})", "moc": "",
                      "drop": f"{sim['start']:.1f} → {sim['end']:.1f}", "vz": f"{sim['vz_end']:.1f}", "r63": ms(sim["rise63"]),
                      "r90": ms(sim["rise90"]), "f63": ms(sim["fall63"]), "vb": ""})  # fmt: skip
+        if "capped" in sim:
+            c = sim["capped"]
+            rows.append({"hop": f"sim, capped {c['cap']:.2f} N", "run": "crazyflow", "hover": f"{G:.2f} (1.00)",
+                         "burn": f"{c['t_brake']:.2f}", "imu": f"{c['plateau']:.1f} ({c['plateau'] / FULL:.0%})", "moc": "",
+                         "drop": f"{c['start']:.1f} → {c['end']:.1f}", "vz": f"{c['vz_end']:.1f}", "r63": ms(c["rise63"]),
+                         "r90": ms(c["rise90"]), "f63": ms(c["fall63"]), "vb": ""})  # fmt: skip
+        if "fixed_gain" in sim:
+            c = sim["fixed_gain"]
+            rows.append({"hop": "sim, fixed_gain model", "run": "crazyflow", "hover": f"{G / c['tc_gain']:.2f} (0.93)",
+                         "burn": f"{c['t_brake']:.2f}", "imu": f"{c['plateau']:.1f} ({c['plateau'] / FULL:.0%})", "moc": "",
+                         "drop": f"{c['start']:.1f} → {c['end']:.1f}", "vz": f"{c['vz_end']:.1f}", "r63": ms(c["rise63"]),
+                         "r90": ms(c["rise90"]), "f63": ms(c["fall63"]), "vb": ""})  # fmt: skip
     cols = [("hop", "hop"), ("run", "run"), ("hover", "hover cmd ÷ m [m/s²] (achieved/cmd)"), ("burn", "burn [s]"),
             ("imu", "burn plateau, accel. [m/s²]"), ("moc", "burn plateau, mocap [m/s²]"),
             ("drop", "start → end of burn, accel. [m/s²]"), ("vz", "climb speed at burn end [m/s]"),
@@ -272,6 +308,30 @@ def findings(hops: list[dict], sim: dict) -> dict:
         drop_a=rng([h["start"] - h["end"] for h in afternoon]), vz_a=rng([h["vz_end"] for h in afternoon]),
         drop_sim=f"{sim['start'] - sim['end']:.1f}", vz_sim=f"{sim['vz_end']:.1f}",
         drag=f"{drag:.2f}", drag_n=f"{-sim['drag_zz']:.4f}", n=len(hops),
+        **capped_findings(hops, sim),
+    )  # fmt: skip
+
+
+def burn_rms(h: dict, sim: dict) -> float:
+    """RMS between a real burn (raw accelerometer) and a sim trace, from 0.1 s after burn start to burn end."""
+    sig, ta = h["sig"], h["t_burn"]
+    t = sig["t_imu"] - ta
+    k = (t >= 0.1) & (t <= min(h["burn_s"], sim["t_brake"]))
+    model = np.interp(t[k], np.asarray(sim["t"]), np.asarray(sim["acc"]))
+    return float(np.sqrt(np.mean((sig["imu"][k] - model) ** 2)))
+
+
+def capped_findings(hops: list[dict], sim: dict) -> dict:
+    if "capped" not in sim:
+        return {}
+    c = sim["capped"]
+    return dict(
+        cap=f"{c['cap']:.2f}", cap_plateau=f"{c['plateau']:.1f}", cap_vz=f"{c['vz_end']:.1f}",
+        cap_drop=f"{c['start'] - c['end']:.1f}", cap63=f"{1000 * c['rise63']:.0f}",
+        rms_cap=f"{np.median([burn_rms(h, c) for h in hops]):.1f}", rms_sim=f"{np.median([burn_rms(h, sim) for h in hops]):.1f}",
+        **({} if "fixed_gain" not in sim else dict(
+            fg_plateau=f"{sim['fixed_gain']['plateau']:.1f}", fg_vz=f"{sim['fixed_gain']['vz_end']:.1f}",
+            rms_fg=f"{np.median([burn_rms(h, sim['fixed_gain']) for h in hops]):.1f}")),
     )  # fmt: skip
 
 
@@ -305,6 +365,7 @@ def share_page(f: dict, body_figs: str, table: str) -> str:
     js = plotly.offline.get_plotlyjs_version()
     kpis = "".join(f"<div class='kpi'><b>{v}</b><span>{k}</span></div>" for v, k in (
         (f"{f['plateau']} m/s²", f"real, {f['n']} burns at full command ({f['share']} of {f['full']} m/s²); sim incl. drag {f['sim']} m/s² ({f['sim_share']})"),
+        (f"{f['cap_plateau']} m/s²", f"sim with the thrust capped at {f['cap']} N; median RMS to the real burns {f['rms_cap']} m/s² (fixed_gain model {f['rms_fg']}, uncapped sim {f['rms_sim']})"),
         (f"{f['rise63']} ms", f"median rise to 63 % of the burn level; sim {f['sim63']} ms"),
         (f"{f['drop_a']} m/s²", f"fall during an afternoon burn; sim {f['drop_sim']} m/s², mostly drag"),
     ))  # fmt: skip
@@ -321,6 +382,8 @@ def share_page(f: dict, body_figs: str, table: str) -> str:
 <h2>What it shows</h2>
 <ul>
 <li><b>Full thrust is the gap.</b> The command of 0.80 N would give {f['full']} m/s² without drag. The sim, drag included, reaches {f['sim']} m/s² over the burn; the real drone {f['plateau']} m/s² ({f['share']}). Accelerometer and mocap agree, so it is the drone, not the sensor.</li>
+<li><b>Capping the sim's thrust at {f['cap']} N reproduces the burns.</b> The cap is the best fit to the 8 hops (fitted range 0.645–0.690 N). In crazyflow, each motor's force is clipped at {f['cap']} N / 4 in the force-torque stage; everything else is as in training, including drag. The capped hop levels off at {f['cap_plateau']} m/s², climbs to {f['cap_vz']} m/s by the end of the burn (real afternoon hops {f['vz_a']} m/s) and drops by {f['cap_drop']} m/s² during the burn (real {f['drop_a']} m/s²: the battery sags on top of the drag). Its median RMS to the real burns is {f['rms_cap']} m/s², against {f['rms_sim']} m/s² for the uncapped sim. A single cap does not capture the battery: the best cap falls from about 0.70 N in the first hop of a pack to 0.64 N in the third.</li>
+<li><b>The fixed_gain training model is still too strong at full thrust.</b> It scales the whole thrust curve by 0.93 (firmware motor chain, 4.2 V, no sag), so a full command of 0.80 N gives at most 0.744 N. In the same hop it reaches {f['fg_plateau']} m/s² and {f['fg_vz']} m/s by the end of the burn; median RMS to the real burns {f['rms_fg']} m/s². In hover it is 7 % too weak, where the real afternoon drone is within 1–3 % of the command. The data call for the opposite shape: exact up to mid thrust, capped at the top.</li>
 <li><b>The motor lag matches the sim.</b> Relative to its own burn level, the real acceleration reaches 63 % after a median {f['rise63']} ms and 90 % after {f['rise90']} ms; the sim needs {f['sim63']} / {f['sim90']} ms. The build-up only looks slow because the real drone levels off lower. There may be ~10 ms of extra delay, at the 100 Hz resolution of the log.</li>
 <li><b>The fall during a burn is mostly air drag.</b> The sim has linear drag along body z ({f['drag_n']} N per m/s, i.e. {f['drag']} m/s² per m/s of climb). Over a burn, the sim's acceleration drops by {f['drop_sim']} m/s² while it climbs to {f['vz_sim']} m/s; the real drone's drops by {f['drop_a']} m/s² while climbing to {f['vz_a']} m/s. At the real climb speed, the sim's drag accounts for about 0.8 m/s² of that; the rest, up to ~0.7 m/s² in the 2nd and 3rd hops, is not explained (battery, rotor inflow at climb speed, or the drag being larger than fitted).</li>
 <li><b>The battery lowers the level from hop to hop.</b> The burn level drops by 0.4–0.7 m/s² per hop in both afternoon runs, with the voltage before the burn. Within a burn the voltage stays flat after the first step.</li>
@@ -352,7 +415,9 @@ def main() -> None:
     intro_ov = (f"<h2>All {len(hops)} burns overlaid</h2><p class='muted'>Aligned at burn start. Solid: achieved "
                 "acceleration along body z (signal chosen with the buttons); dotted: each hop's commanded thrust ÷ m. Black "
                 "dashed: the same hop in crazyflow with the training dynamics (first_principles, cf21B_500: rotor spin-up and "
-                "spin-down per motor, linear drag, no command delay), 0.5 s burn, as an accelerometer would read it. Click a hop in the legend to hide it. The morning hops (08:51, 08:59) "
+                "spin-down per motor, linear drag, no command delay), 0.5 s burn, as an accelerometer would read it. Gray dash-dot: the same sim with each motor's force clipped so the total "
+                "thrust tops out at 0.67 N. Light gray long dashes: the fixed_gain training model (thrust curve × 0.93, "
+                "max 0.744 N; its hover command is raised to hold the weight). Click a hop in the legend to hide it. The morning hops (08:51, 08:59) "
                 "used two different battery packs.</p>")  # fmt: skip
     out = ROOT / "reports/analysis"
     out.mkdir(parents=True, exist_ok=True)
