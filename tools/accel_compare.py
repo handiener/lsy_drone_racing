@@ -9,6 +9,12 @@ without drag. Achieved = specific force along body z (thrust plus drag over mass
 accelerometer acc.z * g (100 Hz) and mocap, the second derivative of position plus gravity along
 body z (50 Hz). The scatter uses quasi-steady samples only (command changed by less than 0.5 m/s^2
 over the previous 100 ms), so the motor lag does not smear it.
+
+Model curve: what the sim would deliver for the recorded commands with the total thrust capped at
+--cap (default 0.67 N): per-motor command min(T_cmd, cap) / 4 held for each control step,
+crazyflow's first_principles rotor spin-up/-down for cf21B_500 at 500 Hz, plus its linear body
+drag with the drone's measured velocity. All four motors get the same command (attitude torques
+ignored). The same model without the cap (0.8 N, as in training) is in the legend, hidden.
 """
 
 from __future__ import annotations
@@ -27,8 +33,44 @@ import flight_report as fr  # noqa: E402
 from flightlog import ROOT, load_run  # noqa: E402
 
 G, M, DT = 9.81, 0.0434, 0.02
+# crazyflow dynamics/first_principles/params.toml, cf21B_500 (the training sim)
+RPM2THRUST = (0.0, -3.133427287299859e-7, 4.407354891648379e-10)
+ROTOR_DYN = (13.996001897562685, 0.00011093207920685363, 5.933168530682111, 0.00031951312393561264)
+THRUST_MIN = 0.02136263065537499  # N per motor
+DRAG_ZZ = -0.02477138502714662  # N/(m/s), body z
+SIM_HZ = 500
 SAT = 65500  # motor PWM counted as saturated
 C_CMD, C_IMU, C_MOC = fr.SERIES[0], fr.SERIES[2], fr.SERIES[1]
+
+
+def rotor_thrust(t_cmd: np.ndarray, cmd: np.ndarray, t_out: np.ndarray, cap: float) -> np.ndarray:
+    """Total rotor thrust [N] of crazyflow's rotor model for the collective commands cmd [N] (held per step).
+
+    Matches crazyflow's simulated rotor thrust exactly for the jump-test hops (analysis/jump_sim_step.json).
+    """
+    a1, a2, d1, d2 = ROTOR_DYN
+    k0, k1, k2 = RPM2THRUST
+    t = np.arange(t_cmd[0], t_out[-1] + 1 / SIM_HZ, 1 / SIM_HZ)
+    i = np.clip(np.searchsorted(t_cmd, t, side="right") - 1, 0, len(t_cmd) - 1)
+    f = np.clip(np.minimum(np.nan_to_num(cmd[i]), cap) / 4, THRUST_MIN, cap / 4)
+    w_cmd = (-k1 + np.sqrt(k1**2 - 4 * k2 * (k0 - f))) / (2 * k2)
+    w = np.empty_like(t)
+    w[0] = w_cmd[0]
+    for n in range(1, len(t)):
+        c, x = w_cmd[n - 1], w[n - 1]
+        w[n] = x + (a1 * (c - x) + a2 * (c * c - x * x) if c > x else d1 * (c - x) + d2 * (c * c - x * x)) / SIM_HZ
+    return np.interp(t_out, t, 4 * (k0 + k1 * w + k2 * w * w))
+
+
+def model_acc(run, sig: dict, cap: float) -> np.ndarray:
+    """Specific force along body z [m/s^2] at the accelerometer times: rotor model + drag, / m."""
+    s = run.steps
+    t = sig["t_imu"]
+    q = np.stack([np.interp(t, s.t, s[f"quat_{a}"]) for a in "xyzw"], 1)
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    v = np.stack([np.interp(t, s.t, s[f"vel_{a}"]) for a in "xyz"], 1)
+    v_bz = np.einsum("nj,nj->n", np.stack([fr.quat_matrix(x)[:, 2] for x in q]), v)
+    return (rotor_thrust(sig["t_cmd"], sig["cmd"] * M, t, cap) + DRAG_ZZ * v_bz) / M
 
 
 def box(x: np.ndarray, n: int) -> np.ndarray:
@@ -94,7 +136,7 @@ def sections(run) -> list[tuple[str, float, float]]:
             for i, (a, b, t0, t1) in enumerate(zip(names, names[1:] + ["end"], t[:-1], t[1:]))]  # fmt: skip
 
 
-def fig_time(run, sig: dict) -> go.Figure:
+def fig_time(run, sig: dict, cap: float) -> go.Figure:
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.82, 0.18], vertical_spacing=0.04)
     fig.add_trace(go.Scatter(x=sig["t_cmd"], y=sig["cmd"], name="commanded (thrust ÷ m)", mode="lines",
                              line=dict(color=C_CMD, width=2, shape="hv")), 1, 1)  # fmt: skip
@@ -112,6 +154,11 @@ def fig_time(run, sig: dict) -> go.Figure:
     sat_y = np.where(sig["sat"], 1.0, np.nan)
     fig.add_trace(go.Scatter(x=sig["t_imu"], y=sat_y, name="a motor at the PWM limit", mode="lines",
                              line=dict(color=fr.TEXT_2, width=6), hovertemplate="saturated<extra></extra>"), 2, 1)  # fmt: skip
+    # traces 6-7: sim model with the cap, and as in training (hidden)
+    fig.add_trace(go.Scatter(x=sig["t_imu"], y=sig["model"], name=f"sim model: cap {cap:.2f} N + spin-up + drag",
+                             mode="lines", line=dict(color=fr.TEXT, width=2, dash="dash")), 1, 1)  # fmt: skip
+    fig.add_trace(go.Scatter(x=sig["t_imu"], y=sig["model_08"], name="sim model as in training (0.80 N)", mode="lines",
+                             visible="legendonly", line=dict(color="#9a9a9a", width=2, dash="longdash")), 1, 1)  # fmt: skip
     for y, label, where in ((G, f"g = {G} m/s²", "bottom left"),
                             (0.8 / M, f"full command 0.80 N ÷ m = {0.8 / M:.1f} m/s²", "top left")):
         fig.add_hline(y=y, line=dict(color=fr.TEXT_2, width=1, dash="dot"), annotation_text=label,
@@ -126,9 +173,9 @@ def fig_time(run, sig: dict) -> go.Figure:
     fig.update_layout(updatemenus=[dict(
         type="buttons", direction="left", x=1.0, xanchor="right", y=1.02, yanchor="bottom", showactive=True, active=0,
         buttons=[
-            dict(label="raw", method="update", args=[{"visible": [True, True, "legendonly", False, False, True], "opacity": [1] * 6}]),
-            dict(label="smoothed", method="update", args=[{"visible": [True, False, False, True, True, True], "opacity": [1] * 6}]),
-            dict(label="both", method="update", args=[{"visible": [True] * 6, "opacity": [1, 0.3, 0.3, 1, 1, 1]}]),
+            dict(label="raw", method="update", args=[{"visible": [True, True, "legendonly", False, False, True, True, "legendonly"], "opacity": [1] * 8}]),
+            dict(label="smoothed", method="update", args=[{"visible": [True, False, False, True, True, True, True, "legendonly"], "opacity": [1] * 8}]),
+            dict(label="both", method="update", args=[{"visible": [True] * 7 + ["legendonly"], "opacity": [1, 0.3, 0.3, 1, 1, 1, 1, 1]}]),
         ],
     )])  # fmt: skip
     fig = fr.style(fig, 680)
@@ -190,21 +237,55 @@ def section_table(run, sig: dict) -> str:
             "cmd": f"{sig['cmd'][c].mean():.1f}", "imu": f"{sig['imu'][i].mean():.1f}",
             "full": f"{100 * full.sum() / max(i.sum(), 1):.0f}",
             "fullach": f"{sig['imu'][full].mean():.1f}" if full.sum() >= 5 else "–",
+            "fullmod": f"{sig['model'][full].mean():.1f}" if full.sum() >= 5 else "–",
+            "mod": f"{sig['model'][i].mean():.1f}",
             "sat": f"{100 * sig['sat'][i].mean():.0f}", "zmin": f"{w.pos_z.min():.2f}",
         })  # fmt: skip
     cols = [("sec", "section"), ("t", "t [s]"), ("dur", "duration [s]"), ("cmd", "mean commanded [m/s²]"),
-            ("imu", "mean achieved [m/s²]"), ("full", "full command [% of time]"),
-            ("fullach", "achieved at full command [m/s²]"), ("sat", "motor at limit [% of time]"), ("zmin", "lowest z [m]")]  # fmt: skip
-    return fr.table_html(rows, cols, {"t", "dur", "cmd", "imu", "full", "fullach", "sat", "zmin"})
+            ("imu", "mean achieved [m/s²]"), ("mod", "mean model [m/s²]"), ("full", "full command [% of time]"),
+            ("fullach", "achieved at full command [m/s²]"), ("fullmod", "model at full command [m/s²]"), ("sat", "motor at limit [% of time]"), ("zmin", "lowest z [m]")]  # fmt: skip
+    return fr.table_html(rows, cols, {"t", "dur", "cmd", "imu", "mod", "full", "fullach", "fullmod", "sat", "zmin"})
+
+
+def fit_stats(sig: dict) -> dict:
+    """RMS and mean error of both models against the accelerometer (100 ms average), airborne, impacts excluded."""
+    t = sig["t_imu"]
+    z = np.interp(t, sig["t_cmd"], sig["z"])
+    imu = box(sig["imu"], 10)
+    ok = (z > 0.15) & (t >= sig["t_air"]) & (t <= sig["t_cmd"][-1]) & (np.abs(sig["imu"]) < 40)
+    full = ok & (np.interp(t, sig["t_cmd"], sig["cmd"]) >= 0.78 / M)
+    out = {"share_full": float(full.sum() / max(ok.sum(), 1))}
+    for key in ("model", "model_08"):
+        m = box(sig[key], 10)
+        for name, k in (("all", ok), ("full", full)):
+            out[f"{key}_{name}_rms"] = float(np.sqrt(np.mean((m[k] - imu[k]) ** 2)))
+            out[f"{key}_{name}_bias"] = float(np.mean(m[k] - imu[k]))
+    return out
+
+
+def fit_html(f: dict, cap: float) -> str:
+    rows = [{"m": f"cap {cap:.2f} N + spin-up + drag", **{k: f"{f['model_' + n]:.2f}".replace("+-", "-") for k, n in (
+        ("a", "all_rms"), ("ab", "all_bias"), ("f", "full_rms"), ("fb", "full_bias"))}},
+        {"m": "as in training (0.80 N)", **{k: f"{f['model_08_' + n]:.2f}" for k, n in (
+        ("a", "all_rms"), ("ab", "all_bias"), ("f", "full_rms"), ("fb", "full_bias"))}}]  # fmt: skip
+    cols = [("m", "sim model"), ("a", "RMS, airborne [m/s²]"), ("ab", "mean error, airborne [m/s²]"),
+            ("f", "RMS at full command [m/s²]"), ("fb", "mean error at full command [m/s²]")]  # fmt: skip
+    return ("<h2>How well the sim model fits</h2><p class='muted'>Model minus accelerometer, both averaged over 100 ms, "
+            f"while airborne (impacts excluded); full command is {100 * f['share_full']:.0f} % of that time. "
+            "A positive mean error means the model is stronger than the drone.</p>"
+            + fr.table_html(rows, cols, {"a", "ab", "f", "fb"}))  # fmt: skip
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("run", help="run folder, e.g. runs/2026-12-01/fixed_gain/deploy_..._success")
+    parser.add_argument("--cap", type=float, default=0.67, help="total thrust cap of the model [N] (default 0.67)")
     args = parser.parse_args()
     run = load_run(Path(args.run).resolve())
     sig = signals(run)
-    f1, (f2, st) = fig_time(run, sig), fig_scatter(sig)
+    sig["model"], sig["model_08"] = model_acc(run, sig, args.cap), model_acc(run, sig, 0.8)
+    fit = fit_stats(sig)
+    f1, (f2, st) = fig_time(run, sig, args.cap), fig_scatter(sig)
     full = st["med"][-1] if st["mid"] and st["mid"][-1] > 17 else float("nan")
     run_href = "../" + str(Path(args.run).resolve().relative_to(ROOT / "runs")) + ".html"  # run names contain dots
     body = (
@@ -218,6 +299,7 @@ def main() -> None:
         "fast flight and starts hidden: click it in the legend, or use “smoothed” (accelerometer: 100 ms average; "
         f"mocap: second derivative of a quadratic fitted to the positions within ±{1000 * MOCAP_HALF_WINDOW:.0f} ms). "
         "Drag a range to zoom, double-click to reset.</p>"
+        + fit_html(fit, args.cap)
         + fr.fig_div(f1)
         + "<h2>Command vs. achieved, quasi-steady samples</h2>"
         f"<p class='muted'>Airborne accelerometer samples where the command changed by less than 0.5 m/s² over the previous "
