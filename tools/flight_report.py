@@ -228,7 +228,12 @@ def drone_geometry(pos: np.ndarray, rot: np.ndarray, thrust_frac: float) -> tupl
 
 
 def add_drone_slider(fig: go.Figure, run: Run) -> None:
-    """A drone model (arms, heading, thrust axis) that a time slider moves along the path."""
+    """A drone model (arms, heading, thrust axis) that a time slider moves along the path.
+
+    The poses are not stored as Plotly frames (one full copy of four traces per slider step, most
+    of the page's size). Instead the per-step state goes into ``layout.meta.drone`` and DRONE_JS
+    computes the drone geometry in the browser when the slider moves.
+    """
     s = run.steps
     stride = max(1, int(np.ceil(len(s) / 750)))  # at most ~750 slider positions
     idx = list(range(0, len(s), stride))
@@ -254,35 +259,42 @@ def add_drone_slider(fig: go.Figure, run: Run) -> None:
                          line=dict(color=SERIES[6], width=7), hoverinfo="skip"),
         ]  # fmt: skip
 
-    def readout(i: int) -> list[dict]:
+    def readout(i: int) -> str:
         r = s.iloc[i]
-        text = (f"t {r.t:.2f} s · speed {r.speed:.2f} m/s · z {r.pos_z:.2f} m · "
+        return (f"t {r.t:.2f} s · speed {r.speed:.2f} m/s · z {r.pos_z:.2f} m · "
                 f"gates passed {int(r.n_gates_passed)} · roll {r.roll_deg:.0f}° pitch {r.pitch_deg:.0f}° yaw {r.yaw_deg:.0f}°"
                 + (f" · thrust cmd {thrust[i]:.2f} N" if np.isfinite(thrust[i]) else ""))  # fmt: skip
-        return [dict(text=text, xref="paper", yref="paper", x=0, y=1.0, xanchor="left", yanchor="bottom",
-                     showarrow=False, font=dict(size=12, color=TEXT))]  # fmt: skip
 
     for tr in traces(0):
         fig.add_trace(tr)
-    ids = list(range(first, first + 4))
-    names = [f"{s.t.iloc[i]:.2f}" for i in idx]
-    fig.frames = [go.Frame(name=n, data=traces(i), traces=ids, layout=dict(annotations=readout(i)))
-                  for n, i in zip(names, idx)]  # fmt: skip
-    anim = dict(mode="immediate", frame=dict(duration=0, redraw=True), transition=dict(duration=0))
-    play = dict(mode="immediate", fromcurrent=True, frame=dict(duration=1000 * float(s.t.iloc[idx[1]] - s.t.iloc[idx[0]]) if len(idx) > 1 else 40, redraw=True), transition=dict(duration=0))
+    sub = s.iloc[idx]
+
+    def col(values, digits: int) -> list:
+        return [None if not np.isfinite(v) else round(float(v), digits) for v in values]
+
+    drone = dict(
+        traces=list(range(first, first + 4)), arm=ARM, thrust_len=THRUST_LEN, thrust_cap=t_cap,
+        dt=float(np.median(np.diff(sub.t))) if len(idx) > 1 else 0.04,
+        t=col(sub.t, 3), x=col(sub.pos_x, 4), y=col(sub.pos_y, 4), z=col(sub.pos_z, 4),
+        qx=col(sub.quat_x, 4), qy=col(sub.quat_y, 4), qz=col(sub.quat_z, 4), qw=col(sub.quat_w, 4),
+        thrust=col(thrust[idx], 3), speed=col(sub.speed, 2), gates=[int(g) for g in sub.n_gates_passed],
+        roll=col(sub.roll_deg, 0), pitch=col(sub.pitch_deg, 0), yaw=col(sub.yaw_deg, 0),
+    )  # fmt: skip
     fig.update_layout(
-        annotations=readout(0),
+        meta=dict(drone=drone),
+        annotations=[dict(text=readout(0), xref="paper", yref="paper", x=0, y=1.0, xanchor="left", yanchor="bottom",
+                          showarrow=False, font=dict(size=12, color=TEXT))],
         sliders=[dict(
             active=0, x=0.1, len=0.9, y=0, yanchor="top", pad=dict(t=20, b=10),
             currentvalue=dict(prefix="t = ", suffix=" s", font=dict(size=13, color=TEXT), xanchor="left"),
-            font=dict(color="rgba(0,0,0,0)"), ticklen=0, minorticklen=0,  # one tick per frame: hide labels
-            steps=[dict(method="animate", label=n, args=[[n], anim]) for n in names],
+            font=dict(color="rgba(0,0,0,0)"), ticklen=0, minorticklen=0,  # one tick per step: hide labels
+            steps=[dict(method="skip", label=f"{t:.2f}", args=[]) for t in sub.t],  # DRONE_JS moves the drone
         )],
         updatemenus=[dict(
             type="buttons", direction="left", x=0, y=0, xanchor="left", yanchor="top", pad=dict(t=45, r=10),
             showactive=False,
-            buttons=[dict(label="▶ play", method="animate", args=[None, play]),
-                     dict(label="❚❚ pause", method="animate", args=[[None], anim])],
+            buttons=[dict(label="▶ play", method="skip", args=["play"]),
+                     dict(label="❚❚ pause", method="skip", args=["pause"])],
         )],
     )  # fmt: skip
 
@@ -468,24 +480,71 @@ def fig_timeseries(run: Run) -> go.Figure:
 # ----------------------------------------------------------------------------------- run page
 SYNC_JS = """<script>
 (function () {
+  // Drone slider of the 3D view (data in layout.meta.drone, see add_drone_slider) and its link to
+  // the time series: the slider time is the violet cursor line; clicking a series moves the slider.
   const f3 = document.getElementById("fig3d"), ts = document.getElementById("figts");
-  if (!f3 || !ts || !f3.on || !ts.on) return;
-  function cursor(t) {
-    if (!isFinite(t)) return;
-    const i = (ts.layout.shapes || []).findIndex(s => s.name === "cursor");
-    if (i < 0) return;
-    Plotly.relayout(ts, {[`shapes[${i}].x0`]: t, [`shapes[${i}].x1`]: t});
+  if (!f3 || !f3.on || !f3.layout.meta || !f3.layout.meta.drone) return;
+  const D = f3.layout.meta.drone, n = D.t.length, d = D.arm / Math.SQRT2;
+  const f = (v, k) => (v === null || v === undefined) ? "–" : v.toFixed(k);
+  let current = 0, timer = null, busy = false, pending = null;
+  function geometry(i) {
+    const x = D.qx[i], y = D.qy[i], z = D.qz[i], w = D.qw[i], p = [D.x[i], D.y[i], D.z[i]];
+    const R = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+               [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+               [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]];
+    const world = b => b === null ? [null, null, null] : [0, 1, 2].map(r => p[r] + R[r][0] * b[0] + R[r][1] * b[1] + R[r][2] * b[2]);
+    const frac = D.thrust[i] === null ? 0.5 : Math.max(D.thrust[i] / D.thrust_cap, 0.02);
+    const lines = [[[d, d, 0], [-d, -d, 0], null, [d, -d, 0], [-d, d, 0]],
+                   [[0, 0, 0], [1.4 * D.arm, 0, 0]], [[0, 0, 0], [0, 0, D.thrust_len * frac]]].map(l => l.map(world));
+    const xs = [[p[0]]].concat(lines.map(l => l.map(q => q[0])));
+    const ys = [[p[1]]].concat(lines.map(l => l.map(q => q[1])));
+    const zs = [[p[2]]].concat(lines.map(l => l.map(q => q[2])));
+    return {x: xs, y: ys, z: zs};
   }
-  f3.on("plotly_sliderchange", e => cursor(parseFloat(e.step.label)));
-  f3.on("plotly_animatingframe", e => cursor(parseFloat(e.name)));
-  const times = (f3.layout.sliders || [{steps: []}])[0].steps.map(s => s.label);
-  ts.on("plotly_click", e => {
-    if (!e.points || !e.points.length || !times.length) return;
-    const t = e.points[0].x;
-    let best = times[0];
-    for (const n of times) if (Math.abs(parseFloat(n) - t) < Math.abs(parseFloat(best) - t)) best = n;
-    Plotly.animate(f3, [best], {mode: "immediate", frame: {duration: 0, redraw: true}, transition: {duration: 0}});
-    cursor(parseFloat(best));
+  function readout(i) {
+    return `t ${f(D.t[i], 2)} s · speed ${f(D.speed[i], 2)} m/s · z ${f(D.z[i], 2)} m · gates passed ${D.gates[i]} · ` +
+      `roll ${f(D.roll[i], 0)}° pitch ${f(D.pitch[i], 0)}° yaw ${f(D.yaw[i], 0)}°` +
+      (D.thrust[i] === null ? "" : ` · thrust cmd ${f(D.thrust[i], 2)} N`);
+  }
+  function cursor(t) {
+    if (!ts || !ts.layout) return;
+    const k = (ts.layout.shapes || []).findIndex(s => s.name === "cursor");
+    if (k >= 0) Plotly.relayout(ts, {[`shapes[${k}].x0`]: t, [`shapes[${k}].x1`]: t});
+  }
+  function show(i, moveSlider) {
+    // coalesce updates: while one redraw runs, keep only the latest request
+    if (busy) { pending = [i, moveSlider]; return; }
+    busy = true; current = i;
+    const layout = {"annotations[0].text": readout(i)};
+    if (moveSlider) layout["sliders[0].active"] = i;
+    Promise.resolve(Plotly.update(f3, geometry(i), layout, D.traces)).then(() => {
+      cursor(D.t[i]);
+      busy = false;
+      if (pending) { const [j, m] = pending; pending = null; show(j, m); }
+    });
+  }
+  function nearest(t) {
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (D.t[mid] < t) lo = mid; else hi = mid; }
+    return Math.abs(D.t[lo] - t) <= Math.abs(D.t[hi] - t) ? lo : hi;
+  }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  f3.on("plotly_sliderchange", e => { stop(); if (e.slider && e.slider.active !== current) show(e.slider.active, false); });
+  f3.on("plotly_buttonclicked", e => {
+    const what = e.button && e.button.args && e.button.args[0];
+    stop();
+    if (what !== "play") return;
+    if (current >= n - 1) current = 0;
+    const t0 = performance.now(), i0 = current;
+    timer = setInterval(() => {  // real time; skips poses when drawing is slower than the log
+      const i = Math.min(n - 1, nearest(D.t[i0] + (performance.now() - t0) / 1000));
+      if (i !== current) show(i, true);
+      if (i >= n - 1) stop();
+    }, 40);
+  });
+  if (ts && ts.on) ts.on("plotly_click", e => {
+    if (!e.points || !e.points.length) return;
+    stop(); show(nearest(e.points[0].x), true);
   });
 })();
 </script>"""

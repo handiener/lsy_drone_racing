@@ -14,6 +14,8 @@ changing the plots, reloading the page in the browser is enough.
 from __future__ import annotations
 
 import argparse
+import email.utils
+import gzip
 import html
 import importlib
 import sys
@@ -123,14 +125,24 @@ class Builder:
                         print(f"rebuilt {target.relative_to(self.out)} ({time.time() - start:.1f} s)", flush=True)
 
 
+COMPRESS = {".html", ".js", ".css", ".json", ".svg", ".txt"}
+LONG_CACHE = {"plotly.min.js"}  # versioned by the pixi environment; no need to revalidate every page view
+
+
 def handler(builder: Builder) -> type[SimpleHTTPRequestHandler]:
+    gz_cache: dict[tuple[str, float], bytes] = {}  # (file, mtime) -> gzip body
+    gz_lock = threading.Lock()
+
     class Handler(SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # keep-alive: fewer connections through an SSH / VS Code tunnel
+
         def __init__(self, *args, **kwargs) -> None:
             super().__init__(*args, directory=str(builder.out), **kwargs)
 
         def do_GET(self) -> None:
+            url_path = urlparse(self.path).path
             try:
-                builder.ensure(urlparse(self.path).path)
+                builder.ensure(url_path)
             except Exception:
                 body = f"<h1>Report failed</h1><pre>{html.escape(traceback.format_exc())}</pre>".encode()
                 self.send_response(500)
@@ -140,10 +152,54 @@ def handler(builder: Builder) -> type[SimpleHTTPRequestHandler]:
                 self.wfile.write(body)
                 traceback.print_exc()
                 return
-            super().do_GET()
+            self.cache_control = "public, max-age=604800" if Path(url_path).name in LONG_CACHE else "no-cache"
+            if not self.send_gzip(url_path):
+                super().do_GET()
+
+        def send_gzip(self, url_path: str) -> bool:
+            """Serve a text file gzip-compressed (cached in memory per mtime); False to fall back."""
+            if "gzip" not in self.headers.get("Accept-Encoding", ""):
+                return False
+            path = Path(self.translate_path(url_path))
+            if path.is_dir():
+                if not url_path.endswith("/"):
+                    return False  # let the base class redirect to the slash URL
+                path = path / "index.html"
+            if path.suffix not in COMPRESS or not path.is_file():
+                return False
+            mtime = path.stat().st_mtime
+            since = self.headers.get("If-Modified-Since")
+            if since:
+                try:
+                    if int(mtime) <= email.utils.parsedate_to_datetime(since).timestamp():
+                        self.send_response(304)
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return True
+                except (TypeError, ValueError, IndexError, OverflowError):
+                    pass
+            key = (str(path), mtime)
+            with gz_lock:
+                body = gz_cache.get(key)
+            if body is None:
+                body = gzip.compress(path.read_bytes(), compresslevel=6)
+                with gz_lock:
+                    for k in [k for k in gz_cache if k[0] == key[0]]:
+                        del gz_cache[k]  # drop older versions of this file
+                    gz_cache[key] = body
+            self.send_response(200)
+            self.send_header("Content-Type", self.guess_type(str(path)))
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Last-Modified", self.date_time_string(int(mtime)))
+            self.end_headers()
+            self.wfile.write(body)
+            return True
 
         def end_headers(self) -> None:
-            self.send_header("Cache-Control", "no-cache")  # always revalidate, so a reload shows changes
+            # pages: always revalidate, so a reload shows changes (cheap: 304 when unchanged)
+            self.send_header("Cache-Control", getattr(self, "cache_control", "no-cache"))
             super().end_headers()
 
         def log_message(self, fmt: str, *args) -> None:
