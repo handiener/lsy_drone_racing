@@ -8,8 +8,9 @@
 
 Time column `t` is in seconds since the first control step, on the host monotonic clock.
 Onboard samples carry the firmware clock (`t_onboard_ms`) and the host receive time; they are
-mapped to the host clock with a constant offset taken from the fastest-arriving samples, so the
-radio latency jitter does not end up in the plots.
+mapped to the host clock with a linear clock model (offset + rate, see `fit_clock`) through the
+fastest-arriving samples, so neither the radio latency jitter nor the ~0.8 ms/s rate difference
+between the two clocks ends up in the plots.
 """
 
 from __future__ import annotations
@@ -224,6 +225,63 @@ def _events(steps: pd.DataFrame, other: list[dict], track: dict, t0: int | None)
     return pd.DataFrame(rows, columns=["t", "kind", "label", "step", "x", "y", "z", "detail"]).sort_values("t", ignore_index=True)
 
 
+CLOCK_WINDOW_MS = 2000  # window for the fastest-packet envelope of the clock fit
+CLOCK_MIN_WINDOWS = 3  # fewer windows: constant offset only
+
+
+def fit_clock(t_onboard_ms: np.ndarray, t_host_ns: np.ndarray) -> tuple[float, float, float, dict]:
+    """Linear map from the firmware clock to the host clock: host_ns = onboard_ms * 1e6 + a + b * (onboard_ms - ref).
+
+    Each sample arrives some radio/queue latency after it was taken, so host receive time minus
+    onboard time is the clock offset plus a latency >= 0. The fastest packet (1st percentile) of every
+    CLOCK_WINDOW_MS window traces the offset; a line through those points also takes out the clock
+    rate difference (on 1 Dec ~0.8 ms per second of flight, linear to 0.1 ms). Windows whose
+    fastest packet sits more than 2 ms above the line (a congested stretch) are dropped and the line
+    refitted. Short logs, and logs whose firmware counter jumps back (reboot), get a constant offset.
+    Returns (a [ns], b [ns per ms = ppm], ref [ms], stats).
+    """
+    t = np.asarray(t_onboard_ms, float)
+    lag = np.asarray(t_host_ns, float) - t * 1e6
+    ref = float(t.min())
+    const = (float(np.percentile(lag, 1)), 0.0, ref)
+    restart = bool((np.diff(t) < -1000).any())
+    edges = np.arange(t.min(), t.max() + CLOCK_WINDOW_MS, CLOCK_WINDOW_MS)
+    windows = [m for lo, hi in zip(edges[:-1], edges[1:]) if (m := (t >= lo) & (t < hi)).sum() >= 20]
+    centres = np.array([np.median(t[m]) for m in windows])
+    if restart or len(windows) < CLOCK_MIN_WINDOWS:
+        a, b, ref = const
+        model, resid = ("constant (counter restart)" if restart else "constant (short log)"), np.array([0.0])
+    else:
+        # Two passes: the drift within a window (1.6 ms per 2 s on 1 Dec) would pull its fastest
+        # packet towards one end; the second pass takes the percentiles on the detrended lag.
+        b = 0.0
+        for _ in range(2):
+            detrended = lag - b * (t - ref)
+            lows = np.array([np.percentile(detrended[m], 1) for m in windows])
+            keep = np.ones(len(windows), bool)
+            for _ in range(3):  # drop congested windows (fastest packet > 2 ms above the line)
+                b1, a = np.polyfit(centres[keep] - ref, lows[keep], 1)
+                resid = lows - (a + b1 * (centres - ref))
+                new = resid < 2e6
+                if (new == keep).all() or new.sum() < CLOCK_MIN_WINDOWS:
+                    break
+                keep = new
+            b += b1
+        resid = resid[keep]
+        model = "linear"
+    latency_ms = (lag - (a + b * (t - ref))) / 1e6
+    stats = {
+        "model": model,
+        "rate_ppm": float(b),
+        "rate_drift_ms": float(b * (t.max() - t.min()) / 1e6),  # corrected by the linear model
+        "fit_residual_ms": float(np.abs(resid).max() / 1e6),
+        "windows": int(len(windows)),
+        "radio_latency_ms_median": float(np.median(latency_ms)),
+        "radio_latency_ms_p99": float(np.percentile(latency_ms, 99)),
+    }
+    return float(a), float(b), ref, stats
+
+
 def _onboard_table(path: Path, t0: int | None) -> tuple[pd.DataFrame, dict]:
     """Firmware log blocks merged into one table on the firmware clock, mapped to host time."""
     if not path.exists():
@@ -236,14 +294,9 @@ def _onboard_table(path: Path, t0: int | None) -> tuple[pd.DataFrame, dict]:
     )
     # Blocks arrive as separate packets; collapse them onto their firmware time stamps.
     table = raw.groupby("t_onboard_ms", sort=True).agg("first").reset_index()
-    # The firmware ms counter may wrap or restart (reboot); keep it monotonic for the offset fit.
-    lag_ns = raw["t_host_ns"] - raw["t_onboard_ms"] * 1_000_000
-    offset = float(np.percentile(lag_ns, 1))  # fastest packets: smallest radio + queue latency
-    latency_ms = (lag_ns - offset) / 1e6
-    # Drift check: offset estimated on the first vs. the last fifth of the log.
-    n = len(lag_ns)
-    drift_ms = (np.percentile(lag_ns[-n // 5 :], 1) - np.percentile(lag_ns[: n // 5], 1)) / 1e6 if n >= 50 else float("nan")
-    host_ns = table["t_onboard_ms"] * 1_000_000 + offset
+    a, b, ref, clock = fit_clock(raw["t_onboard_ms"].to_numpy(), raw["t_host_ns"].to_numpy())
+    t_on = table["t_onboard_ms"].to_numpy(float)
+    host_ns = pd.Series(t_on * 1e6 + a + b * (t_on - ref), index=table.index)
     base = t0 if t0 is not None else host_ns.iloc[0]
     table.insert(0, "t", (host_ns - base) / 1e9)
     table = table.drop(columns=["t_host_ns"])
@@ -260,11 +313,6 @@ def _onboard_table(path: Path, t0: int | None) -> tuple[pd.DataFrame, dict]:
     acc = [c for c in ("acc.x", "acc.y", "acc.z") if c in table]
     if len(acc) == 3:
         table["acc_norm_g"] = np.linalg.norm(table[acc].to_numpy(dtype=float), axis=1)
-    clock = {
-        "radio_latency_ms_median": float(np.median(latency_ms)),
-        "radio_latency_ms_p99": float(np.percentile(latency_ms, 99)),
-        "offset_drift_ms": float(drift_ms),
-    }
     return table, clock
 
 

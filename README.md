@@ -74,8 +74,11 @@ run = load_run("runs/2026-12-01/fixed_gain/deploy_20261201T103607.979340Z_succes
 run.steps, run.onboard, run.events, run.track
 ```
 
-Onboard samples are mapped to the host clock with a constant offset taken from the fastest
-packets, so onboard and mocap attitude line up within 10 ms. `stabilizer.pitch` has the legacy
+Onboard samples are mapped to the host clock with a linear clock model (offset and rate) fitted
+through the fastest packets of every 2 s window (`flightlog.fit_clock`). The two clocks run about
+0.8 ms per second apart (on 1 Dec; linear to 0.1 ms), which a single offset would leave in as up
+to ±11 ms at the ends of a 40 s flight. Onboard and mocap attitude line up within a few ms.
+`pixi run test` checks the clock fit on a synthetic drifting clock. `stabilizer.pitch` has the legacy
 Crazyflie sign and is flipped (`stab_pitch_deg`). The firmware runs yaw in angle mode, so the
 `yaw_rate_deg_s` of `attitude_command_sent` is an absolute yaw setpoint (`cmd_yaw_deg`). The
 logged `action` is the controller's output (roll, pitch, yaw in rad, collective thrust in N),

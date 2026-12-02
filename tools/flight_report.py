@@ -573,10 +573,10 @@ def run_page(run: Run, day_href: str, js: str) -> str:
     ]  # fmt: skip
     if run.clock:
         c = run.clock
-        drift = c["offset_drift_ms"]
         fields.append(("Onboard clock", f"radio latency median {c['radio_latency_ms_median']:.1f} ms, "
-                       f"p99 {c['radio_latency_ms_p99']:.1f} ms"
-                       + ("" if np.isnan(drift) else f"; offset drift over the log {drift:.1f} ms")))  # fmt: skip
+                       f"p99 {c['radio_latency_ms_p99']:.1f} ms; clock model {c['model']}: rate difference "
+                       f"{c['rate_ppm']:.0f} ppm ({c['rate_drift_ms']:.1f} ms over the log, corrected), "
+                       f"fit residual {c['fit_residual_ms']:.1f} ms"))  # fmt: skip
     info = "<table>" + "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in fields) + "</table>"
     ev_rows = [{"t": f"{e.t:.2f}", "kind": html.escape(e.kind), "label": html.escape(str(e.label))} for e in run.events.itertuples()]
     events = "<div class='events'>" + table_html(ev_rows, [("t", "t [s]"), ("kind", "kind"), ("label", "event")], {"t"}) + "</div>"
