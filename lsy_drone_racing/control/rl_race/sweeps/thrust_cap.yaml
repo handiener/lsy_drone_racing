@@ -22,26 +22,21 @@ command:
   - -m
   - lsy_drone_racing.control.rl_race.sweep
 parameters:
-  seed:
-    values: [1, 2, 3]
+  # Seed inside the experiment so the grid runs seed 1 of every variant first (few free GPUs).
   experiment:
     values:
-      - name: cap_dist_firmware_cap
-        thrust_cap: true
-        cap_range: [0.62, 0.70]
-        cap_mode: firmware
-      - name: cap_065_firmware_cap
-        thrust_cap: true
-        cap_range: [0.65, 0.65]
-        cap_mode: firmware
-      - name: cap_dist_default_clip
-        thrust_cap: true
-        cap_range: [0.62, 0.70]
-        cap_mode: clip
-      - name: cap_065_default_clip
-        thrust_cap: true
-        cap_range: [0.65, 0.65]
-        cap_mode: clip
+      - {name: cap_dist_firmware_cap, seed: 1, thrust_cap: true, cap_range: [0.62, 0.70], cap_mode: firmware}
+      - {name: cap_065_firmware_cap, seed: 1, thrust_cap: true, cap_range: [0.65, 0.65], cap_mode: firmware}
+      - {name: cap_dist_default_clip, seed: 1, thrust_cap: true, cap_range: [0.62, 0.70], cap_mode: clip}
+      - {name: cap_065_default_clip, seed: 1, thrust_cap: true, cap_range: [0.65, 0.65], cap_mode: clip}
+      - {name: cap_dist_firmware_cap, seed: 2, thrust_cap: true, cap_range: [0.62, 0.70], cap_mode: firmware}
+      - {name: cap_065_firmware_cap, seed: 2, thrust_cap: true, cap_range: [0.65, 0.65], cap_mode: firmware}
+      - {name: cap_dist_default_clip, seed: 2, thrust_cap: true, cap_range: [0.62, 0.70], cap_mode: clip}
+      - {name: cap_065_default_clip, seed: 2, thrust_cap: true, cap_range: [0.65, 0.65], cap_mode: clip}
+      - {name: cap_dist_firmware_cap, seed: 3, thrust_cap: true, cap_range: [0.62, 0.70], cap_mode: firmware}
+      - {name: cap_065_firmware_cap, seed: 3, thrust_cap: true, cap_range: [0.65, 0.65], cap_mode: firmware}
+      - {name: cap_dist_default_clip, seed: 3, thrust_cap: true, cap_range: [0.62, 0.70], cap_mode: clip}
+      - {name: cap_065_default_clip, seed: 3, thrust_cap: true, cap_range: [0.65, 0.65], cap_mode: clip}
   config: {value: real_track.toml}
   track_bounds: {value: true}
   max_episode_steps: {value: 2000}
