@@ -23,7 +23,7 @@ reports finished, and the environment flies its return-to-start and landing, as 
 | Maneuver | What it does | What it identifies |
 | --- | --- | --- |
 | `staircase` | One open-loop level burn per collective in `step_levels` (0.30-0.80 N), up to 0.8 s. Climbing burns start 0.3 m below hover, sinking burns 0.3 m above. A burn ends after 0.4 m, or at 1.8 m/s up / 1.2 m/s down. The order is shuffled per cycle | Thrust vs. command over the whole range (the jump test only had full thrust), and its battery dependence. Rise and fall at every level |
-| `prbs` | 6 s PID hold plus a pseudo-random ±0.08 N collective offset that switches every 1-4 steps | Motor dynamics and delay near hover, with a known, broadband input |
+| `prbs` | 6 s PID hold plus a pseudo-random ±0.08 N collective offset that switches every 1-4 steps | Motor dynamics and lag near hover, with a known, broadband input (see [Lag estimation](#lag-estimation-when-it-happens-and-what-it-changes)) |
 | `doublets` | Open-loop +A, −A, 0 (0.2 s each), roll and pitch at 10/20/30°, collective = hover / cos A; yaw ±45° | Attitude response and torque around hover; the onboard attitude loop |
 | `sat_doublets` | Level burn at 0.72 N for 0.1 s, then a 20° roll or pitch doublet at that collective (0.12 s each) | Torque authority while the motors saturate: the firmware takes the excess off all motors, which the sim does not do |
 | `dash` (off by default) | PID-tracked straight lines between `dash_a` and `dash_b` at 1/2/3 m/s (trapezoid, 3 m/s²), alternating direction | Horizontal drag (tilt needed to hold speed) |
@@ -88,6 +88,45 @@ the line height and tilt up to 28°.
 
 The logged accelerometer is low-pass filtered in the firmware (30 Hz, ~8 ms delay). Filter the
 model the same way before comparing timing.
+
+## Lag estimation: when it happens and what it changes
+
+**When:** the controller does not estimate any lag in flight. It only plays inputs with known
+times. The lags are estimated afterwards, from the recording (`--record`) and the onboard log
+(`--onboard_log`), by an analysis script that still has to be written. Four lags are measured
+separately, each with its own maneuvers:
+
+| Lag | From → to | Estimated from | Clock | 1 Dec estimate |
+| --- | --- | --- | --- | --- |
+| Radio + firmware | host command sent → onboard `ctrlMel.cmd_thrust` | all maneuvers, best `prbs` (many edges): fit the time shift between the two signals | host vs. onboard: needs the per-window clock offset¹ | 0–5 ms |
+| Motor + propeller | onboard thrust command / motor PWM → onboard accelerometer | `staircase` edges (step response at every thrust level, rise and fall) and `prbs` (fit time constant + pure delay) | onboard only | 63 % at ~45 ms, same as crazyflow |
+| Attitude loop | host roll/pitch/yaw command → onboard `stabilizer.*` attitude | `doublets`, `sat_doublets` | host vs. onboard¹ | not measured yet |
+| Mocap age | real motion → pose at the host | any rotation, best `doublets`: mocap body rates vs. onboard gyro | host vs. onboard¹ | ~5–10 ms |
+
+¹ `flightlog.load_run` still maps the onboard log with one offset per flight, which drifted by up to
+25 ms on 1 Dec. It must use an offset re-estimated in windows of a few seconds before these lags
+are fitted. Onboard-only lags (motor + propeller) do not need it. Timing on the accelerometer
+must include its 30 Hz firmware filter (~8 ms).
+
+**What it changes in the future:**
+
+- **Training simulator, pure delay.** Radio + firmware + mocap age is the delay the simulator
+  does not have: on 1 Dec about 5–15 ms, under one 20 ms control step. The measured value (and its
+  spread across drones and packs) sets the randomization range of an action or observation delay
+  in training. At 500 Hz physics, the delay can be applied in 2 ms sub-steps, not just whole 20 ms
+  control steps.
+- **Training simulator, motor model.** If the motor + propeller response matches crazyflow's
+  spin-up and spin-down (`rotor_dyn_coef`) at every thrust level, as at full thrust on 1 Dec, the
+  rotor model stays. If not, those coefficients are refitted from the staircase edges.
+- **Training simulator, attitude loop.** If the onboard attitude follows commands more slowly than
+  the simulated attitude controller, the simulator's attitude gains are tuned to match the doublets.
+- **Residual thrust model.** The thrust model is fitted on quasi-steady data (the staircase
+  plateaus) with the command and acceleration taken from the same (onboard) clock. With the
+  measured motor lag, the samples right after a command change can either be dropped or modelled.
+  Otherwise lag shows up as a fake thrust error.
+- **Flight-log tools.** The model curves on the acceleration pages already include the
+  accelerometer filter. Once the clock offset is windowed, host commands and onboard data line up
+  to within a few ms on all report pages.
 
 ## Parameters
 
