@@ -33,7 +33,9 @@ The sequence (attitude interface, 50 Hz; see ``docs/sys_id.md``):
    flies its return-to-start and landing.
 
 Every control step records the phase and the maneuver label (``deployment_diagnostics``), so the
-analysis can cut the recording into maneuvers. Parameters come from the ``[sysid]`` table of the
+analysis can cut the recording into maneuvers. Nothing is estimated in flight: the lags (radio +
+firmware, motor + propeller, attitude loop, mocap age) are fitted afterwards from the recording and
+the onboard log, see "Lag estimation" in ``docs/sys_id.md``. Parameters come from the ``[sysid]`` table of the
 config (``config/sysid.toml``).
 """
 
