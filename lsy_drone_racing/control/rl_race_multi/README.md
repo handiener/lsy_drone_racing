@@ -126,7 +126,14 @@ Ranking cannot make stationary flight profitable. Crashes are charged once,
 rewards stop after the learner ends, and the hard deadline is not bootstrapped.
 Opponent failure alone gives no win bonus. The two Solo rewards are unchanged.
 
-On Solo → Multi transfer, weights are retained. The actor and critic receive
+On entering Multi, the learner's pre-tanh action std is reset to
+`--multi_initial_std=0.25`, including resumed Multi runs. Only the std output
+columns are reset; means, recurrent features and normalizer are retained, and
+std remains learnable. Use `--multi_initial_std=None` to inherit the saved std,
+or a larger value to increase initial exploration. Solo stages and frozen
+opponents are unaffected.
+
+The actor and critic receive
 normalized opponent features multiplied by a gain that increases linearly from
 0 to 1 over `--opponent_input_ramp_iterations=512` actor PPO iterations, after
 critic-only warmup. Set 0 for immediate full input. Rollout and PPO loss use the

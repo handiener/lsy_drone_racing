@@ -661,8 +661,10 @@ def test_official_full_race_env_cannot_accidentally_feed_invalid_ppo_samples():
         ppo.train(env, num_timesteps=4)
 
 
+@pytest.mark.parametrize("source_stage", ["race", "multi"])
+@pytest.mark.parametrize("initial_std", [0.25, 0.4, None])
 def test_warm_resume_retains_global_progress_but_starts_new_rollouts(
-    tmp_path, monkeypatch, capsys: pytest.CaptureFixture[str]
+    tmp_path, monkeypatch, capsys: pytest.CaptureFixture[str], source_stage, initial_std
 ):
     import wandb
 
@@ -670,14 +672,15 @@ def test_warm_resume_retains_global_progress_but_starts_new_rollouts(
     from lsy_drone_racing.control.rl_race_multi import train as training
     from lsy_drone_racing.control.rl_race_multi.env_wrapper.actions import ActionConfig
 
-    config, _, params = model()
+    config, nets, params = model()
     env_record = asdict(EnvConfig(hidden_size=8, action=ActionConfig(80, 80, 70)))
     solo = tmp_path / "solo.pkl"
     source = tmp_path / "source.pkl"
     checkpoint.save(params, solo, network=config.metadata(), env=env_record, stage="race", steps=90)
     checkpoint.save(
-        params, source, network=config.metadata(), env=env_record, stage="multi", steps=100
+        params, source, network=config.metadata(), env=env_record, stage=source_stage, steps=100
     )
+    source_bytes = source.read_bytes()
     monkeypatch.setattr(wandb, "run", None)
 
     class FakeMulti:
@@ -690,11 +693,22 @@ def test_warm_resume_retains_global_progress_but_starts_new_rollouts(
     monkeypatch.setattr(training, "MultiRaceEnv", FakeMulti)
 
     def ppo(**kwargs):
-        for a, b in zip(jax.tree.leaves(params[1]), jax.tree.leaves(kwargs["restore_params"][1])):
-            np.testing.assert_array_equal(a, b)
-        kwargs["policy_params_fn"](4, None, params)
+        restored = kwargs["restore_params"]
+        obs = jnp.ones((2, 57))
+        carry = zeros((2,), 8)
+        _, before = nets.policy_network.apply(params[0], params[1], obs, carry)
+        _, after = nets.policy_network.apply(restored[0], restored[1], obs, carry)
+        np.testing.assert_array_equal(before[..., :4], after[..., :4])
+        if initial_std is None:
+            for a, b in zip(jax.tree.leaves(params), jax.tree.leaves(restored), strict=True):
+                np.testing.assert_array_equal(a, b)
+        else:
+            np.testing.assert_allclose(
+                nets.parametric_action_distribution.create_dist(after).scale, initial_std, atol=1e-7
+            )
+        kwargs["policy_params_fn"](4, None, restored)
         kwargs["progress_fn"](4, {"training/total_loss": 1.0})
-        return None, params, {}
+        return None, restored, {}
 
     monkeypatch.setattr(training.ppo, "train", ppo)
     monkeypatch.setattr(evaluation, "evaluate", lambda *args, **kwargs: {})
@@ -717,10 +731,13 @@ def test_warm_resume_retains_global_progress_but_starts_new_rollouts(
             multi_steps=4,
             eval_every_steps=4,
             snapshot_interval=1,
+            **({} if initial_std == 0.25 else dict(multi_initial_std=initial_std)),
         )
     )
     result = checkpoint.load(output / "checkpoints/multi_final.pkl")
     assert result["steps"] == 104
+    assert source.read_bytes() == source_bytes
+    assert result["metadata"]["settings"]["multi_initial_std"] == initial_std
     assert json.loads((output / "settings.json").read_text())["resume_from_steps"] == 100
     terminal = capsys.readouterr().out
     assert "training/total_loss" not in terminal

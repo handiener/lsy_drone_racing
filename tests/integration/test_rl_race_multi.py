@@ -33,7 +33,14 @@ from lsy_drone_racing.utils import load_config, load_controller
 @pytest.fixture(scope="module")
 def trained(tmp_path_factory):
     root = tmp_path_factory.mktemp("recurrent_e2e")
-    run = train(config_file=str(RL_DIR / "configs/smoke.yaml"), output_root=str(root), device="cpu")
+    weights = root / "empty_fixed_weights"
+    weights.mkdir()
+    run = train(
+        config_file=str(RL_DIR / "configs/smoke.yaml"),
+        output_root=str(root),
+        device="cpu",
+        league_weights=str(weights),
+    )
     return Path(run)
 
 
@@ -100,6 +107,7 @@ def test_real_three_stage_smoke_and_league_snapshots(trained):
     assert solo["network"] == multi["network"]
     assert solo["env"]["multi_reward"] is None
     assert multi["env"]["multi_reward"]["mode"] == "competitive_sparse"
+    assert multi["metadata"]["settings"]["multi_initial_std"] == 0.25
     schedule = multi["metadata"]["opponent_input_schedule"]
     assert schedule == dict(ramp_iterations=512, actor_iterations=2, gain=2 / 512)
     assert multi["league"]["solo_fraction"] >= 0.25
@@ -161,8 +169,21 @@ def test_multi_resume_does_not_reset_learned_opponent_inputs(trained, saved_sche
         assert initial["metadata"]["opponent_input_schedule"]["gain"] == 2 / 512
     else:
         assert progress["gain"] == 1
-    for expected, actual in zip(jax.tree.leaves(actor), jax.tree.leaves(result["params"][1])):
+    for (path, expected), actual in zip(
+        jax.tree_util.tree_flatten_with_path(actor)[0],
+        jax.tree.leaves(result["params"][1]),
+        strict=True,
+    ):
+        if getattr(path[-2], "key", None) == "output":
+            expected, actual = expected[..., :4], actual[..., :4]
         np.testing.assert_array_equal(actual, expected)
+    nets = network_from_metadata(result["network"]).factory()(57, 4)
+    _, logits = nets.policy_network.apply(
+        result["params"][0], result["params"][1], jnp.ones((2, 57)), zeros((2,), 8)
+    )
+    np.testing.assert_allclose(
+        nets.parametric_action_distribution.create_dist(logits).scale, 0.25, atol=1e-7
+    )
 
 
 @pytest.mark.integration

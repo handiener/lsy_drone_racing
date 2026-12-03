@@ -1,11 +1,13 @@
 """Independent actor/critic LSTMs and a single shared inference contract."""
 
+import math
 from dataclasses import dataclass
 from typing import Any
 
 import flax.linen as nn
 import jax
 import jax.numpy as jnp
+from flax.core import FrozenDict, freeze, unfreeze
 
 
 def zeros(batch: tuple[int, ...], hidden: int) -> tuple[jax.Array, jax.Array]:
@@ -15,6 +17,34 @@ def zeros(batch: tuple[int, ...], hidden: int) -> tuple[jax.Array, jax.Array]:
 
 def reset_carry(carry: Any, done: jax.Array) -> Any:
     return jax.tree.map(lambda x: jnp.where(done[..., None], 0.0, x), carry)
+
+
+def reset_policy_std(params: Any, std: float, noise_scale: float = 1.0) -> Any:
+    """Set initial pre-tanh std without changing means, recurrence, critic or normalizer.
+
+    Only the actor's std output columns are reset. They remain trainable, so this
+    sets an initialization rather than a persistent exploration floor.
+    """
+    if not math.isfinite(noise_scale) or noise_scale <= 0:
+        raise ValueError("noise_scale must be positive and finite")
+    target = std / noise_scale - 0.001  # Brax: (softplus(logit) + 0.001) * noise_scale.
+    if not math.isfinite(std) or target <= 0:
+        raise ValueError("Initial std must be finite and exceed 0.001 * noise_scale")
+    original = params[1]
+    actor = unfreeze(original)
+    output = actor["params"]["output"]
+    if (
+        output["kernel"].ndim != 2
+        or output["kernel"].shape[-1] != 8
+        or output["bias"].shape != (8,)
+    ):
+        raise ValueError("Expected a four-action mean/std recurrent actor head")
+    # Stable inverse softplus, including large configured std values.
+    logit = target + math.log(-math.expm1(-target))
+    output["kernel"] = jnp.asarray(output["kernel"]).at[..., 4:].set(0)
+    output["bias"] = jnp.asarray(output["bias"]).at[4:].set(logit)
+    actor = freeze(actor) if isinstance(original, FrozenDict) else actor
+    return params[0], actor, params[2]
 
 
 def normalize(obs: jax.Array, stats: Any) -> jax.Array:

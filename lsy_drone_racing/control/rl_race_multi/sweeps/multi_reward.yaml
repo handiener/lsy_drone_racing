@@ -40,6 +40,7 @@ parameters:
   learning_rate: {value: 0.0003}
   policy_lr_after_switch: {value: 0.00005}
   entropy_cost: {value: 0.001}
+  multi_initial_std: {value: 0.25}
   discounting: {value: 0.99}
   warmup_iterations: {value: 0}
   lr_decay_to: {value: 1.0}

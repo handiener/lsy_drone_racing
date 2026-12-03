@@ -602,6 +602,13 @@ def test_selected_solo_stages_and_fixed_budget_do_not_start_multi(
 
     def ppo(**kwargs):
         calls.append(kwargs["num_timesteps"])
+        if "restore_params" in kwargs:
+            for a, b in zip(
+                jax.tree.leaves(model["params"][1]),
+                jax.tree.leaves(kwargs["restore_params"][1]),
+                strict=True,
+            ):
+                np.testing.assert_array_equal(a, b)
         for step in [4, 8]:
             kwargs["policy_params_fn"](step, None, model["params"])
             kwargs["progress_fn"](

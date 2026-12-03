@@ -24,7 +24,7 @@ from .env_wrapper.observations import ObsConfig
 from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from .env_wrapper.starts import StartConfig
 from .league import League
-from .network import NetworkConfig, OpponentInputSchedule
+from .network import NetworkConfig, OpponentInputSchedule, reset_policy_std
 from .optim import iteration_updates, lr_at_step, separate_lr
 
 RL_DIR = Path(__file__).resolve().parent
@@ -196,6 +196,7 @@ def _train(
     multi_reward: str = "competitive_sparse",
     multi_reward_overrides: dict | None = None,
     opponent_input_ramp_iterations: int = 512,
+    multi_initial_std: float | None = 0.25,
     roll_limit_deg: float = 80.0,
     pitch_limit_deg: float = 80.0,
     yaw_limit_deg: float = 70.0,
@@ -309,6 +310,10 @@ def _train(
         raise ValueError("Invalid learning-rate warmup/decay")
     if opponent_input_ramp_iterations < 0:
         raise ValueError("opponent_input_ramp_iterations must be nonnegative")
+    if multi_initial_std is not None and (
+        not math.isfinite(multi_initial_std) or multi_initial_std <= 0.001 * noise_scale
+    ):
+        raise ValueError("multi_initial_std must be finite and exceed 0.001 * noise_scale")
     order = ["pretrain", "race", "multi"]
     if start_stage not in order or end_stage not in order:
         raise ValueError("Invalid start_stage/end_stage")
@@ -435,6 +440,13 @@ def _train(
     try:
         for stage in stages:
             dense = stage == "pretrain"
+            if stage == "multi" and params is not None and multi_initial_std is not None:
+                params = reset_policy_std(params, multi_initial_std, noise_scale)
+                print(
+                    f"[multi] Initial pre-tanh std reset to {multi_initial_std:g}; "
+                    "action means retained, std remains trainable",
+                    flush=True,
+                )
             reward = rewards.RewardConfig(
                 gate=race_gate,
                 lap=race_lap,
