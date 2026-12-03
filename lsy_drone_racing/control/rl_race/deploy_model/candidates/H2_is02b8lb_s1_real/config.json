@@ -36,7 +36,7 @@
   },
   "freq": 50,
   "source": {
-    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/stronger sim to real finetune/is02b8lb_s1_stronger_s22_rerun_20261202_1450",
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/stronger sim to real finetune/is02b8lb_s1_stronger_s22_final",
     "stage": "race",
     "checkpoint": "final"
   }

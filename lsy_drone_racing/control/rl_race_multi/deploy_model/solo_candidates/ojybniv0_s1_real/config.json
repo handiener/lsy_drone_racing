@@ -33,7 +33,7 @@
   "freq": 50,
   "solo": true,
   "source": {
-    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/ojybniv0_s1_stronger_s22_rerun_20261202_1450",
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/ojybniv0_s1_stronger_s22_final",
     "stage": "race",
     "checkpoint": "final"
   }
