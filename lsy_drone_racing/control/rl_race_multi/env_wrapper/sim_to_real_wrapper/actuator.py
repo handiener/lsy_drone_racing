@@ -8,8 +8,6 @@ from typing import Any
 
 import jax.numpy as jnp
 
-from .prior import REFERENCE_VOLTAGE
-
 VOLTAGE_THRUST_CURVE = (
     -0.014058926705279723,
     0.04265273261724981,
@@ -19,25 +17,15 @@ VOLTAGE_THRUST_CURVE = (
 MIN_COMPENSATED_FORCE = 0.02136263065537499
 
 
-def available_thrust(reference: Any, voltage: Any, slope: Any, charge: Any, fade: Any) -> Any:
-    """Total reachable thrust in N; the reference is the loaded 3.2 V plateau."""
-    return jnp.clip(
-        reference + slope * (voltage - REFERENCE_VOLTAGE) - fade * charge,
-        0.50,
-        jnp.maximum(0.70, reference),
-    )
+def scale_to_collective_capacity(force: Any, voltage: Any, reference: Any) -> Any:
+    """Apply the measured aggregate force envelope at the loaded battery voltage.
 
-
-def limit_motor_forces(force: Any, total_limit: Any, motor_scale: Any) -> Any:
-    """Apply a common force-space reduction before the rotor ODE, retaining torque headroom.
-
-    This is an output-capacity approximation, not a second actor command scaling.
-    It preserves motor force differences until a lower bound is reached.
+    This output-side correction uses the sum of the four physical forces after
+    firmware allocation. A stronger motor can still provide differential torque.
     """
-    health = motor_scale / jnp.mean(motor_scale, axis=-1, keepdims=True)
-    maximum = total_limit / 4 * health
-    reduction = jnp.maximum(jnp.max(force - maximum, axis=-1, keepdims=True), 0.0)
-    return jnp.clip(force - reduction, 0.0, maximum)
+    ceiling = jnp.clip(reference + 0.235 * (voltage - 3.15), 0.50, 0.82)
+    total = jnp.sum(force, axis=-1, keepdims=True)
+    return force * jnp.minimum(1.0, ceiling / jnp.maximum(total, 1e-8))
 
 
 def voltage_to_motor_force(voltage: Any, coefficients: Any = VOLTAGE_THRUST_CURVE) -> Any:

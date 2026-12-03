@@ -19,6 +19,7 @@ Usage::
 from __future__ import annotations
 
 import json
+import math
 import pickle
 import sys
 import time
@@ -38,7 +39,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig
-from lsy_drone_racing.control.rl_race.network import NetworkConfig
+from lsy_drone_racing.control.rl_race.network import NetworkConfig, reset_policy_std
 from lsy_drone_racing.control.rl_race.optim import iteration_updates, lr_schedules, separate_lr
 
 RL_DIR = Path(__file__).resolve().parent
@@ -191,6 +192,8 @@ def train(
     wandb_project: str | None = None,
     wandb_entity: str | None = None,
     wandb_group: str | None = None,
+    initial_std: float | None = None,
+    sim_to_real_gate_margin: float = 0.015,
 ) -> str:
     """Run the staged training and return the run directory."""
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
@@ -201,6 +204,7 @@ def train(
         sim_to_real_inference_delay_ms,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
         nominal_final_prob=sim_to_real_nominal_final_prob,
+        gate_margin=sim_to_real_gate_margin if sim_to_real != "none" else 0.0,
     )
     if eval_every_steps <= 0:
         raise ValueError("eval_every_steps must be positive")
@@ -216,6 +220,11 @@ def train(
         raise ValueError("start_stage must be pretrain, race or anneal")
     if start_stage != "pretrain" and start_params is None:
         raise ValueError(f"start_stage={start_stage} needs start_params")
+    if initial_std is not None:
+        if start_params is None:
+            raise ValueError("initial_std requires start_params")
+        if not math.isfinite(initial_std) or initial_std <= 0.001 * noise_scale:
+            raise ValueError("initial_std must be finite and exceed 0.001 * noise_scale")
     if start_stage == "anneal" and anneal_steps <= 0:
         raise ValueError("start_stage=anneal needs anneal_steps > 0")
     if activation not in ACTIVATIONS:
@@ -271,6 +280,9 @@ def train(
     }
     step_offset = start_step
     params = load_params(start_params) if start_params else None
+    if initial_std is not None:
+        params = reset_policy_std(params, initial_std, noise_scale)
+        print(f"Initial pre-tanh std reset to {initial_std:g}", flush=True)
     stage_log: list[dict[str, Any]] = []
     stages = {"pretrain": ["pretrain", "race"], "race": ["race"], "anneal": []}[start_stage]
     if anneal_steps > 0:

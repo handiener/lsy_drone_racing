@@ -87,6 +87,7 @@ class RaceEnv(Env):
         config = load_config(self.config_path)
         config.sim.render = False
         self.freq = int(config.env.freq)
+        profile = self.cfg.sim_to_real
         core = VecDroneRaceEnv(
             num_envs=self.n_envs,
             freq=config.env.freq,
@@ -99,12 +100,11 @@ class RaceEnv(Env):
             seed=seed,
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,
+            gate_margin=profile.gate_margin if profile.preset != "none" else 0.0,
         )
         # Resets are done here (with path starts), not by the core.
         core.settings = core.settings.replace(autoreset=False)
-        self._s2r = (
-            SimToReal(core, self.cfg.sim_to_real) if self.cfg.sim_to_real.preset != "none" else None
-        )
+        self._s2r = SimToReal(core, profile) if profile.preset != "none" else None
         core._step = core.build_step_fn()
         self._core = core
         self._template = core.data

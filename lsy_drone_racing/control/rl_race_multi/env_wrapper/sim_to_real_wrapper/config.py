@@ -3,12 +3,14 @@
 from dataclasses import dataclass, replace
 from math import isfinite
 
+from .prior import VERSION
+
 PRESETS = ("none", "realistic_mix")
 
 
 @dataclass(frozen=True)
 class SimToRealConfig:
-    """Current physics, nominal sampling schedule and training-only boundary margins."""
+    """Current physics, nominal sampling schedule and training-only margins."""
 
     preset: str = "none"
     nominal_prob: float = 0.10
@@ -16,13 +18,17 @@ class SimToRealConfig:
     boundary_margin_xy: tuple[float, float] | None = (0.10, 0.08)
     nominal_decay_steps: int = 0
     nominal_final_prob: float = 0.0
-    version: str = "calibrated_v5"
+    version: str = VERSION
+    gate_margin: float = 0.0
 
     def __post_init__(self) -> None:
         """Validate the single supported model and bounded probabilities."""
         if self.preset not in PRESETS:
             raise ValueError(f"Unknown sim-to-real preset: {self.preset}")
-        if self.version != "calibrated_v5":
+        if self.version == "calibrated_v5":
+            # Old run configs keep loading through the current plant.
+            object.__setattr__(self, "version", VERSION)
+        elif self.version != VERSION:
             raise ValueError("Only the current sim-to-real model is supported")
         if not isinstance(self.nominal_decay_steps, int) or self.nominal_decay_steps < 0:
             raise ValueError("nominal_decay_steps must be a nonnegative integer")
@@ -30,6 +36,8 @@ class SimToRealConfig:
             raise ValueError("Nominal probabilities must lie in [0, 1]")
         if self.inference_delay_ms is not None and not 0 <= self.inference_delay_ms <= 26:
             raise ValueError("inference_delay_ms must lie in [0, 26]")
+        if not 0 <= self.gate_margin < 0.20:
+            raise ValueError("gate_margin must lie in [0, 0.20) metres")
         if self.boundary_margin_xy is not None:
             margin = tuple(self.boundary_margin_xy)
             if len(margin) != 2 or any(not isfinite(x) or x < 0 for x in margin):
@@ -44,7 +52,7 @@ class SimToRealConfig:
     def for_evaluation(
         self, preset: str | None = None, nominal_prob: float | None = None
     ) -> "SimToRealConfig":
-        """Restore official XY bounds and disable the training sampling schedule."""
+        """Restore official bounds and gate geometry, and disable the training schedule."""
         if self.nominal_decay_steps and nominal_prob is None:
             nominal_prob = 0.0
         if preset == "none" and self.preset == "realistic_mix":
@@ -54,6 +62,7 @@ class SimToRealConfig:
                 nominal_decay_steps=0,
                 nominal_final_prob=0.0,
                 boundary_margin_xy=(0.0, 0.0),
+                gate_margin=0.0,
             )
         return replace(
             self,
@@ -62,4 +71,5 @@ class SimToRealConfig:
             nominal_decay_steps=0,
             nominal_final_prob=0.0,
             boundary_margin_xy=(0.0, 0.0),
+            gate_margin=0.0,
         )

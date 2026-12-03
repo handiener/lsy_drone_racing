@@ -7,12 +7,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+import jax
+import numpy as np
 import pytest
 import wandb
 
 from lsy_drone_racing.control.rl_race import finetune_sim_to_real as finetune
 from lsy_drone_racing.control.rl_race import train as training
-from lsy_drone_racing.control.rl_race.network import NetworkConfig
+from lsy_drone_racing.control.rl_race.network import NetworkConfig, reset_policy_std
 
 
 @pytest.mark.parametrize(
@@ -64,6 +66,7 @@ def test_selected_model_keeps_problem_and_final_stage(
     options = calls[0]
     assert options["start_params"] == str(checkpoint)
     assert options["start_stage"] == "race" and options["continue_race"]
+    assert options["initial_std"] == 0.25
     assert options["reference_path"] == reference
     assert options["roll_limit_deg"] == options["pitch_limit_deg"] == tilt
     assert options["race_time"] == 0.025
@@ -77,6 +80,7 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["sim_to_real_inference_delay_ms"] == 2.0
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
+    assert options["sim_to_real_gate_margin"] == 0.015
     assert options["run_name"] == "selected_model_s2_stronger_s22"
     assert Path(options["output_root"]).name == "stronger sim to real finetune"
     assert options["anneal_steps"] == 0
@@ -91,6 +95,22 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert evaluations[0]["sim_to_real"] == "none"
     assert evaluations[0]["report_name"] == "nominal"
     assert exports[0]["destination"] == str(tmp_path / "fine_tuned/exported")
+
+
+def test_initial_std_preserves_mlp_mean_with_scaled_distribution():
+    network = NetworkConfig((16,), (16,), noise_scale=1.5)
+    nets = network.factory()(5, 4)
+    actor = nets.policy_network.init(jax.random.PRNGKey(1))
+    critic = nets.value_network.init(jax.random.PRNGKey(2))
+    observations = jax.random.normal(jax.random.PRNGKey(3), (3, 5))
+    original = nets.policy_network.apply(None, actor, observations)
+    _, changed, saved_critic = reset_policy_std((None, actor, critic), 0.25, 1.5)
+    logits = nets.policy_network.apply(None, changed, observations)
+    assert saved_critic is critic
+    np.testing.assert_array_equal(original[..., :4], logits[..., :4])
+    np.testing.assert_allclose(
+        nets.parametric_action_distribution.create_dist(logits).scale, 0.25, atol=1e-7
+    )
 
 
 def test_race_continuation_restores_critic_and_installs_mixture(

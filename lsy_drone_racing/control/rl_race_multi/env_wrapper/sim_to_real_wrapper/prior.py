@@ -1,8 +1,8 @@
 """One physical reference with bounded variation; no discrete failure-conditioned centers.
 
-Force limits are anchored to the supplied eight jump tests. Other uncertainties are
-engineering ranges, not additional identified hardware parameters. Fixed coefficients
-are drawn once per episode; voltage, load, charge and correlated noise evolve in flight.
+The motor-output calibration and battery ranges use the jump and SysID logs. Effective
+angular inertia models the observed roll/pitch response without assigning the residual
+to a specific motor. Parameters are fixed per episode; voltage and load evolve in flight.
 """
 
 from typing import Any
@@ -10,16 +10,14 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 
-VERSION = "calibrated_v5"
-REFERENCE_VOLTAGE = 3.2  # Loaded voltage, not open-circuit/pre-burn voltage.
+VERSION = "calibrated_v6"
 
 # name: (center, standard deviation, lower bound, upper bound, vector width)
 # Rise/fall entries multiply Crazyflow's existing rotor ODE, not its time constants.
 GROUPS = {
     "actuator": {
-        "force_limit": (0.65, 0.015, 0.60, 0.70, 1),
-        "capacity_slope": (0.20, 0.025, 0.14, 0.26, 1),  # N / V
-        "gain": (0.94, 0.045, 0.85, 1.03, 1),
+        "gain": (0.97, 0.025, 0.91, 1.03, 1),
+        "collective_reference": (0.66, 0.025, 0.61, 0.71, 1),
         "gamma": (1.0, 0.025, 0.94, 1.06, 1),
         "motor_scale": (1.0, 0.025, 0.94, 1.06, 4),
         "rate": (0.95, 0.05, 0.82, 1.08, 1),
@@ -27,16 +25,19 @@ GROUPS = {
         "decel_scale": (0.98, 0.07, 0.82, 1.14, 1),
     },
     "battery": {
-        "voltage": (3.55, 0.10, 3.30, 3.80, 1),
-        "resistance": (0.55, 0.05, 0.42, 0.68, 1),  # Effective V / normalized load.
+        "voltage": (3.87, 0.13, 3.61, 4.13, 1),
+        "resistance": (0.82, 0.26, 0.30, 1.34, 1),  # Effective V / normalized load.
     },
     "mechanics": {
-        "inertia": (1.05, 0.09, 0.85, 1.27, 3),
+        "mass_scale": (1.08, 0.04, 1.00, 1.16, 1),
+        "roll_pitch_inertia": (2.00, 0.25, 1.50, 2.50, 2),
+        "yaw_inertia": (1.05, 0.09, 0.85, 1.25, 1),
         "com": (0.0, 0.0006, -0.0015, 0.0015, 3),
         "com_turn": (0.0, 0.00025, -0.0006, 0.0006, 3),
     },
     "sensing": {
-        "tau": (0.020, 0.005, 0.008, 0.032, 1),
+        "tau": (0.075, 0.012, 0.051, 0.099, 1),
+        "rate_age_s": (0.012, 0.003, 0.006, 0.018, 1),
         "observation_age_s": (0.008, 0.002, 0.003, 0.013, 1),
         "controller_bias": (0.0, 0.005, -0.012, 0.012, 3),
         "turn_bias": (0.0, 0.015, -0.035, 0.035, 3),
@@ -51,8 +52,7 @@ GROUPS = {
 
 # Identical coefficients for every perturbed episode; states still evolve with flight.
 FIXED = {
-    "discharge": 0.002,  # V / accumulated normalized-load seconds.
-    "capacity_fade": 0.0004,  # N / accumulated normalized-load seconds.
+    "discharge": 0.003,  # V / accumulated normalized-load seconds.
     "drop_prob": 0.0003,  # Per 20 ms, an optional small intermittent residual.
     "drop_size": 0.04,
     "idle_force": 0.0,  # The actuator already enforces the firmware's PWM idle floor.
@@ -75,7 +75,7 @@ def sample_parameters(sample: dict, key: Any) -> dict:
                 enabled.shape + tail,
             )
             value = center + std * noise
-            default = sample.get(name, jnp.full_like(value, 0.8 if name == "force_limit" else 0))
+            default = sample.get(name, jnp.zeros_like(value))
             result[name] = jnp.where(
                 enabled.reshape(enabled.shape + (1,) * len(tail)), value, default
             )
@@ -98,6 +98,7 @@ def sample_episode(enabled: Any, key: Any, inference_ticks: int) -> dict:
         rate=one,
         tau=zero,
         gain=one,
+        collective_reference=zero + 0.8,
         gamma=one,
         motor_scale=jnp.ones(shape + (4,)),
         voltage=zero + 4.0,
@@ -105,7 +106,9 @@ def sample_episode(enabled: Any, key: Any, inference_ticks: int) -> dict:
         discharge=zero,
         com=vector,
         com_turn=vector,
-        inertia=jnp.ones(shape + (3,)),
+        mass_scale=one,
+        roll_pitch_inertia=jnp.ones(shape + (2,)),
+        yaw_inertia=one,
         gust_std=zero,
         com_noise_std=zero,
         wake_coefficient=zero,
@@ -124,10 +127,8 @@ def sample_episode(enabled: Any, key: Any, inference_ticks: int) -> dict:
         decel_scale=one,
         idle_force=zero,
         observation_age_s=zero,
+        rate_age_s=zero,
         drag_scale=jnp.ones(shape + (3,)),
         controller_noise_std=zero,
-        force_limit=zero + 0.8,
-        capacity_slope=zero,
-        capacity_fade=zero,
     )
     return sample_parameters(sample, key)

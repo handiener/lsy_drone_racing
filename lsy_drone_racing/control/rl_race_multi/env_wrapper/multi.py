@@ -109,6 +109,7 @@ class MultiRaceEnv(RaceEnv):
             seed=seed,
             max_episode_steps=cfg.max_episode_steps,
             device=device,
+            gate_margin=cfg.sim_to_real.gate_margin if cfg.sim_to_real.preset != "none" else 0.0,
         )
         self._core.settings = self._core.settings.replace(autoreset=False)
         self._s2r = (

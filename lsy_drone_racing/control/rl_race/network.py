@@ -6,6 +6,31 @@ from dataclasses import dataclass
 from typing import Any
 
 import jax
+import jax.numpy as jnp
+from flax.core import FrozenDict, freeze, unfreeze
+
+
+def reset_policy_std(params: Any, std: float, noise_scale: float = 1.0) -> Any:
+    """Initialize the Brax actor's std outputs while preserving its learned means."""
+    if not math.isfinite(noise_scale) or noise_scale <= 0:
+        raise ValueError("noise_scale must be positive and finite")
+    target = std / noise_scale - 0.001  # Brax uses (softplus(logit) + 0.001) * noise_scale.
+    if not math.isfinite(std) or target <= 0:
+        raise ValueError("Initial std must be finite and exceed 0.001 * noise_scale")
+    original = params[1]
+    actor = unfreeze(original)
+    layers = actor["params"]
+    output = layers[max(layers, key=lambda name: int(name.rsplit("_", 1)[-1]))]
+    if (
+        output["kernel"].ndim != 2
+        or output["kernel"].shape[-1] != 8
+        or output["bias"].shape != (8,)
+    ):
+        raise ValueError("Expected a four-action mean/std MLP head")
+    logit = target + math.log(-math.expm1(-target))
+    output["kernel"] = jnp.asarray(output["kernel"]).at[:, 4:].set(0)
+    output["bias"] = jnp.asarray(output["bias"]).at[4:].set(logit)
+    return params[0], freeze(actor) if isinstance(original, FrozenDict) else actor, params[2]
 
 
 def make_networks(

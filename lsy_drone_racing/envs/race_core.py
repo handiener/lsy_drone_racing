@@ -344,6 +344,7 @@ class RaceCoreEnv:
         seed: int | None = None,
         max_episode_steps: int = 1500,
         device: Literal["cpu", "gpu"] = "cpu",
+        gate_margin: float = 0.0,
     ):
         """Initialize the DroneRacingEnv.
 
@@ -361,6 +362,7 @@ class RaceCoreEnv:
             max_episode_steps: Maximum number of steps per episode. Needs to be tracked manually for
                 vectorized environments.
             device: Device used for the environment and the simulation.
+            gate_margin: Added inward width of each collision bar, in metres.
         """
         super().__init__()
         # 1) Sanitize args
@@ -391,7 +393,7 @@ class RaceCoreEnv:
             device=device,
             xml_path=Path(p) if (p := getattr(sim_config, "xml_path", None)) else None,
         )
-        self._load_track_into_sim(track)
+        self._load_track_into_sim(track, gate_margin)
         use_box_collision(self.sim, True)
 
         # 4) Create the environment data and settings
@@ -674,9 +676,15 @@ class RaceCoreEnv:
             insert_fn_before(self.sim.step_pipeline, "integration", disturbance_fn)
             self.sim.build_step_fn()
 
-    def _load_track_into_sim(self, track: ConfigDict):
+    def _load_track_into_sim(self, track: ConfigDict, gate_margin: float = 0.0):
         """Load the track into the simulation."""
         gate_spec = mujoco.MjSpec.from_file(str(self.gate_spec_path))
+        if gate_margin:
+            # Move the inner face while keeping the outer face and depth fixed.
+            for name, axis in (("left", 1), ("right", 1), ("bottom", 2), ("top", 2)):
+                bar = gate_spec.geom(f"col_{name}")
+                bar.pos[axis] -= np.sign(bar.pos[axis]) * gate_margin / 2
+                bar.size[axis] += gate_margin / 2
         obstacle_spec = mujoco.MjSpec.from_file(str(self.obstacle_spec_path))
         frame = self.sim.spec.worldbody.add_frame()
         n_gates, n_obstacles = len(track.gates), len(track.obstacles)

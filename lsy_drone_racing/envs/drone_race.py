@@ -122,6 +122,7 @@ class VecDroneRaceEnv(RaceCoreEnv, VectorEnv):
         seed: int = 1337,
         max_episode_steps: int = 1500,
         device: Literal["cpu", "gpu"] = "cpu",
+        gate_margin: float = 0.0,
     ):
         """Initialize the vectorized single-agent drone racing environment.
 
@@ -137,6 +138,7 @@ class VecDroneRaceEnv(RaceCoreEnv, VectorEnv):
             seed: Random seed.
             max_episode_steps: Maximum number of steps per episode.
             device: Device used for the environment and the simulation.
+            gate_margin: Added inward width of each collision bar, in metres.
         """
         super().__init__(
             n_envs=num_envs,
@@ -151,6 +153,7 @@ class VecDroneRaceEnv(RaceCoreEnv, VectorEnv):
             seed=seed,
             max_episode_steps=max_episode_steps,
             device=device,
+            gate_margin=gate_margin,
         )
         self.num_envs = num_envs
         self.single_action_space = build_action_space(

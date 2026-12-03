@@ -94,6 +94,7 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         value_layers=tuple(net["value_layers"]),
         activation=net["activation"],
         noise_scale=net["noise_scale"],
+        initial_std=0.25,
         run_name=f"{source_run.name}_stronger_s22",
         seed=22,
         output_root=str(
@@ -111,6 +112,7 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         sim_to_real_inference_delay_ms=18.0,
         sim_to_real_boundary_margin_x=0.10,
         sim_to_real_boundary_margin_y=0.08,
+        sim_to_real_gate_margin=0.015,
         intermediate_eval=False,
         multi_sim_to_real="realistic_mix",
         multi_sim_to_real_nominal_prob=0.10,
@@ -276,6 +278,8 @@ def _train(
     wandb_project: str | None = None,
     wandb_entity: str | None = None,
     wandb_group: str | None = None,
+    initial_std: float | None = None,
+    sim_to_real_gate_margin: float = 0.015,
 ) -> str:
     """Train the selected curriculum stages; unmet success gates never silently advance.
 
@@ -284,6 +288,7 @@ def _train(
     finetune_source selects a sparse run or checkpoint for mixed solo continuation,
     inheriting its problem and network. Use finetune_iterations or finetune_steps
     to override the default budget of at least 65,536 optimizer updates.
+    initial_std initializes exploration once when continuing a solo checkpoint.
     """
     settings = {k: v for k, v in locals().copy().items()}
     if finetune_steps is not None or finetune_iterations is not None:
@@ -296,6 +301,7 @@ def _train(
         sim_to_real_inference_delay_ms,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
         nominal_final_prob=sim_to_real_nominal_final_prob,
+        gate_margin=sim_to_real_gate_margin,
     )
     SimToRealConfig(
         multi_sim_to_real,
@@ -314,6 +320,10 @@ def _train(
         not math.isfinite(multi_initial_std) or multi_initial_std <= 0.001 * noise_scale
     ):
         raise ValueError("multi_initial_std must be finite and exceed 0.001 * noise_scale")
+    if initial_std is not None and (
+        not math.isfinite(initial_std) or initial_std <= 0.001 * noise_scale
+    ):
+        raise ValueError("initial_std must be finite and exceed 0.001 * noise_scale")
     order = ["pretrain", "race", "multi"]
     if start_stage not in order or end_stage not in order:
         raise ValueError("Invalid start_stage/end_stage")
@@ -335,6 +345,8 @@ def _train(
         raise ValueError("fixed_opponent_fraction must be in [0, 1]")
     if start_stage != "pretrain" and not start_params:
         raise ValueError("Stage resume requires start_params")
+    if initial_std is not None and (not start_params or start_stage == "multi"):
+        raise ValueError("initial_std requires a solo checkpoint continuation")
     if start_stage == "multi" and not solo_checkpoint:
         raise ValueError("Multi resume needs frozen solo_checkpoint")
     if not (0 <= switch_success <= 1 and 0 <= sparse_switch_success <= 1):
@@ -419,6 +431,9 @@ def _train(
         )
     loaded = checkpoint.load(start_params, network.metadata()) if start_params else None
     params = loaded["params"] if loaded else None
+    if initial_std is not None:
+        params = reset_policy_std(params, initial_std, noise_scale)
+        print(f"[{start_stage}] Initial pre-tanh std reset to {initial_std:g}", flush=True)
     source_stage = loaded["stage"] if loaded else None
     if (
         start_stage == "multi"
@@ -464,6 +479,7 @@ def _train(
                 inter_collision=inter_collision_penalty,
                 outcome=outcome_reward,
             )
+            profile = multi_sim_to_real if stage == "multi" else sim_to_real
             cfg = EnvConfig(
                 max_episode_steps=max_episode_steps,
                 hidden_size=hidden_size,
@@ -479,7 +495,7 @@ def _train(
                 reward=reward,
                 start=StartConfig(official_prob=1.0 if stage == "multi" else official_start_prob),
                 sim_to_real=SimToRealConfig(
-                    multi_sim_to_real if stage == "multi" else sim_to_real,
+                    profile,
                     multi_sim_to_real_nominal_prob
                     if stage == "multi"
                     else sim_to_real_nominal_prob,
@@ -501,6 +517,7 @@ def _train(
                         else 0
                     ),
                     nominal_final_prob=0.0 if stage == "multi" else sim_to_real_nominal_final_prob,
+                    gate_margin=sim_to_real_gate_margin if profile != "none" else 0.0,
                 ),
                 multi_reward=competition if stage == "multi" else None,
             )

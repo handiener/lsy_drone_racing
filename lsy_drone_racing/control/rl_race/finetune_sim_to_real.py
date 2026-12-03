@@ -43,12 +43,15 @@ def run(
     final_eval_episodes: int = 1024,
     final_eval_seeds: tuple[int, ...] = (610000, 620000, 630000),
     final_eval_batch_size: int = 256,
+    initial_std: float | None = 0.25,
+    sim_to_real_gate_margin: float = 0.015,
 ) -> str:
     """Continue one selected model, keeping its problem and architecture settings.
 
     ``source`` is a run directory or one of its trusted ``checkpoints/*.pkl`` files.
     A directory uses its final evaluation's stage, or the latest available final stage.
-    Optimizer/rollout state starts fresh; the actor, critic and normalizer are restored.
+    The action means, critic and normalizer are restored, with fresh optimizer state
+    and exploration std initialized to ``initial_std``.
     Defaults use realistic_mix and 768 PPO iterations, 1.5x the previous 512.
     Final evaluation measures both the training mixture and ordinary simulation.
     The exported actor is stored inside the new run, leaving deployed weights untouched.
@@ -63,6 +66,7 @@ def run(
         sim_to_real_inference_delay_ms,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
         nominal_final_prob=sim_to_real_nominal_final_prob,
+        gate_margin=sim_to_real_gate_margin,
     )
     if sim_to_real == "none":
         raise ValueError("Fine-tuning needs a non-nominal sim-to-real preset")
@@ -150,6 +154,7 @@ def run(
         start_stage="race",
         continue_race=True,
         start_params=str(checkpoint),
+        initial_std=initial_std,
         start_step=0,
         race_steps=steps,
         anneal_steps=0,
@@ -160,6 +165,7 @@ def run(
         sim_to_real_inference_delay_ms=sim_to_real_inference_delay_ms,
         sim_to_real_boundary_margin_x=sim_to_real_boundary_margin_x,
         sim_to_real_boundary_margin_y=sim_to_real_boundary_margin_y,
+        sim_to_real_gate_margin=sim_to_real_gate_margin,
         num_envs=num_envs,
         batch_size=batch_size,
         num_minibatches=num_minibatches,

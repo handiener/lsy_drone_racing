@@ -63,6 +63,7 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["hidden_size"] == 8 and options["policy_layers"] == (16,)
     assert options["reference_path"] == "dynamic" and not options["reset_critic"]
     assert options["start_stage"] == options["end_stage"] == "race"
+    assert options["initial_std"] == 0.25
     assert options["sim_to_real"] == "realistic_mix" and not options["stop_on_success"]
     assert options["sim_to_real_nominal_prob"] == 0.5
     assert options["sim_to_real_nominal_decay_fraction"] == 0.75
@@ -71,6 +72,7 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["sim_to_real_inference_delay_ms"] == 18.0
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
+    assert options["sim_to_real_gate_margin"] == 0.015
     assert options["run_name"] == "selected_stronger_s22"
     assert Path(options["output_root"]).name == "stronger sim to real finetune"
     assert options["solo_config"] == str(source / "solo_track.toml")
@@ -231,18 +233,18 @@ def test_mixture_is_independent_per_drone_and_fixed_between_resets():
     nominal = ~np.asarray(state["enabled"])
     np.testing.assert_allclose(nominal.mean(axis=0), 0.1, atol=0.02)
     assert 0.005 < np.mean(nominal[:, 0] & nominal[:, 1]) < 0.02
-    assert np.any(state["force_limit"][:, 0] != state["force_limit"][:, 1])
+    assert np.any(state["voltage"][:, 0] != state["voltage"][:, 1])
     after = wrapper.update(state, raw, jnp.zeros(4096, bool), jax.random.PRNGKey(2))
-    for name in ("rate", "force_limit", "capacity_slope", "tau"):
+    for name in ("rate", "voltage", "resistance", "tau"):
         np.testing.assert_array_equal(after[name], state[name])
-    capacity = np.asarray(state["force_limit"])[~nominal]
-    assert np.all((capacity >= 0.60) & (capacity <= 0.70))
+    voltage = np.asarray(state["voltage"])[~nominal]
+    assert np.all((voltage >= 3.61) & (voltage <= 4.13))
 
 
 def test_filter_and_masked_reset_advance_exactly_once():
     wrapper = profile(2, probability=0)
     state = wrapper.update(None, raw_snapshot((2, 2)), jnp.ones(2, bool), jax.random.PRNGKey(0))
-    state.update(tau=jnp.full((2, 2), 0.04), observation_age_s=jnp.zeros((2, 2)))
+    state.update(tau=jnp.full((2, 2), 0.04), rate_age_s=jnp.zeros((2, 2)))
     expected = 0.0
     alpha = 1 - np.exp(-0.02 / 0.04)
     for t in range(1, 5):

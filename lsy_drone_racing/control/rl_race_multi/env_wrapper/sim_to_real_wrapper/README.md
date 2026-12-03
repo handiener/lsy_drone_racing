@@ -1,39 +1,29 @@
-# Sim-to-real wrapper: LSTM
+# Sim-to-real wrapper (LSTM)
 
-`realistic_mix` uses one physical reference (`calibrated_v5`) with bounded variation around it. Each training stack owns its implementation and runs independently.
+`realistic_mix` uses one calibrated physical model with episode-level uncertainty. The MLP and LSTM stacks own independent implementations.
 
-## Model
-
-The actor's action range and linear force-to-command mapping stay unchanged. Firmware allocation/voltage compensation is followed by a physical motor-capacity limit and Crazyflow's rotor dynamics.
-
-| Term | Current distribution or behavior |
+| Part | Current model |
 | --- | --- |
-| Maximum total thrust | Reference 0.65 N at **loaded 3.2 V**, standard deviation 0.015 N, truncated to 0.60–0.70 N |
-| Voltage-dependent capacity | Reference + 0.20 N/V × voltage difference; bounded to 0.50–0.70 N during flight |
-| Mid-throttle gain | Center 0.94, standard deviation 0.045, bounds 0.85–1.03; separate from capacity |
-| Motor response | Original rotor ODE with modest rise/fall variation near its nominal coefficients |
-| Execution delay | 18 ms in perturbed episodes, resolved at 500 Hz; zero in nominal episodes |
-| Observation | Small rate filtering, observation age, attitude and gyro biases |
-| Mechanics | Small COM offsets/drift and turn-dependent bias; inertia variation around nominal |
-| Flight disturbances | Small correlated forces, descent/turn-dependent lift loss and rare brief dropouts |
+| Thrust | Firmware voltage compensation and common PWM saturation. The physical motor curve has a small gain variation around 0.97. A measured total-force envelope scales all four forces together when needed. Its reference is 0.66 N at loaded 3.15 V, with slope 0.235 N/V and bounds of 0.50–0.82 N. |
+| Battery | Episode-fixed initial voltage and effective resistance, driven by current load and accumulated discharge. The discharge coefficient is 0.003 V per normalized-load second. |
+| Motors | Crazyflow's rotor ODE, small motor-to-motor gain differences and modest rise/fall variation. |
+| Angular response | Payload mass variation, a roll/pitch effective inertia multiplier centered at 2.0, and the original small COM offsets. The multiplier captures the attitude response observed in SysID. |
+| Observations | Separate pose and angular-rate ages. The rate filter is centered at a 75 ms time constant with 12 ms sample age. Command execution uses the configured 18 ms default at 500 Hz in perturbed episodes. |
+| Other disturbances | Existing rotor-wake approximation, correlated force noise, and rare brief force drops. |
 
-Capacity limits apply per motor, with a common reduction when allocation saturates. They preserve mid-throttle lift and reduce available collective thrust during aggressive attitude commands. Capacity is not a uniform 20% scaling of every action.
-
-`prior.py` groups uncertainty by actuator, battery, mechanics, sensing and disturbances. Parameters are sampled once per episode. Voltage, accumulated load, capacity fade and correlated noise evolve during flight. The discharge and capacity-fade coefficients are fixed at 0.002 V and 0.0004 N per accumulated normalized-load second, respectively; gain is not independently faded again. Nominal physics is preserved exactly apart from the shared training bounds and ground-failure rule.
-
-The supplied eight jump tests support a 0.61–0.66 N full-command plateau and near-simulator motor response. Other uncertainty ranges are engineering assumptions, not identified causes of the real crashes. Battery pack, mass and hardware condition are physical uncertainties; time of day is not an input.
+The full-command SysID burns measured about 0.52–0.77 N across batteries and airframes. Allowing a different response time for each motor did not improve held-out prediction. Inclined starts and measured battery state explain part of the lateral drift; the cf2 low-voltage drift direction remains unresolved.
 
 ## Training and evaluation
 
 Solo finetuning decreases nominal probability from **50% to 10%** over the first 75% of the budget, then holds 10%. Multi training uses a fixed **10% nominal / 90% perturbed** mixture, independently per drone. Existing episodes retain their sampled physics until reset.
 
-Training samples inward margins of 0–10 cm per X side and 0–8 cm per Y side; Z bounds and gate positions stay unchanged. Evaluation restores official XY bounds. Built-in curriculum/Multi training evaluation uses pure perturbations; nominal evaluation is separately available. Standalone Multi evaluation uses its saved mixture unless overridden with `--sim_to_real_nominal_prob=0`. Ground contact after takeoff ends the episode; post-impact motion is not a calibration target.
+Training samples inward margins of 0–10 cm per X side and 0–8 cm per Y side. The gate collision bars extend 1.5 cm inward on each edge (`--sim_to_real_gate_margin=0.015`), so a near-frame hit ends the flight before gate credit. This clearance applies throughout sim-to-real training, including nominal-physics episodes. Evaluation restores the official XY bounds and gate geometry. Built-in curriculum/Multi training evaluation uses pure perturbations; nominal evaluation is separately available. Standalone Multi evaluation uses its saved mixture unless overridden with `--sim_to_real_nominal_prob=0`.
 
 ```bash
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.train --finetune_source="path/to/raw_run"
 ```
 
-Defaults retain the source network, rewards and reference path, use seed 22 and 6,144 PPO iterations with the existing batch settings, and export the final actor under the run's `exported/`. Only the current implementation is included. Historical wrapper evaluation requires its Git revision; existing actors remain usable as finetune starting weights.
+Defaults retain the source network, rewards and reference path, use seed 22 and 6,144 PPO iterations with the existing batch settings, and export the final actor under the run's `exported/`. Existing actors remain usable as finetune starting weights. Saved v5 configurations load the current plant. Historical evaluation uses the corresponding Git revision.
 
 ## Original wrapper
 

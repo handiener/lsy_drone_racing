@@ -9,7 +9,7 @@ from crazyflow.utils import CORE_NDIM_KEY
 from flax.struct import dataclass, field
 from jax.scipy.spatial.transform import Rotation
 
-from .actuator import available_thrust, firmware_motor_map, limit_motor_forces
+from .actuator import firmware_motor_map, scale_to_collective_capacity
 
 
 @dataclass
@@ -21,6 +21,7 @@ class HardwareState:
     motor_scale: Any = field(metadata={CORE_NDIM_KEY: 1})
     gamma: Any = field(metadata={CORE_NDIM_KEY: 1})
     gain: Any = field(metadata={CORE_NDIM_KEY: 1})
+    collective_reference: Any = field(metadata={CORE_NDIM_KEY: 1})
     voltage: Any = field(metadata={CORE_NDIM_KEY: 1})
     v0: Any = field(metadata={CORE_NDIM_KEY: 1})
     resistance: Any = field(metadata={CORE_NDIM_KEY: 1})
@@ -48,9 +49,6 @@ class HardwareState:
     floor_hit: Any = field(metadata={CORE_NDIM_KEY: 1})
     floor_since_command: Any = field(metadata={CORE_NDIM_KEY: 1})
     idle_force: Any = field(metadata={CORE_NDIM_KEY: 1})
-    force_limit: Any = field(metadata={CORE_NDIM_KEY: 1})
-    capacity_slope: Any = field(metadata={CORE_NDIM_KEY: 1})
-    capacity_fade: Any = field(metadata={CORE_NDIM_KEY: 1})
 
 
 class RealisticPlant:
@@ -72,6 +70,7 @@ class RealisticPlant:
         self.n, self.d = core.data.sim_data.states.pos.shape[:2]
         self.shape = (self.n,) if single else (self.n, self.d)
         self.J = core.sim.default_data.params.J
+        self.mass = core.sim.default_data.params.mass
         self.rotor_base = core.sim.default_data.params.rotor_dyn_coef
         self.drag_base = core.sim.default_data.params.drag_matrix
         # A fixed execution age is sufficient here; recurrent memory still advances
@@ -97,6 +96,7 @@ class RealisticPlant:
                 motor_scale=jnp.ones((self.n, self.d, 4)),
                 gamma=scalar + 1,
                 gain=scalar + 1,
+                collective_reference=scalar + 0.8,
                 voltage=scalar + 4.0,
                 v0=scalar + 4.0,
                 resistance=scalar,
@@ -124,9 +124,6 @@ class RealisticPlant:
                 floor_hit=scalar.astype(bool),
                 floor_since_command=scalar.astype(bool),
                 idle_force=scalar,
-                force_limit=scalar + 0.8,
-                capacity_slope=scalar,
-                capacity_fade=scalar,
             )
             return sd.replace(plugins=dict(sd.plugins, realistic=plugin))
 
@@ -192,10 +189,7 @@ class RealisticPlant:
             force = jnp.maximum(mapped["motor_force"], p.idle_force)
             # Small residual curve/health uncertainty follows the identified cubic mapping.
             force = 0.2 * jnp.power(jnp.maximum(force / 0.2, 0), p.gamma) * p.gain * p.motor_scale
-            maximum = available_thrust(
-                p.force_limit, p.voltage, p.capacity_slope, p.charge, p.capacity_fade
-            )
-            force = limit_motor_forces(force, maximum, p.motor_scale)
+            force = scale_to_collective_capacity(force, p.voltage, p.collective_reference)
             p = p.replace(motor_force=force, motor_pwm=mapped["motor_pwm"])
             actual_ctrl = updated.controls.attitude
             actual_ctrl = actual_ctrl.replace(
@@ -226,7 +220,7 @@ class RealisticPlant:
             total = jnp.sum(motor, axis=-1, keepdims=True)
             load = jnp.power(jnp.maximum(total / 0.8, 0), 1.5)
             charge = p.charge + self.dt * load
-            vtarget = jnp.clip(p.v0 - p.resistance * load - p.discharge * charge, 2.7, 4.3)
+            vtarget = jnp.clip(p.v0 - p.resistance * load - p.discharge * charge, 2.55, 4.3)
             voltage = p.voltage + (1 - jnp.exp(-self.dt / 0.08)) * (vtarget - p.voltage)
             descent = jnp.maximum(-s.vel[..., 2:3], 0)
             flow = descent / (1 + jnp.linalg.norm(s.vel[..., :2], axis=-1, keepdims=True))
@@ -405,7 +399,8 @@ class RealisticPlant:
             if advance
             else previous
         )
-        observed_omega = (1 - fraction) * filtered + fraction * previous
+        rate_fraction = jnp.clip(sample["rate_age_s"] / 0.02, 0.0, 1.0)[..., None]
+        observed_omega = (1 - rate_fraction) * filtered + rate_fraction * previous
         if not advance and old is not None:
             observed_omega = old["omega"]
         fields["omega_filtered"] = jnp.where(mask[..., None], raw["ang_vel"], filtered)
@@ -436,6 +431,7 @@ class RealisticPlant:
         gain = state["gain"] * (1 - jnp.where(state["drop"] > 0, state["drop_size"], 0.0))
         plugin = p.replace(
             gain=plant(gain)[..., None],
+            collective_reference=plant(state["collective_reference"])[..., None],
             gamma=plant(state["gamma"])[..., None],
             motor_scale=plant(state["motor_scale"]),
             v0=plant(state["voltage"])[..., None],
@@ -458,13 +454,18 @@ class RealisticPlant:
             restitution=plant(state["restitution"])[..., None],
             friction=plant(state["friction"])[..., None],
             idle_force=plant(state["idle_force"])[..., None],
-            force_limit=plant(state["force_limit"])[..., None],
-            capacity_slope=plant(state["capacity_slope"])[..., None],
-            capacity_fade=plant(state["capacity_fade"])[..., None],
         )
-        scale = jnp.sqrt(plant(state["inertia"]))
+        axis_scale = jnp.concatenate(
+            (state["roll_pitch_inertia"], state["yaw_inertia"][..., None]), axis=-1
+        )
+        scale = jnp.sqrt(plant(axis_scale))
         J = self.J * scale[..., :, None] * scale[..., None, :]
         J = jnp.where(plant(state["enabled"])[..., None, None], J, sd.params.J)
+        mass = jnp.where(
+            plant(state["enabled"])[..., None],
+            self.mass * plant(state["mass_scale"])[..., None],
+            sd.params.mass,
+        )
         response = plant(state["rate"])
         accel = response * plant(state["accel_scale"])
         decel = response * plant(state["decel_scale"])
@@ -474,6 +475,7 @@ class RealisticPlant:
                 plugins=dict(sd.plugins, realistic=plugin),
                 params=sd.params.replace(
                     J=J,
+                    mass=mass,
                     J_inv=jnp.linalg.inv(J),
                     rotor_dyn_coef=self.rotor_base * coefficients,
                     drag_matrix=self.drag_base * plant(state["drag_scale"])[..., :, None],

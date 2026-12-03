@@ -105,7 +105,9 @@ def test_partial_autoreset_clears_only_finished_world_hardware(family: str):
             "resistance",
             "discharge",
             "com",
-            "inertia",
+            "roll_pitch_inertia",
+            "yaw_inertia",
+            "mass_scale",
             "inference_base_ticks",
             "controller_bias",
             "turn_bias",
@@ -335,7 +337,7 @@ def test_two_drone_realistic_jit_autoreset(tmp_path: Path):
         )
         after = jax.jit(env.step)(state.replace(pipeline_state=data), jnp.zeros((2, 4)))
         np.testing.assert_array_equal(after.done, [1.0, 0.0])
-        for name in ("voltage", "inertia", "motor_scale", "inference_base_ticks"):
+        for name in ("voltage", "roll_pitch_inertia", "motor_scale", "inference_base_ticks"):
             np.testing.assert_array_equal(after.info["sim_to_real"][name][1], profile[name][1])
         plugin = after.pipeline_state.sim_data.plugins["realistic"]
         assert plugin.command_queue.shape == (2, 2, 2, 4)
@@ -358,6 +360,7 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
     p = sd.plugins["realistic"].replace(
         firmware=jnp.array([1.0, 0.0, 1.0])[:, None, None],
         gain=jnp.array([1.0, 1.0, 1.1])[:, None, None],
+        collective_reference=jnp.full((3, 1, 1), 0.8),
         gamma=jnp.ones((3, 1, 1)),
         motor_scale=jnp.ones((3, 1, 4)),
         voltage=jnp.full((3, 1, 1), 4.0),
@@ -367,9 +370,6 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
         gyro_bias=jnp.zeros((3, 1, 3)),
         bias_load=jnp.zeros((3, 1, 1)),
         idle_force=jnp.zeros((3, 1, 1)),
-        force_limit=jnp.full((3, 1, 1), 0.65),
-        capacity_slope=jnp.zeros((3, 1, 1)),
-        capacity_fade=jnp.zeros((3, 1, 1)),
     )
     commands = jnp.array([[0.4, -0.3, 0.1, 0.09], [0.4, -0.3, 0.1, 0.09], [0.0, 0.0, 0.0, 0.8]])[
         :, None
@@ -392,7 +392,7 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
     assert np.min(target_force[0]) < MIN_COMPENSATED_FORCE * 0.8
     assert np.min(target_force[1]) >= MIN_COMPENSATED_FORCE - 1e-6
     assert np.max(target_force[1]) <= 0.2 + 1e-6
-    np.testing.assert_allclose(target_force[2], 0.65 / 4, atol=2e-6)
+    np.testing.assert_allclose(target_force[2], 0.82 / 4, atol=2e-6)
 
 
 def test_ground_training_guard_ignores_takeoff_but_includes_nominal_episodes(hardware_env: Any):
@@ -491,7 +491,11 @@ def test_fractional_observation_age_follows_fresh_filter_and_resets_independentl
 
     current = raw_snapshot(0.0, 0.0)
     state = wrapper.update(None, current, jnp.ones(2, bool), jax.random.PRNGKey(1))
-    state.update(tau=jnp.full(leading, 0.07), observation_age_s=jnp.full(leading, 0.01))
+    state.update(
+        tau=jnp.full(leading, 0.07),
+        observation_age_s=jnp.full(leading, 0.01),
+        rate_age_s=jnp.full(leading, 0.015),
+    )
     base = np.asarray(state["inference_base_ticks"])
     alpha = 1 - np.exp(-0.02 / 0.07)
     previous_filtered = 0.0
@@ -499,7 +503,7 @@ def test_fractional_observation_age_follows_fresh_filter_and_resets_independentl
         current = raw_snapshot(float(k), 1.0, negative_quat=k % 2 == 0)
         state = wrapper.update(state, current, jnp.zeros(2, bool), jax.random.PRNGKey(k + 1))
         expected_filtered = 1 - (1 - alpha) ** k
-        expected_omega = 0.5 * (expected_filtered + previous_filtered)
+        expected_omega = 0.25 * expected_filtered + 0.75 * previous_filtered
         np.testing.assert_allclose(state["omega_filtered"], expected_filtered, rtol=2e-6)
         np.testing.assert_allclose(state["omega"], expected_omega, rtol=2e-6)
         observed = wrapper.observe(current, state)
