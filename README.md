@@ -96,6 +96,31 @@ cdn.plot.ly). The simulated hop is `analysis/jump_sim_step.json`, written by
 `tools/sim_jump_step.py` with crazyflow's training dynamics (needs the `lsy_drone_racing`
 environment, see the script's docstring).
 
+### Sys-id motor commands
+
+`pixi run sysid-motors` writes `reports/analysis/sysid_motors.html` for the sys-id flights of
+3 Dec (`runs/2026-12-03/sys_id`, or pass another folder). Each run gets four panels on the host
+clock:
+- **Per motor:** the host thrust setpoint, the Mellinger output (`ctrlMel.cmd_thrust`), `motor.m1..m4`
+  after the cap, and the largest motor request before the cap. That request is rebuilt from the
+  firmware chain: legacy mixing, battery compensation with the firmware's voltage filter, and
+  `powerDistributionCap`.
+- **Summed over the motors:** in N, using the firmware's thrust curve.
+- **Mellinger torque terms.**
+- **Battery:** raw and filtered voltage.
+
+The page has toggles for the drone (cf1/cf2), the battery pack (small/large) and the panels. A
+maneuver selector zooms every run to its own time window of one sys-id maneuver and fits the
+y-axes to it. `--skip TEXT=REASON` leaves out runs whose folder name contains TEXT and names the
+reason on the page. `--share out.html` also writes a standalone page (Plotly from cdn.plot.ly).
+The plots are WebGL and created only near the screen, because browsers keep few WebGL contexts
+per page. The published page:
+
+```bash
+pixi run sysid-motors --skip "sysid_3_=weak pack, battery collapsed" \
+    --skip "sysid_1_=flew out of bounds" --share sysid_motors_share.html
+```
+
 ## Recording names
 
 `python scripts/deploy.py --config <file>.toml --log` records host events and onboard
