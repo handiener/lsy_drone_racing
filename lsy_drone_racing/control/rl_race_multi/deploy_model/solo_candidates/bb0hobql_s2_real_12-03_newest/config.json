@@ -1,0 +1,40 @@
+{
+  "format_version": 3,
+  "network": {
+    "type": "independent_lstm",
+    "hidden_size": 512,
+    "policy_layers": [
+      512,
+      512
+    ],
+    "value_layers": [
+      512,
+      512
+    ],
+    "activation": "leaky_relu",
+    "noise_scale": 1.0,
+    "distribution": "tanh_normal",
+    "observation_dim": 57,
+    "action_dim": 4
+  },
+  "obs": {
+    "n_gates": 2,
+    "n_obstacles": 4
+  },
+  "action": {
+    "roll_limit_deg": 80,
+    "pitch_limit_deg": 80,
+    "yaw_limit_deg": 70,
+    "thrust_min_fraction": 0.0,
+    "thrust_max_fraction": 1.0,
+    "thrust_min": 0.08545052260160446,
+    "thrust_max": 0.800000011920929
+  },
+  "freq": 50,
+  "solo": true,
+  "source": {
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/bb0hobql_s2_stronger_s22_v6",
+    "stage": "race",
+    "checkpoint": "final"
+  }
+}
