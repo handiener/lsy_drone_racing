@@ -99,13 +99,19 @@ environment, see the script's docstring).
 ### Sys-id motor commands
 
 `pixi run sysid-motors` writes `reports/analysis/sysid_motors.html` for the sys-id flights of
-3 Dec (`runs/2026-12-03/sys_id`, or pass another folder). Each run gets four panels on the host
+3 Dec (`runs/2026-12-03/sys_id`, or pass another folder). Each run gets five panels on the host
 clock:
 - **Per motor:** the host thrust setpoint, the Mellinger output (`ctrlMel.cmd_thrust`), `motor.m1..m4`
   after the cap, and the largest motor request before the cap. That request is rebuilt from the
   firmware chain: legacy mixing, battery compensation with the firmware's voltage filter, and
   `powerDistributionCap`.
 - **Summed over the motors:** in N, using the firmware's thrust curve.
+- **Achieved collective thrust:** mass × specific force along body z, plus the drag the sim would
+  apply at the mocap velocity along body z (0.0248 N per m/s). From the accelerometer (as logged
+  and as a 100 ms centred mean) and from mocap (quadratic fit over ±100 ms, as in
+  `accel_compare.py`). Mass: 44.185 g for large-pack runs (weighed with drone 2), the sim's 43.4 g
+  otherwise. A dashed line shows what the training sim's rotor model (`accel_compare.rotor_thrust`)
+  would deliver for the host's commands, capped at 0.8 N.
 - **Mellinger torque terms.**
 - **Battery:** raw and filtered voltage.
 

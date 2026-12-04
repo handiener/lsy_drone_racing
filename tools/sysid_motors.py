@@ -23,8 +23,17 @@ One section per run, one figure per panel (the page can show any subset), all si
    the sum of the four motors after the cap converted to thrust with the firmware's cubic
    T(mX / 65535 * V_bat_filtered). Without capping, the sum equals the Mellinger output (the torque
    terms cancel); a gap means the cap (or the idle floor) took thrust away, or the curve is off.
-3. Mellinger torque terms (ctrlMel.cmd_roll/pitch/yaw, PWM units, clamped to +-32000).
-4. Battery: pm.vbatMV raw and with the firmware filter used for compensation.
+3. Achieved collective thrust in N, against the setpoint and the motor sum: mass x
+   specific force along body z (mass 44.185 g for large-pack runs, weighed with drone 2; the sim's
+   43.4 g otherwise), plus the drag the sim would apply at the mocap velocity along body
+   z (thrust = m f + 0.0248 N s/m * v_bz). From the accelerometer (acc.z as logged, after the
+   firmware's 30 Hz low-pass, and as a 100 ms centred mean) and from mocap (second derivative of a
+   quadratic fitted to the positions within +-100 ms, as on the acceleration pages). Dashed: what
+   the training sim would deliver for the host's commands: crazyflow's first_principles rotor
+   spin-up/down of cf21B_500 at 500 Hz, capped at 0.8 N, all motors equal (no torques), no radio
+   delay (accel_compare.rotor_thrust).
+4. Mellinger torque terms (ctrlMel.cmd_roll/pitch/yaw, PWM units, clamped to +-32000).
+5. Battery: pm.vbatMV raw and with the firmware filter used for compensation.
 
 Grey bands: at least one logged motor at 65535.
 """
@@ -39,9 +48,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import accel_compare as ac  # noqa: E402
 import flight_report as fr  # noqa: E402
 from flightlog import ROOT, find_runs, load_run  # noqa: E402
 
@@ -137,6 +148,52 @@ def resample_blocks(o):
     return base
 
 
+# Mass for the achieved thrust: drone 2 with a large pack weighed 44.185 g (2026-12-04); the large
+# packs weigh about the same, so all large-pack runs use it. Other runs use the sim mass.
+MASS_LARGE_PACK = 0.044185
+
+
+def run_mass(info: dict) -> float:
+    return MASS_LARGE_PACK if info["pack"].startswith("large") else ac.M
+
+
+SIM_MAX_N = 0.8  # training sim: collective thrust limit
+IMU_SMOOTH = 10  # samples: 100 ms centred moving average of the 100 Hz accelerometer
+
+
+def body_z_velocity(steps, t: np.ndarray) -> np.ndarray:
+    """Mocap velocity along body z [m/s] at times t."""
+    q = np.stack([np.interp(t, steps.t, steps[f"quat_{a}"]) for a in "xyzw"], 1)
+    q /= np.linalg.norm(q, axis=1, keepdims=True)
+    x, y, z, w = q.T  # third column of the rotation matrix
+    bz = np.stack([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], 1)
+    v = np.stack([np.interp(t, steps.t, steps[f"vel_{a}"]) for a in "xyz"], 1)
+    return np.einsum("nj,nj->n", bz, v)
+
+
+def achieved_thrust(run, o, mass: float) -> dict:
+    """Collective thrust [N] the drone achieved: mass x specific force along body z, plus the drag.
+
+    Specific force = (thrust + drag) / m with the sim's linear body-z drag (DRAG_ZZ < 0), so
+    thrust = m * f - DRAG_ZZ * v_bz (m from run_mass) with the mocap velocity along body z at that time.
+    Accelerometer: acc.z (g units, firmware 30 Hz low-pass) as logged and as a 100 ms centred moving
+    average. Mocap: second derivative of a least-squares quadratic over +-100 ms of positions
+    (accel_compare.mocap_acc), plus gravity, projected on body z.
+    """
+    s = run.steps
+    t = o["t"].to_numpy(float)
+    f_imu = ac.G * o["acc.z"].to_numpy(float)
+    th_imu = mass * f_imu - ac.DRAG_ZZ * body_z_velocity(s, t)
+    th_imu_s = (pd.Series(th_imu).rolling(IMU_SMOOTH, center=True, min_periods=IMU_SMOOTH // 2).mean().to_numpy())
+    sig = ac.signals(run)
+    t_moc = sig["t_moc"]
+    th_moc = mass * sig["moc_s"] - ac.DRAG_ZZ * body_z_velocity(s, t_moc)
+    # sim: crazyflow's rotor spin-up/down (first_principles, cf21B_500) on the host's commands
+    t_sim = np.arange(float(s.t.iloc[0]), float(s.t.iloc[-1]), 0.01)
+    th_sim = ac.rotor_thrust(s.t.to_numpy(float), s.action_3.to_numpy(float), t_sim, SIM_MAX_N)
+    return dict(th_imu=th_imu, th_imu_s=th_imu_s, t_moc=t_moc, th_moc=th_moc, t_sim=t_sim, th_sim=th_sim)
+
+
 def analyse(path: Path) -> dict | None:
     run = load_run(path)
     s, o = run.steps, run.onboard
@@ -147,7 +204,9 @@ def analyse(path: Path) -> dict | None:
     motors = np.stack([o[f"motor.m{i}"].to_numpy(float) for i in range(1, 5)], 1)
     req = reconstruct_request(o, vf)
     motor_n = np.where(motors > 0, thrust_of_voltage(motors / PWM_MAX * vf[:, None]), 0.0)
-    return dict(run=run, info=describe(run), s=s, o=o, vf=vf, motors=motors, req=req, motor_n=motor_n)
+    info = describe(run)
+    ach = achieved_thrust(run, o, run_mass(info))
+    return dict(run=run, info=info, mass=run_mass(info), s=s, o=o, vf=vf, motors=motors, req=req, motor_n=motor_n, **ach)
 
 
 def compact(fig: go.Figure) -> go.Figure:
@@ -172,6 +231,7 @@ def compact(fig: go.Figure) -> go.Figure:
 
 
 PANELS = [("motor", "per motor [PWM]", 430), ("sum", "summed over motors [N]", 330),
+          ("achieved", "collective thrust: commanded vs achieved [N]", 360),
           ("torque", "Mellinger torque terms [PWM]", 260), ("battery", "battery [V]", 260)]  # fmt: skip
 
 
@@ -202,6 +262,20 @@ def fig_panels(r: dict) -> dict[str, go.Figure]:
     f.add_scattergl(x=t, y=r["motor_n"].sum(1), name="Σ m1..m4 after cap, via thrust curve",
                     line=dict(color=fr.SERIES[5], width=1.6), hovertemplate="%{y:.3f} N")  # fmt: skip
     f.add_hline(y=TOTAL_MAX_N, line=dict(color="#999999", width=1, dash="dot"))
+    # achieved collective thrust (sim mass, drag added back)
+    f = figs["achieved"]
+    f.add_scattergl(x=s.t, y=s.cmd_collective_pwm * k, name="host setpoint", line=dict(color=fr.TEXT, width=2, **hv),
+                    customdata=maneuver, hovertemplate="%{y:.3f} N<br>%{customdata}")  # fmt: skip
+    f.add_scattergl(x=t, y=r["motor_n"].sum(1), name="Σ m1..m4 after cap, via thrust curve",
+                    line=dict(color=fr.SERIES[5], width=1.4), hovertemplate="%{y:.3f} N")  # fmt: skip
+    f.add_scattergl(x=r["t_sim"], y=r["th_sim"], name="sim: crazyflow rotor model on the setpoint",
+                    line=dict(color=fr.SERIES[6], width=1.6, dash="dash"), hovertemplate="%{y:.3f} N")  # fmt: skip
+    f.add_scattergl(x=t, y=r["th_imu"], name="accelerometer", line=dict(color="#b8c7d9", width=1), hovertemplate="%{y:.3f} N")
+    f.add_scattergl(x=t, y=r["th_imu_s"], name="accelerometer, 100 ms mean", line=dict(color=fr.SERIES[0], width=1.6),
+                    hovertemplate="%{y:.3f} N")  # fmt: skip
+    f.add_scattergl(x=r["t_moc"], y=r["th_moc"], name="mocap, quadratic fit ±100 ms", line=dict(color=fr.SERIES[1], width=1.6),
+                    hovertemplate="%{y:.3f} N")  # fmt: skip
+    f.add_hline(y=TOTAL_MAX_N, line=dict(color="#999999", width=1, dash="dot"))
     # torque terms
     for name, c in (("cmd_roll", 4), ("cmd_pitch", 6), ("cmd_yaw", 2)):
         figs["torque"].add_scattergl(x=t, y=o[f"ctrlMel.{name}"], name=f"Mellinger {name}", line=dict(color=fr.SERIES[c], width=1))
@@ -216,7 +290,7 @@ def fig_panels(r: dict) -> dict[str, go.Figure]:
     x_range = [float(min(t[0], s.t.iloc[0])), float(max(t[-1], s.t.iloc[-1]))]
     for key, title, height in PANELS:
         f = figs[key]
-        if key in ("motor", "sum"):
+        if key in ("motor", "sum", "achieved"):
             f.layout.shapes = tuple(f.layout.shapes) + bands
         f.update_layout(hovermode="x unified")
         fr.style(f, height)
@@ -480,7 +554,7 @@ def main() -> None:
         panels = "".join(f"<div data-panel='{k}'><h3>{html.escape(t)}</h3>{lazy_div(figs[k], h)}</div>" for k, t, h in PANELS)
         windows = html.escape(json.dumps(maneuver_windows(r)), quote=True)
         return (f"<section data-drone='{r['info']['drone']}' data-pack='{pack_size(r['info'])}' data-maneuvers=\"{windows}\">"
-                f"<h2>{html.escape(r['info']['label'])}</h2>{panels}</section>")  # fmt: skip
+                f"<h2>{html.escape(r['info']['label'])} · mass {1000 * r['mass']:.3f} g</h2>{panels}</section>")  # fmt: skip
 
     sections = "".join(section(r) for r in runs)
     skipped = f"<p>Left out: {html.escape('; '.join(left_out))}.</p>" if left_out else ""
