@@ -65,6 +65,7 @@ class EnvConfig:
     start: StartConfig = field(default_factory=StartConfig)
     sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: calibrated realistic_mix.
     multi_reward: rewards.MultiRewardConfig | None = None  # None replays legacy Multi rewards.
+    multi_downwash: bool = True
 
 
 def load_track(config_path: str | Path, drones: int) -> Any:

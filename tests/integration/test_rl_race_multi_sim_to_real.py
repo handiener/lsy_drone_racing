@@ -245,3 +245,53 @@ def test_current_profile_updates_both_drones_without_compounding():
         np.testing.assert_array_equal(profile["inference_ticks"], 9)
     finally:
         env.close()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("preset", ["none", "realistic_mix"])
+def test_default_multi_downwash_affects_the_lower_drone_in_either_role(preset: str):
+    cfg = EnvConfig(sim_to_real=SimToRealConfig(preset, nominal_prob=0))
+    space = build_action_space("attitude", "cf21B_500", "first_principles")
+    action = cfg.action.with_thrust_bounds(float(space.low[3]), float(space.high[3]))
+    league = SimpleNamespace(action=asdict(action))
+    enabled = MultiRaceEnv(3, cfg, league, None, device="cpu")
+    disabled = MultiRaceEnv(3, replace(cfg, multi_downwash=False), league, None, device="cpu")
+
+    def velocities(env: MultiRaceEnv) -> np.ndarray:
+        from lsy_drone_racing.envs.race_core import obs
+
+        data, _ = env._core._reset(env._template, seed=7)
+        sd = data.sim_data
+        upper = [0.0, -0.5, 1.5]
+        lower = [0.06, -0.5, 0.9]
+        pos = jnp.array([[upper, lower], [lower, upper], [upper, lower]])
+        states = sd.states.replace(
+            pos=pos,
+            quat=jnp.broadcast_to(jnp.array([0.0, 0.0, 0.0, 1.0]), sd.states.quat.shape),
+            vel=jnp.zeros_like(sd.states.vel),
+            ang_vel=jnp.zeros_like(sd.states.ang_vel),
+            rotor_vel=jnp.full_like(sd.states.rotor_vel, 18000),
+        )
+        data = data.replace(
+            sim_data=sd.replace(states=states),
+            last_drone_pos=pos,
+            n_gates_passed=data.n_gates_passed.at[2, 0].set(env.n_seq),
+        )
+        if env._s2r is not None:
+            profile = env._s2r.update(None, obs(data), jnp.ones(3, bool), jax.random.PRNGKey(0))
+            data = env._s2r.apply(data, profile)
+        commands = jnp.zeros((3, 2, 4)).at[..., 3].set(0.43)
+        after, contacts, _ = env._physics(data, commands)
+        assert not contacts.any()
+        assert set(after.sim_data.plugins) == set(data.sim_data.plugins)
+        return np.asarray(after.sim_data.states.vel)
+
+    try:
+        delta = velocities(enabled) - velocities(disabled)
+        assert delta[0, 1, 2] < -1e-3
+        assert delta[1, 0, 2] < -1e-3
+        np.testing.assert_allclose(delta[[0, 1], [0, 1]], 0, atol=1e-7)
+        np.testing.assert_allclose(delta[2, 1], 0, atol=1e-7)
+    finally:
+        enabled.close()
+        disabled.close()

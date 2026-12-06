@@ -280,6 +280,7 @@ def _train(
     wandb_group: str | None = None,
     initial_std: float | None = None,
     sim_to_real_gate_margin: float = 0.015,
+    multi_downwash: bool = True,
 ) -> str:
     """Train the selected curriculum stages; unmet success gates never silently advance.
 
@@ -520,6 +521,7 @@ def _train(
                     gate_margin=sim_to_real_gate_margin if profile != "none" else 0.0,
                 ),
                 multi_reward=competition if stage == "multi" else None,
+                multi_downwash=stage == "multi" and multi_downwash,
             )
             eval_cfg = replace(
                 cfg,

@@ -103,6 +103,10 @@ training continues after an opponent crashes or finishes; it resets at the learn
 own crash, finish or deadline. A win requires completion. Evaluation waits for both
 drones to end, or the deadline; an unresolved training crash is logged separately.
 
+Multi training and evaluation enable [Crazyflow downwash](https://learnsyslab.github.io/crazyflow/examples/plugins/#downwash)
+with first-principles dynamics. Pass `--multi_downwash=False` for an evaluation
+of the same checkpoint without aerodynamic interaction between drones.
+
 ## Multi rewards
 
 Select `--multi_reward=competitive_sparse` or `--multi_reward=safe_progress`.

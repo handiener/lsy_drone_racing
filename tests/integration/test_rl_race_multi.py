@@ -116,6 +116,7 @@ def test_real_three_stage_smoke_and_league_snapshots(trained):
     assert "optimizer" not in multi
     report = json.loads((trained / "final_evaluation.json").read_text())
     assert report["stage"] == "multi" and report["rules"] == "official_full_race"
+    assert report["multi_downwash"] is True
     assert report["episodes"] >= 2
     assert "win_rate_vs_frozen_solo" in report and "win_rate_vs_historical" in report
     # Frozen solo opponent remains byte-identical after league PPO and snapshots.

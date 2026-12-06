@@ -21,6 +21,7 @@ from lsy_drone_racing.envs.multi_drone_race import VecMultiDroneRaceEnv
 from ..network import reset_carry, zeros
 from . import rewards
 from .actions import to_command
+from .downwash import ACTIVE_KEY, integrate_with_downwash
 from .env import METRICS, EnvConfig, RaceEnv, load_track
 from .observations import encode
 from .sim_to_real_wrapper import SimToReal, SimToRealConfig
@@ -91,6 +92,8 @@ class MultiRaceEnv(RaceEnv):
         self.seed = seed
         self.config_path = Path(config_path or DEFAULT_CONFIG).resolve()
         config = load_track(self.config_path, 2)
+        if cfg.multi_downwash and config.sim.dynamics != "first_principles":
+            raise ValueError("Multi downwash requires first_principles dynamics")
         self.freq = int(config.env.kwargs[0]["freq"])
         self.full_race, self.fixed_opponent = full_race, fixed_opponent
         self.deterministic_opponent = deterministic_opponent
@@ -115,6 +118,9 @@ class MultiRaceEnv(RaceEnv):
         self._s2r = (
             SimToReal(self._core, cfg.sim_to_real) if cfg.sim_to_real.preset != "none" else None
         )
+        if cfg.multi_downwash:
+            pipeline = self._core.sim.step_pipeline
+            pipeline["integration"] = integrate_with_downwash(pipeline["integration"])
         self._template = self._core.data
         low, high = self._core.single_action_space.low[0], self._core.single_action_space.high[0]
         self.action_cfg = cfg.action.with_thrust_bounds(float(low[3]), float(high[3]))
@@ -140,9 +146,17 @@ class MultiRaceEnv(RaceEnv):
 
         def step(data: Any, action: Any) -> tuple:
             data = apply(action, data)
-            data = data.replace(
-                sim_data=sim_step(data.sim_data, data.sim_data.core.freq // self.freq)
-            )
+            sd = data.sim_data
+            if self.cfg.multi_downwash:
+                # Finished drones stop producing wake before the core warps them away.
+                active = ~data.disabled_drones & (data.n_gates_passed < self.n_seq)
+                sd = sd.replace(plugins={**sd.plugins, ACTIVE_KEY: active})
+            sd = sim_step(sd, sd.core.freq // self.freq)
+            if self.cfg.multi_downwash:
+                plugins = dict(sd.plugins)
+                del plugins[ACTIVE_KEY]
+                sd = sd.replace(plugins=plugins)
+            data = data.replace(sim_data=sd)
             physical_pos = data.sim_data.states.pos
             mocap_pos = template.mocap_pos.at[..., gate_ids, :].set(data.gates_pos)
             mocap_pos = mocap_pos.at[..., obstacle_ids, :].set(data.obstacles_pos)

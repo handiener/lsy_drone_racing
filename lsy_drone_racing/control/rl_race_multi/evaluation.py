@@ -49,6 +49,7 @@ def config_from_record(record: dict) -> EnvConfig:
         multi_reward=MultiRewardConfig(**record["multi_reward"])
         if record.get("multi_reward")
         else None,
+        multi_downwash=record.get("multi_downwash", True),
     )
 
 
@@ -65,6 +66,7 @@ def evaluate(
     sim_to_real_nominal_prob: float | None = None,
     checkpoint_label: str = "final",
     opponents: str = "all",
+    multi_downwash: bool | None = None,
 ) -> dict:
     """Evaluate a selected checkpoint with its saved profile or an explicit override."""
     if min(episodes, batch_size) < 1 or not seeds:
@@ -82,7 +84,9 @@ def evaluate(
     cfg = config_from_record(model["env"])
     saved_profile = cfg.sim_to_real
     cfg = replace(
-        cfg, sim_to_real=saved_profile.for_evaluation(sim_to_real, sim_to_real_nominal_prob)
+        cfg,
+        sim_to_real=saved_profile.for_evaluation(sim_to_real, sim_to_real_nominal_prob),
+        multi_downwash=cfg.multi_downwash if multi_downwash is None else multi_downwash,
     )
     nets = network_from_metadata(model["network"]).factory()(57, 4)
     params = jax.tree.map(jnp.asarray, checkpoint.inference_params(model))
@@ -184,6 +188,7 @@ def evaluate(
     report["leaderboard_score"] = ranking_score(rate, report["mean_success_time"])
     report["balanced_score"] = ranking_score(rate, report["mean_success_time"], 0.8)
     if pool:
+        report["multi_downwash"] = cfg.multi_downwash
         for key in ["win", "loss", "draw", "collision", "unresolved"]:
             report[f"{key}_rate"] = float(np.mean([r[key] for r in rows]))
         for label in ["frozen_solo", "fixed", "historical"]:
