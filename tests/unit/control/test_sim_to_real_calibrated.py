@@ -20,14 +20,9 @@ def test_compensated_pwm_preserves_hover_and_limits_full_command_by_voltage(fami
     assert 0.61 < float(force[1]) < 0.69
     assert np.asarray(result["saturated"]).tolist() == [False, True, False]
 
-    unequal = jnp.array([[0.18, 0.16, 0.16, 0.14], [0.20, 0.175, 0.16, 0.155]])
-    corrected = jax.jit(actuator.scale_to_collective_capacity)(unequal, 3.15, 0.66)
-    np.testing.assert_array_equal(corrected[0], unequal[0])
-    np.testing.assert_allclose(corrected[1], unequal[1] * (0.66 / 0.69), atol=1e-6)
-
 
 @pytest.mark.parametrize("shape", [(4096,), (2048, 2)])
-def test_one_center_has_bounded_variation_and_nominal_episodes_are_untouched(shape: tuple):
+def test_bounded_variation_preserves_nominal_parameters(shape: tuple):
     from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import prior
     from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
         prior as other,
@@ -51,6 +46,71 @@ def test_one_center_has_bounded_variation_and_nominal_episodes_are_untouched(sha
             data = np.asarray(result[name][enabled])
             assert data.min() >= low - 1e-7 and data.max() <= high + 1e-7
             assert abs(float(data.mean()) - center) < 0.08 * std
-    np.testing.assert_array_equal(
-        result["discharge"][enabled], np.float32(prior.FIXED["discharge"])
+
+
+@pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
+def test_fitted_curve_changes_physical_force_without_recalibrating_firmware_pwm(family: str):
+    prefix = f"lsy_drone_racing.control.{family}.env_wrapper.sim_to_real_wrapper"
+    actuator = importlib.import_module(prefix + ".actuator")
+    calibration = importlib.import_module(prefix + ".calibration")
+    curve = jnp.mean(jnp.asarray(calibration.MOTOR_FORCE_PROFILES), axis=0)
+    raw = jnp.full((2, 4), 65535.0)
+    voltage = jnp.array([3.8, 4.2])
+    reference = actuator.raw_pwm_to_actual_forces(raw, voltage)
+    physical = jax.jit(actuator.raw_pwm_to_actual_forces)(raw, voltage, motor_curve=curve)
+    np.testing.assert_array_equal(physical["motor_pwm"], reference["motor_pwm"])
+    np.testing.assert_array_equal(physical["saturated"], reference["saturated"])
+    total = np.asarray(physical["motor_force"].sum(axis=-1))
+    assert np.all((total > 0.55) & (total < 0.75))
+    np.testing.assert_allclose(total[0], total[1], atol=2e-6)
+
+    stronger = actuator.raw_pwm_to_actual_forces(raw, voltage, motor_curve=curve * 1.1)
+    np.testing.assert_allclose(stronger["motor_force"], physical["motor_force"] * 1.1, atol=2e-6)
+    np.testing.assert_array_equal(stronger["motor_pwm"], physical["motor_pwm"])
+
+
+@pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
+def test_compensation_uses_filtered_voltage_and_physics_uses_raw_voltage(family: str):
+    prefix = f"lsy_drone_racing.control.{family}.env_wrapper.sim_to_real_wrapper"
+    actuator = importlib.import_module(prefix + ".actuator")
+    calibration = importlib.import_module(prefix + ".calibration")
+    curve = jnp.mean(jnp.asarray(calibration.MOTOR_FORCE_PROFILES), axis=0)
+    raw = jnp.full((2, 4), 45000.0)
+    result = jax.jit(actuator.raw_pwm_to_actual_forces)(
+        raw, jnp.array([3.0, 4.0]), compensation_voltage=jnp.full(2, 4.0), motor_curve=curve
     )
+    np.testing.assert_array_equal(result["motor_pwm"][0], result["motor_pwm"][1])
+    np.testing.assert_allclose(result["motor_voltage"][0], 0.75 * result["motor_voltage"][1])
+    assert float(result["motor_force"][0].sum()) < float(result["motor_force"][1].sum())
+
+
+@pytest.mark.parametrize("shape", [(4096,), (2048, 2)])
+def test_fitted_episode_curves_are_monotone_and_battery_parameters_stay_joint(shape: tuple):
+    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import prior
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
+        prior as other,
+    )
+
+    enabled = jnp.arange(np.prod(shape)).reshape(shape) % 4 != 0
+    sample = jax.jit(prior.sample_episode, static_argnums=2)(enabled, jax.random.PRNGKey(22), 1)
+    duplicate = jax.jit(other.sample_episode, static_argnums=2)(enabled, jax.random.PRNGKey(22), 1)
+    for name in sample:
+        np.testing.assert_array_equal(sample[name], duplicate[name])
+    curves = np.asarray(sample["motor_curve"])
+    assert np.all(np.diff(curves, axis=-1) >= -1e-7)
+    np.testing.assert_array_equal(curves[..., 0], 0)
+    np.testing.assert_array_equal(curves[~enabled], 0)
+    np.testing.assert_array_equal(sample["resistance"][~enabled], 0)
+    np.testing.assert_array_equal(sample["discharge"][~enabled], 0)
+    np.testing.assert_array_equal(sample["voltage"][~enabled], 4.0)
+    voltage = np.asarray(sample["voltage"])[enabled]
+    resistance = np.asarray(sample["resistance"])[enabled]
+    assert np.corrcoef(voltage, resistance)[0, 1] < -0.8
+    assert np.all(np.asarray(sample["initial_compensation_voltage"])[enabled] >= voltage)
+    inertia = np.concatenate(
+        (np.asarray(sample["roll_pitch_inertia"]), np.asarray(sample["yaw_inertia"])[..., None]),
+        axis=-1,
+    )
+    np.testing.assert_array_equal(inertia[~enabled], 1.0)
+    assert np.all((inertia[enabled] >= 0.9) & (inertia[enabled] <= 1.1))
+    np.testing.assert_allclose(inertia[enabled].mean(axis=0), 1.0, atol=0.005)

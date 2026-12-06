@@ -9,7 +9,8 @@ from crazyflow.utils import CORE_NDIM_KEY
 from flax.struct import dataclass, field
 from jax.scipy.spatial.transform import Rotation
 
-from .actuator import firmware_motor_map, scale_to_collective_capacity
+from .actuator import firmware_motor_map
+from .calibration import MOTOR_VOLTAGE_KNOTS
 
 
 @dataclass
@@ -19,10 +20,10 @@ class HardwareState:
     motor_force: Any = field(metadata={CORE_NDIM_KEY: 1})
     motor_pwm: Any = field(metadata={CORE_NDIM_KEY: 1})
     motor_scale: Any = field(metadata={CORE_NDIM_KEY: 1})
-    gamma: Any = field(metadata={CORE_NDIM_KEY: 1})
-    gain: Any = field(metadata={CORE_NDIM_KEY: 1})
-    collective_reference: Any = field(metadata={CORE_NDIM_KEY: 1})
+    motor_curve: Any = field(metadata={CORE_NDIM_KEY: 1})
+    force_drop: Any = field(metadata={CORE_NDIM_KEY: 1})
     voltage: Any = field(metadata={CORE_NDIM_KEY: 1})
+    compensation_voltage: Any = field(metadata={CORE_NDIM_KEY: 1})
     v0: Any = field(metadata={CORE_NDIM_KEY: 1})
     resistance: Any = field(metadata={CORE_NDIM_KEY: 1})
     discharge: Any = field(metadata={CORE_NDIM_KEY: 1})
@@ -30,6 +31,9 @@ class HardwareState:
     com: Any = field(metadata={CORE_NDIM_KEY: 1})
     com_turn: Any = field(metadata={CORE_NDIM_KEY: 1})
     gust: Any = field(metadata={CORE_NDIM_KEY: 1})
+    torque_gain: Any = field(metadata={CORE_NDIM_KEY: 1})
+    torque_noise: Any = field(metadata={CORE_NDIM_KEY: 1})
+    torque_noise_target: Any = field(metadata={CORE_NDIM_KEY: 1})
     wake_coefficient: Any = field(metadata={CORE_NDIM_KEY: 1})
     wake: Any = field(metadata={CORE_NDIM_KEY: 1})
     last_force: Any = field(metadata={CORE_NDIM_KEY: 1})
@@ -94,10 +98,10 @@ class RealisticPlant:
                 motor_force=jnp.zeros((self.n, self.d, 4)),
                 motor_pwm=jnp.zeros((self.n, self.d, 4)),
                 motor_scale=jnp.ones((self.n, self.d, 4)),
-                gamma=scalar + 1,
-                gain=scalar + 1,
-                collective_reference=scalar + 0.8,
+                motor_curve=jnp.zeros((self.n, self.d, len(MOTOR_VOLTAGE_KNOTS))),
+                force_drop=scalar + 1,
                 voltage=scalar + 4.0,
+                compensation_voltage=scalar + 4.0,
                 v0=scalar + 4.0,
                 resistance=scalar,
                 discharge=scalar,
@@ -105,6 +109,9 @@ class RealisticPlant:
                 com=vector,
                 com_turn=vector,
                 gust=vector,
+                torque_gain=vector + 1,
+                torque_noise=vector,
+                torque_noise_target=vector,
                 wake_coefficient=scalar,
                 wake=scalar,
                 last_force=vector,
@@ -185,11 +192,15 @@ class RealisticPlant:
             )
             torque = jnp.clip(torque, -params["torque_pwm_max"], params["torque_pwm_max"])
             torque = jnp.where((cmd[..., 3] > 0)[..., None], torque, 0.0)
-            mapped = firmware_motor_map(cmd[..., 3] / 0.8 * 65535.0, torque, p.voltage[..., 0])
+            mapped = firmware_motor_map(
+                cmd[..., 3] / 0.8 * 65535.0,
+                torque,
+                p.voltage[..., 0],
+                compensation_voltage=p.compensation_voltage[..., 0],
+                motor_curve=p.motor_curve,
+            )
             force = jnp.maximum(mapped["motor_force"], p.idle_force)
-            # Small residual curve/health uncertainty follows the identified cubic mapping.
-            force = 0.2 * jnp.power(jnp.maximum(force / 0.2, 0), p.gamma) * p.gain * p.motor_scale
-            force = scale_to_collective_capacity(force, p.voltage, p.collective_reference)
+            force = force * p.motor_scale * p.force_drop
             p = p.replace(motor_force=force, motor_pwm=mapped["motor_pwm"])
             actual_ctrl = updated.controls.attitude
             actual_ctrl = actual_ctrl.replace(
@@ -221,7 +232,10 @@ class RealisticPlant:
             load = jnp.power(jnp.maximum(total / 0.8, 0), 1.5)
             charge = p.charge + self.dt * load
             vtarget = jnp.clip(p.v0 - p.resistance * load - p.discharge * charge, 2.55, 4.3)
-            voltage = p.voltage + (1 - jnp.exp(-self.dt / 0.08)) * (vtarget - p.voltage)
+            voltage = vtarget
+            compensation_voltage = p.compensation_voltage + (1 - jnp.exp(-self.dt / 0.10)) * (
+                voltage - p.compensation_voltage
+            )
             descent = jnp.maximum(-s.vel[..., 2:3], 0)
             flow = descent / (1 + jnp.linalg.norm(s.vel[..., :2], axis=-1, keepdims=True))
             turn = jnp.clip(jnp.linalg.norm(s.ang_vel, axis=-1, keepdims=True) / 10, 0, 1)
@@ -236,7 +250,21 @@ class RealisticPlant:
             loss = jnp.concatenate((jnp.zeros_like(total).repeat(2, -1), -wake * total), -1)
             f = rot.apply(loss) + p.gust
             effective_com = p.com + p.com_turn * p.bias_load
-            torque = rot.apply(jnp.cross(-effective_com, lift))
+            # Match Crazyflow's actuation moment from achieved RPM. Rotor gyroscopic
+            # and acceleration-reaction terms remain in the original dynamics.
+            motor_torque = (sd.params.mixing_matrix @ (motor * sd.params.L)[..., None])[
+                ..., 0
+            ] * jnp.array([1.0, 1.0, 0.0])
+            q = sd.params.rpm2torque
+            rotor_drag = q[..., 0] + q[..., 1] * s.rotor_vel + q[..., 2] * s.rotor_vel**2
+            yaw_torque = jnp.sum(sd.params.mixing_matrix[..., 2, :] * rotor_drag, axis=-1)
+            motor_torque = motor_torque.at[..., 2].set(yaw_torque)
+            torque_noise = p.torque_noise + (1 - jnp.exp(-self.dt / 0.02)) * (
+                p.torque_noise_target - p.torque_noise
+            )
+            residual = (p.torque_gain - 1) * motor_torque
+            residual += torque_noise * jnp.clip(total / 0.43, 0.0, 1.0)
+            torque = rot.apply(jnp.cross(-effective_com, lift) + residual)
             base = s.force if resets_force else s.force - p.last_force
             bias_target = jnp.clip(
                 (jnp.linalg.norm(s.ang_vel, axis=-1, keepdims=True) - 3.0) / 6.0, 0.0, 1.3
@@ -245,10 +273,12 @@ class RealisticPlant:
             plugin = p.replace(
                 bias_load=bias_load,
                 voltage=voltage,
+                compensation_voltage=compensation_voltage,
                 charge=charge,
                 wake=wake,
                 last_force=f,
                 last_torque=torque,
+                torque_noise=torque_noise,
             )
             return sd.replace(
                 states=s.replace(force=base + f, torque=s.torque - p.last_torque + torque),
@@ -358,6 +388,15 @@ class RealisticPlant:
                 jnp.where(mask[..., None], 0.0, gust),
                 jnp.where(mask[..., None], 0.0, walk),
             )
+        torque_noise = jnp.zeros(shape + (3,)) if old is None else old["torque_noise"]
+        if advance and old is not None:
+            rho = jnp.exp(-0.02 / 0.10)
+            std = sample["torque_noise_std"][..., None] * jnp.array([1.0, 1.0, 0.5])
+            torque_noise = rho * torque_noise + jnp.sqrt(1 - rho**2) * std * (
+                jax.random.normal(keys[34], shape + (3,))
+            )
+            torque_noise = jnp.clip(torque_noise, -3 * std, 3 * std)
+        torque_noise = jnp.where(mask[..., None], 0.0, torque_noise)
         inference = sample["inference_base_ticks"]
         noise = jnp.zeros(shape + (3,)) if old is None else old["controller_noise"]
         if advance and old is not None:
@@ -417,6 +456,7 @@ class RealisticPlant:
             airborne=airborne,
             inference_ticks=inference,
             controller_noise=noise,
+            torque_noise=torque_noise,
         )
 
     def apply(self, data: Any, state: dict) -> Any:
@@ -428,20 +468,35 @@ class RealisticPlant:
         sd = data.sim_data
         p = sd.plugins["realistic"]
         reset = plant(state["reset_mask"])[..., None]
-        gain = state["gain"] * (1 - jnp.where(state["drop"] > 0, state["drop_size"], 0.0))
         plugin = p.replace(
-            gain=plant(gain)[..., None],
-            collective_reference=plant(state["collective_reference"])[..., None],
-            gamma=plant(state["gamma"])[..., None],
+            motor_curve=plant(state["motor_curve"]),
+            force_drop=plant(1 - jnp.where(state["drop"] > 0, state["drop_size"], 0.0))[..., None],
             motor_scale=plant(state["motor_scale"]),
             v0=plant(state["voltage"])[..., None],
             voltage=jnp.where(reset, plant(state["voltage"])[..., None], p.voltage),
+            compensation_voltage=jnp.where(
+                reset,
+                plant(state["initial_compensation_voltage"])[..., None],
+                p.compensation_voltage,
+            ),
             charge=jnp.where(reset, 0.0, p.charge),
             resistance=plant(state["resistance"])[..., None],
             discharge=plant(state["discharge"])[..., None],
             com=plant(state["com"] + state["com_walk"]),
             com_turn=plant(state["com_turn"]),
             gust=plant(state["gust"]),
+            torque_gain=plant(
+                jnp.stack(
+                    (
+                        state["roll_torque_gain"],
+                        state["pitch_torque_gain"],
+                        state["yaw_torque_gain"],
+                    ),
+                    axis=-1,
+                )
+            ),
+            torque_noise=jnp.where(reset, 0.0, p.torque_noise),
+            torque_noise_target=plant(state["torque_noise"]),
             wake_coefficient=plant(state["wake_coefficient"])[..., None],
             wake=jnp.where(reset, 0.0, p.wake),
             inference_ticks=plant(state["inference_ticks"])[..., None],

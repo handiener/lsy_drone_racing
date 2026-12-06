@@ -1,4 +1,4 @@
-"""Brushless battery compensation and post-compensation motor allocation hypotheses.
+"""Fixed firmware compensation and fitted physical motor output.
 
 The map follows the publicly documented Crazyflie 2.1 Brushless equations; the device
 firmware revision is unknown. Its predicted PWM must be checked against recorded outputs.
@@ -7,6 +7,8 @@ firmware revision is unknown. Its predicted PWM must be checked against recorded
 from typing import Any
 
 import jax.numpy as jnp
+
+from .calibration import MOTOR_VOLTAGE_KNOTS
 
 VOLTAGE_THRUST_CURVE = (
     -0.014058926705279723,
@@ -17,15 +19,17 @@ VOLTAGE_THRUST_CURVE = (
 MIN_COMPENSATED_FORCE = 0.02136263065537499
 
 
-def scale_to_collective_capacity(force: Any, voltage: Any, reference: Any) -> Any:
-    """Apply the measured aggregate force envelope at the loaded battery voltage.
+def physical_motor_force(voltage: Any, motor_curve: Any) -> Any:
+    """Evaluate an episode's monotone measured curve for its four motors.
 
-    This output-side correction uses the sum of the four physical forces after
-    firmware allocation. A stronger motor can still provide differential torque.
+    Curve knots append one axis to the world/drone shape. Voltage appends
+    the four-motor axis. Correlated knot samples preserve the measured shape.
     """
-    ceiling = jnp.clip(reference + 0.235 * (voltage - 3.15), 0.50, 0.82)
-    total = jnp.sum(force, axis=-1, keepdims=True)
-    return force * jnp.minimum(1.0, ceiling / jnp.maximum(total, 1e-8))
+    knots = jnp.asarray(MOTOR_VOLTAGE_KNOTS)
+    widths = jnp.diff(knots)
+    slopes = jnp.diff(jnp.asarray(motor_curve), axis=-1) / widths
+    intervals = jnp.clip(jnp.asarray(voltage)[..., None] - knots[:-1], 0.0, widths)
+    return jnp.sum(intervals * slopes[..., None, :], axis=-1)
 
 
 def voltage_to_motor_force(voltage: Any, coefficients: Any = VOLTAGE_THRUST_CURVE) -> Any:
@@ -60,21 +64,30 @@ def raw_pwm_to_actual_forces(
     idle_pwm: float = 7000.0,
     min_compensated_force: float = MIN_COMPENSATED_FORCE,
     coefficients: Any = VOLTAGE_THRUST_CURVE,
+    compensation_voltage: Any = None,
+    motor_curve: Any = None,
 ) -> dict:
     """Apply brushless voltage compensation, PWM limits, then the physical force curve.
 
-    Raw motor PWM appends a four-motor axis to ``vbat``'s leading shape. Positive
+    ``vbat`` is raw battery voltage; ``compensation_voltage`` is its firmware-filtered
+    counterpart. Optional ``motor_curve`` selects the fitted physical forward map.
+    Raw motor PWM appends a four-motor axis to the leading shape. Positive
     collective may mix below the unique-inverse threshold; those motors receive
     zero before the post-compensation PWM idle floor is applied.
     """
     raw_pwm = jnp.asarray(raw_pwm)
     voltage = jnp.asarray(vbat)
+    compensated_voltage = (
+        voltage if compensation_voltage is None else jnp.asarray(compensation_voltage)
+    )
     requested_force = raw_pwm / 65535.0 * max_force_per_motor
     if battery_compensation:
         requested_voltage = motor_force_to_voltage(requested_force, coefficients)
-        uncapped_pwm = requested_voltage / jnp.maximum(voltage[..., None], 2.0) * 65535.0
+        uncapped_pwm = (
+            requested_voltage / jnp.maximum(compensated_voltage[..., None], 2.0) * 65535.0
+        )
         uncapped_pwm = jnp.where(
-            (requested_force >= min_compensated_force) & (voltage[..., None] >= 2.0),
+            (requested_force >= min_compensated_force) & (compensated_voltage[..., None] >= 2.0),
             uncapped_pwm,
             0.0,
         )
@@ -84,13 +97,18 @@ def raw_pwm_to_actual_forces(
     adjusted = uncapped_pwm - reduction if common_mode_cap else uncapped_pwm
     motor_pwm = jnp.clip(adjusted, idle_pwm, 65535.0)
     physical_voltage = motor_pwm / 65535.0 * voltage[..., None]
-    motor_force = voltage_to_motor_force(physical_voltage, coefficients)
+    motor_force = (
+        voltage_to_motor_force(physical_voltage, coefficients)
+        if motor_curve is None
+        else physical_motor_force(physical_voltage, motor_curve)
+    )
     return dict(
         raw_pwm=raw_pwm,
         requested_force=requested_force,
         uncapped_pwm=uncapped_pwm,
         motor_pwm=motor_pwm,
         motor_force=motor_force,
+        motor_voltage=physical_voltage,
         common_reduction=reduction[..., 0],
         saturated=reduction[..., 0] > 0.0,
     )
@@ -108,6 +126,8 @@ def firmware_motor_map(
     idle_pwm: float = 7000.0,
     min_compensated_force: float = MIN_COMPENSATED_FORCE,
     coefficients: Any = VOLTAGE_THRUST_CURVE,
+    compensation_voltage: Any = None,
+    motor_curve: Any = None,
 ) -> dict:
     """Map collective/torque PWM through battery compensation and output limits.
 
@@ -138,4 +158,6 @@ def firmware_motor_map(
         idle_pwm=idle_pwm,
         min_compensated_force=min_compensated_force,
         coefficients=coefficients,
+        compensation_voltage=compensation_voltage,
+        motor_curve=motor_curve,
     )

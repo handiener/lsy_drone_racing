@@ -25,7 +25,7 @@ class SimToRealConfig:
         """Validate the single supported model and bounded probabilities."""
         if self.preset not in PRESETS:
             raise ValueError(f"Unknown sim-to-real preset: {self.preset}")
-        if self.version == "calibrated_v5":
+        if self.version in ("calibrated_v5", "calibrated_v6"):
             # Old run configs keep loading through the current plant.
             object.__setattr__(self, "version", VERSION)
         elif self.version != VERSION:

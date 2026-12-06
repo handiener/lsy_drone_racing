@@ -235,10 +235,26 @@ def test_mixture_is_independent_per_drone_and_fixed_between_resets():
     assert 0.005 < np.mean(nominal[:, 0] & nominal[:, 1]) < 0.02
     assert np.any(state["voltage"][:, 0] != state["voltage"][:, 1])
     after = wrapper.update(state, raw, jnp.zeros(4096, bool), jax.random.PRNGKey(2))
-    for name in ("rate", "voltage", "resistance", "tau"):
+    for name in (
+        "rate",
+        "motor_curve",
+        "roll_torque_gain",
+        "pitch_torque_gain",
+        "yaw_torque_gain",
+        "torque_noise_std",
+        "voltage",
+        "initial_compensation_voltage",
+        "resistance",
+        "tau",
+    ):
         np.testing.assert_array_equal(after[name], state[name])
     voltage = np.asarray(state["voltage"])[~nominal]
-    assert np.all((voltage >= 3.61) & (voltage <= 4.13))
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper.calibration import (
+        BATTERY_PROFILES,
+    )
+
+    anchors = np.asarray(BATTERY_PROFILES)
+    assert np.all((voltage >= anchors[:, 0].min() - 1e-6) & (voltage <= anchors[:, 0].max() + 1e-6))
 
 
 def test_filter_and_masked_reset_advance_exactly_once():

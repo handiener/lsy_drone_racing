@@ -99,8 +99,12 @@ def test_partial_autoreset_clears_only_finished_world_hardware(family: str):
         p = after.pipeline_state.sim_data.plugins["realistic"]
         for name in (
             "rate",
-            "gain",
-            "gamma",
+            "roll_torque_gain",
+            "pitch_torque_gain",
+            "yaw_torque_gain",
+            "torque_noise_std",
+            "motor_curve",
+            "initial_compensation_voltage",
             "voltage",
             "resistance",
             "discharge",
@@ -119,12 +123,26 @@ def test_partial_autoreset_clears_only_finished_world_hardware(family: str):
         np.testing.assert_array_equal(profile["age"][0], 0.0)
         np.testing.assert_allclose(profile["age"][1:], 0.02)
         np.testing.assert_array_equal(p.charge[0], 0.0)
+        np.testing.assert_array_equal(p.torque_noise[0], 0.0)
+        np.testing.assert_array_equal(p.torque_noise_target[0], 0.0)
+        np.testing.assert_array_equal(profile["torque_noise"][0], 0.0)
+        assert np.any(np.asarray(profile["torque_noise"][1:]) != 0.0)
+        np.testing.assert_allclose(
+            np.asarray(p.voltage[0]).reshape(-1), np.asarray(profile["voltage"][0]).reshape(-1)
+        )
+        np.testing.assert_allclose(
+            np.asarray(p.compensation_voltage[0]).reshape(-1),
+            np.asarray(profile["initial_compensation_voltage"][0]).reshape(-1),
+        )
         assert np.all(np.asarray(p.charge[1:]) > 0)
         np.testing.assert_array_equal(p.command_due[0], -100)
         np.testing.assert_array_equal(p.command_queue[0], 0.0)
         np.testing.assert_array_equal(p.applied[0], 0.0)
         assert np.isfinite(after.obs).all()
         assert np.all(np.linalg.eigvalsh(after.pipeline_state.sim_data.params.J) > 0)
+        inertia = np.diagonal(after.pipeline_state.sim_data.params.J, axis1=-2, axis2=-1)
+        baseline = np.diagonal(env._core.sim.default_data.params.J, axis1=-2, axis2=-1)
+        assert np.all((inertia / baseline >= 0.9 - 1e-6) & (inertia / baseline <= 1.1 + 1e-6))
         assert np.any(np.asarray(profile["voltage"][0]) != np.asarray(before["voltage"][0]))
     finally:
         env._core.close()
@@ -159,6 +177,89 @@ def test_command_queue_delivers_each_proposal_at_zero_eight_and_twelve_ticks(har
             np.testing.assert_array_equal(applied[i, world, 0], np.array([1, 2, 3, 4]) * factor)
 
 
+def test_torque_response_changes_only_motor_moment_and_preserves_external_torque(hardware_env: Any):
+    sd = reset(hardware_env).pipeline_state.sim_data
+    pipeline = jax.jit(hardware_env._core.sim.step_pipeline["correlated_wrench"])
+    rpm = jnp.broadcast_to(jnp.array([10000.0, 15000.0, 17000.0, 12000.0]), (3, 1, 4))
+    quat = jnp.broadcast_to(jnp.array([0.0, 0.0, 2**-0.5, 2**-0.5]), (3, 1, 4))
+    external = jnp.broadcast_to(jnp.array([0.001, -0.002, 0.003]), (3, 1, 3))
+    p = sd.plugins["realistic"]
+    p = p.replace(
+        com=jnp.zeros_like(p.com),
+        com_turn=jnp.zeros_like(p.com_turn),
+        torque_gain=jnp.ones_like(p.torque_gain),
+        torque_noise=jnp.zeros_like(p.torque_noise),
+        torque_noise_target=jnp.zeros_like(p.torque_noise_target),
+        last_torque=jnp.zeros_like(p.last_torque),
+    )
+    sd = sd.replace(
+        states=sd.states.replace(
+            rotor_vel=rpm, quat=quat, torque=external, ang_vel=jnp.zeros_like(sd.states.ang_vel)
+        ),
+        params=sd.params.replace(prop_inertia=jnp.zeros_like(sd.params.prop_inertia)),
+        plugins=dict(sd.plugins, realistic=p),
+    )
+    base = pipeline(sd)
+    gain = jnp.array([0.5, 0.75, 0.9])
+    changed = pipeline(sd.replace(plugins=dict(sd.plugins, realistic=p.replace(torque_gain=gain))))
+    np.testing.assert_allclose(base.states.torque, external, atol=1e-9)
+    np.testing.assert_array_equal(changed.states.force, base.states.force)
+    np.testing.assert_array_equal(changed.params.J, base.params.J)
+    np.testing.assert_array_equal(changed.states.rotor_vel, base.states.rotor_vel)
+    from crazyflow.sim.dynamics import first_principles_dynamics
+
+    a = first_principles_dynamics(base).ang_acc
+    b = first_principles_dynamics(changed).ang_acc
+    external_body = jnp.stack((external[..., 1], -external[..., 0], external[..., 2]), -1)
+    external_acc = (base.params.J_inv @ external_body[..., None])[..., 0]
+    np.testing.assert_allclose(b - external_acc, (a - external_acc) * gain, rtol=2e-5, atol=1e-4)
+    assert np.max(np.abs(np.asarray(b - a))) > 1.0
+    # Subtract unchanged external and rotor-inertia contributions; the extra
+    # moment must affect angular acceleration in body coordinates after rotation.
+    correction_world = changed.states.torque - base.states.torque
+    correction_body = jnp.stack(
+        (correction_world[..., 1], -correction_world[..., 0], correction_world[..., 2]), axis=-1
+    )
+    expected = (base.params.J_inv @ correction_body[..., None])[..., 0]
+    np.testing.assert_allclose(b - a, expected, rtol=2e-5, atol=1e-4)
+    again = pipeline(changed)
+    np.testing.assert_allclose(again.states.torque, changed.states.torque, atol=1e-9)
+
+
+def test_torque_noise_is_bounded_smooth_and_has_no_motor_off_effect(hardware_env: Any):
+    sd = reset(hardware_env).pipeline_state.sim_data
+    p = sd.plugins["realistic"]
+    p = p.replace(
+        torque_gain=jnp.ones_like(p.torque_gain),
+        torque_noise=jnp.zeros_like(p.torque_noise),
+        torque_noise_target=jnp.ones_like(p.torque_noise_target) * 0.00005,
+        com=jnp.zeros_like(p.com),
+        com_turn=jnp.zeros_like(p.com_turn),
+        last_torque=jnp.zeros_like(p.last_torque),
+    )
+    sd = sd.replace(
+        states=sd.states.replace(
+            rotor_vel=jnp.zeros_like(sd.states.rotor_vel), torque=jnp.zeros_like(sd.states.torque)
+        ),
+        plugins=dict(sd.plugins, realistic=p),
+    )
+    pipeline = jax.jit(hardware_env._core.sim.step_pipeline["correlated_wrench"])
+    first = pipeline(sd)
+    second = pipeline(first)
+    np.testing.assert_allclose(first.states.torque, 0, atol=1e-9)
+    np.testing.assert_allclose(second.states.torque, 0, atol=1e-9)
+    assert np.all(np.asarray(first.plugins["realistic"].torque_noise) > 0)
+    assert np.all(
+        np.asarray(first.plugins["realistic"].torque_noise)
+        < np.asarray(second.plugins["realistic"].torque_noise)
+    )
+    assert np.all(np.asarray(second.plugins["realistic"].torque_noise) < 0.00005)
+    running = sd.replace(
+        states=sd.states.replace(rotor_vel=jnp.full_like(sd.states.rotor_vel, 15000))
+    )
+    assert np.linalg.norm(np.asarray(pipeline(running).states.torque)) > 0.0
+
+
 def test_floor_model_applies_only_to_enabled_worlds(hardware_env: Any):
     sd = reset(hardware_env).pipeline_state.sim_data
     plugin = sd.plugins["realistic"].replace(
@@ -187,10 +288,13 @@ def test_internal_estimator_bias_changes_controller_but_not_true_quaternion(hard
     zeros = jnp.zeros((3, 1, 3))
     p = sd.plugins["realistic"].replace(
         firmware=jnp.ones((3, 1, 1)),
-        gain=jnp.ones((3, 1, 1)),
-        gamma=jnp.ones((3, 1, 1)),
+        force_drop=jnp.ones((3, 1, 1)),
+        motor_curve=jnp.broadcast_to(
+            sd.plugins["realistic"].motor_curve[0:1], sd.plugins["realistic"].motor_curve.shape
+        ),
         motor_scale=jnp.ones((3, 1, 4)),
         voltage=jnp.full((3, 1, 1), 4.0),
+        compensation_voltage=jnp.full((3, 1, 1), 4.0),
         controller_bias=jnp.array([[0.0, 0.0, 0.0], [0.0, 0.04, 0.0], [0.0, 0.0, 0.0]])[:, None],
         turn_bias=zeros,
         gyro_bias=zeros,
@@ -280,6 +384,14 @@ def test_correlated_wrench_does_not_accumulate_and_battery_evolves(tmp_path: Pat
             np.asarray(second.plugins["realistic"].voltage)
             < np.asarray(sd.plugins["realistic"].voltage)
         )
+        assert np.all(
+            np.asarray(first.plugins["realistic"].compensation_voltage)
+            > np.asarray(first.plugins["realistic"].voltage)
+        )
+        assert np.all(
+            np.asarray(second.plugins["realistic"].compensation_voltage)
+            < np.asarray(first.plugins["realistic"].compensation_voltage)
+        )
     finally:
         env._core.close()
 
@@ -359,11 +471,14 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
     sd = reset(hardware_env).pipeline_state.sim_data
     p = sd.plugins["realistic"].replace(
         firmware=jnp.array([1.0, 0.0, 1.0])[:, None, None],
-        gain=jnp.array([1.0, 1.0, 1.1])[:, None, None],
-        collective_reference=jnp.full((3, 1, 1), 0.8),
-        gamma=jnp.ones((3, 1, 1)),
+        force_drop=jnp.ones((3, 1, 1)),
+        motor_curve=jnp.broadcast_to(
+            sd.plugins["realistic"].motor_curve[0:1], sd.plugins["realistic"].motor_curve.shape
+        )
+        * jnp.array([1.0, 1.0, 1.4])[:, None, None],
         motor_scale=jnp.ones((3, 1, 4)),
         voltage=jnp.full((3, 1, 1), 4.0),
+        compensation_voltage=jnp.full((3, 1, 1), 4.0),
         inference_ticks=jnp.zeros((3, 1, 1), jnp.int32),
         controller_bias=jnp.zeros((3, 1, 3)),
         turn_bias=jnp.zeros((3, 1, 3)),
@@ -392,7 +507,9 @@ def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardw
     assert np.min(target_force[0]) < MIN_COMPENSATED_FORCE * 0.8
     assert np.min(target_force[1]) >= MIN_COMPENSATED_FORCE - 1e-6
     assert np.max(target_force[1]) <= 0.2 + 1e-6
-    np.testing.assert_allclose(target_force[2], 0.82 / 4, atol=2e-6)
+    assert np.min(target_force[2]) > 0.2
+    # The target changes first. Actual rotor speed still follows through the original ODE.
+    assert np.max(np.abs(np.asarray(after.states.rotor_vel)[2] - rpm[2])) > 100.0
 
 
 def test_ground_training_guard_ignores_takeoff_but_includes_nominal_episodes(hardware_env: Any):
