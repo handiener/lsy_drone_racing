@@ -36,7 +36,7 @@
   },
   "freq": 50,
   "source": {
-    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/stronger sim to real finetune/m3vanngj_s1_stronger_s22_std025_trail",
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/successful_rollouts_for_residual_model/H3_haspxo0s_s2_ab_joint_v4",
     "stage": "race",
     "checkpoint": "final"
   }

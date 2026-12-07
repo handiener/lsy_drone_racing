@@ -1,0 +1,136 @@
+{
+  "default": "8i8g46fq_s1_real_v7",
+  "keep_candidates": [
+    {
+      "name": "8i8g46fq_s1_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7",
+      "policy_sha256": "da76272dbd94351bfdf6ec43a1438392f7324219e4d9e6440b4c0216c364de0d",
+      "successful_rollouts": [
+        {
+          "session": "deploy_20261207T111743",
+          "drone_ids": [
+            2
+          ],
+          "source": "runs/CF02_07_12/deploy_20261207T111743",
+          "events": [
+            {
+              "kind": "race_end",
+              "monotonic_ns": 338492125962448,
+              "flight_time_s": 17.401251461997163,
+              "finished_track": true,
+              "steps": 867,
+              "ros_ok": true
+            }
+          ]
+        }
+      ],
+      "attempts": 2
+    }
+  ],
+  "keep_raw_runs": [
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/5ts22ayl_s2",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/8i8g46fq_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/bb0hobql_s2",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/foz8qdfb_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/nqrtdfwp_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/ojybniv0_s1"
+  ],
+  "keep_successful_runs": [
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7"
+  ],
+  "removed": [
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/5ts22ayl_s2_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/5ts22ayl_s2_real",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/5ts22ayl_s2_real_12-03_newest",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/5ts22ayl_s2_real_v7",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/8i8g46fq_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/8i8g46fq_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/8i8g46fq_s1_real_12-03_newest",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/bb0hobql_s2_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/bb0hobql_s2_real",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/bb0hobql_s2_real_12-03_newest",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/bb0hobql_s2_real_v7",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/foz8qdfb_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/foz8qdfb_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/foz8qdfb_s1_real_12-03_newest",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/foz8qdfb_s1_real_v7",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/nqrtdfwp_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/nqrtdfwp_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/nqrtdfwp_s1_real_12-03_newest",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/nqrtdfwp_s1_real_v7",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/ojybniv0_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/ojybniv0_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/ojybniv0_s1_real_12-03_newest",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/ojybniv0_s1_real_v7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_real/5ts22ayl_s2_real",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_real/8i8g46fq_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_real/bb0hobql_s2_real",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_real/foz8qdfb_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_real/nqrtdfwp_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_real/ojybniv0_s1_real",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/5ts22ayl_s2_stronger_s22_final",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/8i8g46fq_s1_stronger_s22_final",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_final",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/foz8qdfb_s1_stronger_s22_final",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/nqrtdfwp_s1_stronger_s22_final",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/ojybniv0_s1_stronger_s22_final",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/5ts22ayl_s2_stronger_s22_v6",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/8i8g46fq_s1_stronger_s22_v6",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/bb0hobql_s2_stronger_s22_v6",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/foz8qdfb_s1_stronger_s22_v6",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/nqrtdfwp_s1_stronger_s22_v6",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune newest version 12-03/ojybniv0_s1_stronger_s22_v6",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/5ts22ayl_s2_stronger_s22_v7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/bb0hobql_s2_stronger_s22_v7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/foz8qdfb_s1_stronger_s22_v7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/nqrtdfwp_s1_stronger_s22_v7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/ojybniv0_s1_stronger_s22_v7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/recovered_multicenter_20261202/5ts22ayl_s2_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/recovered_multicenter_20261202/8i8g46fq_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/recovered_multicenter_20261202/bb0hobql_s2_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/recovered_multicenter_20261202/foz8qdfb_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/recovered_multicenter_20261202/nqrtdfwp_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/recovered_multicenter_20261202/ojybniv0_s1_ab_joint_v4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/s2r_srcatch/dynamic_bb0hobql_s2_v6_scratch",
+    "lsy_drone_racing/control/rl_race_multi/outputs/s2r_srcatch/hermite_8i8g46fq_s1_v6_scratch",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/1qhkobw4_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/3q2efljb_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/802456i3_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/8ztk7e3h_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/959fitr8_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/falmib5h_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/gm72xzq3_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/ke198qxy_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/kk4vpb3s_s1",
+    "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/lrt7f4gx/runs/qi386q07_s1"
+  ],
+  "preserved_weight_sha256": {
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/5ts22ayl_s2/checkpoints/race_final.pkl": "98f81acdf1136bc25bfd2cf7f978471f884cf8116d9960e03cbd9fb356aa5697",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/8i8g46fq_s1/checkpoints/race_final.pkl": "7520d874938f2629dcb019558d42b3865553ae496a882bada129562e6b60ed50",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/bb0hobql_s2/checkpoints/race_final.pkl": "8b4f92e18f9bea089641767d1b634a5fbcb66c93cf937bb38caf15609cb24bc7",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/foz8qdfb_s1/checkpoints/race_final.pkl": "97f32acf8b9abc4f9a7c6a1eefd094133b48d7e54d5f76d488e085a083bf07e8",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/nqrtdfwp_s1/checkpoints/race_final.pkl": "499c5de335a433844ff879259ca32c9d1fa63de7c01e33e36e2ccc676609d7a4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates/ojybniv0_s1/checkpoints/race_final.pkl": "4757e03064610054dbd7f6513a9cb9ac7be40070e014e1abdb5f05abccbe48b4",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/exported/policy.msgpack": "da76272dbd94351bfdf6ec43a1438392f7324219e4d9e6440b4c0216c364de0d",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_latest.pkl": "2e62ce8b4ef3156dbd6fdb88bcd98f58d9f72052d996fdd25e8bb2c3190201f5",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_step_000805306368.pkl": "85421fe526fe89486294a0ea6d33fab8fe31d11ca45fb1b069d50f54e38b45d3",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_step_001610612736.pkl": "2e62ce8b4ef3156dbd6fdb88bcd98f58d9f72052d996fdd25e8bb2c3190201f5",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_step_001342177280.pkl": "67318af1fe8889ec9c012250e4c6f79f9bbc68e6aa560de29d747f8fb56dcfac",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_step_001073741824.pkl": "b89f0050c7bb34dde703958db99049ad795ec1160b1c759cdc1ff172dacc650d",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_step_000536870912.pkl": "2b82d9e1e28f151cb7b4f118fe15da10f477f5650a94db342ae6b07e68894aea",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_step_000268435456.pkl": "64684791e1d9abd156f6f8b9a90ddaef1cff6fb0182233b56b27dd1979496719",
+    "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7/checkpoints/race_final.pkl": "6c4902995f84028b2fa129155c621c82bb0d5cf9e83eb24e2b82904f6c1d91f5",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/successful_rollouts_for_residual_model/8i8g46fq_s1_real_v7/policy.msgpack": "da76272dbd94351bfdf6ec43a1438392f7324219e4d9e6440b4c0216c364de0d"
+  },
+  "all_preserved_weights_verified": true,
+  "directory_renames": [
+    {
+      "previous": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/8i8g46fq_s1_real_v7",
+      "current": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/successful_rollouts_for_residual_model/8i8g46fq_s1_real_v7"
+    },
+    {
+      "previous": "lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/8i8g46fq_s1_stronger_s22_v7",
+      "current": "lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7"
+    }
+  ]
+}

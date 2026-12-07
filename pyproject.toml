@@ -66,6 +66,8 @@ lsy_drone_racing = [
     "envs/assets/*.xml", "envs/assets/*.png",
     "control/rl_race/env_wrapper/dynamic_reference.json",
     "control/rl_race_multi/env_wrapper/dynamic_reference.json",
+    "control/*/env_wrapper/sim_to_real_wrapper/weights/*.npz",
+    "control/*/env_wrapper/legacy/*/archive_manifest.json",
 ]
 
 [tool.pytest.ini_options]
@@ -221,6 +223,9 @@ exclude = [
     "venv",
     # Verbatim upstream Brax code (plus one hook); kept in upstream style to stay diffable.
     "lsy_drone_racing/control/rl_race/brax_ppo_train.py",
+    # Historical wrapper source is kept byte for byte for reproducible replay.
+    "lsy_drone_racing/control/rl_race/env_wrapper/legacy/sim_to_real_wrapper_*_legacy",
+    "lsy_drone_racing/control/rl_race_multi/env_wrapper/legacy/sim_to_real_wrapper_*_legacy",
 ]
 
 line-length = 100

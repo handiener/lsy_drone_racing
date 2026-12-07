@@ -25,6 +25,7 @@ from .downwash import ACTIVE_KEY, integrate_with_downwash
 from .env import METRICS, EnvConfig, RaceEnv, load_track
 from .observations import encode
 from .sim_to_real_wrapper import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper.config import environment_options
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config/multi_new_level2.toml"
 MIN_START_DISTANCE_M = 0.22  # Horizontal center separation; cf21B box diagonal is about 0.20 m.
@@ -85,8 +86,8 @@ class MultiRaceEnv(RaceEnv):
     ):
         """Construct both drones with the same profile distribution and independent samples."""
         if cfg.sim_to_real is None:
-            cfg = replace(cfg, sim_to_real=SimToRealConfig("realistic_mix", nominal_prob=0.10))
-        # train() defaults to 10% nominal for Multi; preserve explicit
+            cfg = replace(cfg, sim_to_real=SimToRealConfig("residual", nominal_prob=0.0))
+        # train() defaults to the residual plant for Multi; preserve explicit
         # profiles here so nominal evaluation can still request clean physics.
         self.cfg, self.n_envs, self.league, self.network = cfg, int(n_envs), league, network
         self.seed = seed
@@ -107,8 +108,7 @@ class MultiRaceEnv(RaceEnv):
             track=config.env.track,
             sensor_range=config.env.kwargs[0]["sensor_range"],
             control_mode=config.env.kwargs[0]["control_mode"],
-            disturbances=config.env.get("disturbances"),
-            randomizations=config.env.get("randomizations"),
+            **environment_options(cfg.sim_to_real, config.env),
             seed=seed,
             max_episode_steps=cfg.max_episode_steps,
             device=device,

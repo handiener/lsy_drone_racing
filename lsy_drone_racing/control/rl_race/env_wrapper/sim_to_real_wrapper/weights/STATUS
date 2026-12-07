@@ -1,0 +1,3 @@
+UNTRAINED
+No residual weights have been fitted or installed.
+Training is explicit; PPO residual mode requires a trained residual.npz checkpoint.

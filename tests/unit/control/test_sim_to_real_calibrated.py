@@ -11,7 +11,7 @@ import pytest
 @pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
 def test_compensated_pwm_preserves_hover_and_limits_full_command_by_voltage(family: str):
     actuator = importlib.import_module(
-        f"lsy_drone_racing.control.{family}.env_wrapper.sim_to_real_wrapper.actuator"
+        f"lsy_drone_racing.control.{family}.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.actuator"
     )
     requests = jnp.array([0.43 / 0.8, 1.0, 1.0])[:, None] * jnp.ones((3, 4)) * 65535
     result = jax.jit(actuator.raw_pwm_to_actual_forces)(requests, jnp.array([3.6, 2.8, 3.6]))
@@ -23,8 +23,10 @@ def test_compensated_pwm_preserves_hover_and_limits_full_command_by_voltage(fami
 
 @pytest.mark.parametrize("shape", [(4096,), (2048, 2)])
 def test_bounded_variation_preserves_nominal_parameters(shape: tuple):
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import prior
-    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
+    from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
+        prior,
+    )
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
         prior as other,
     )
 
@@ -50,7 +52,7 @@ def test_bounded_variation_preserves_nominal_parameters(shape: tuple):
 
 @pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
 def test_fitted_curve_changes_physical_force_without_recalibrating_firmware_pwm(family: str):
-    prefix = f"lsy_drone_racing.control.{family}.env_wrapper.sim_to_real_wrapper"
+    prefix = f"lsy_drone_racing.control.{family}.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy"
     actuator = importlib.import_module(prefix + ".actuator")
     calibration = importlib.import_module(prefix + ".calibration")
     curve = jnp.mean(jnp.asarray(calibration.MOTOR_FORCE_PROFILES), axis=0)
@@ -71,7 +73,7 @@ def test_fitted_curve_changes_physical_force_without_recalibrating_firmware_pwm(
 
 @pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
 def test_compensation_uses_filtered_voltage_and_physics_uses_raw_voltage(family: str):
-    prefix = f"lsy_drone_racing.control.{family}.env_wrapper.sim_to_real_wrapper"
+    prefix = f"lsy_drone_racing.control.{family}.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy"
     actuator = importlib.import_module(prefix + ".actuator")
     calibration = importlib.import_module(prefix + ".calibration")
     curve = jnp.mean(jnp.asarray(calibration.MOTOR_FORCE_PROFILES), axis=0)
@@ -86,8 +88,10 @@ def test_compensation_uses_filtered_voltage_and_physics_uses_raw_voltage(family:
 
 @pytest.mark.parametrize("shape", [(4096,), (2048, 2)])
 def test_fitted_episode_curves_are_monotone_and_battery_parameters_stay_joint(shape: tuple):
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import prior
-    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
+    from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
+        prior,
+    )
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
         prior as other,
     )
 

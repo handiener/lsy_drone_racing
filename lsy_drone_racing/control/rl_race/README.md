@@ -80,8 +80,8 @@ Boolean/list examples: `--continue_race=True`, `--policy_layers='(256,256)'`.
 | `--official_start_prob` | `0.5` | Official-start probability; remaining starts are sampled along the path. |
 | `--max_episode_steps` | `1250` | Maximum control steps per episode: 25 seconds at 50 Hz. |
 | `--reference_path` | `hermite` | `hermite` or the bundled offline `dynamic` guide. |
-| `--sim_to_real` | `none` | Optional actuator/observation profile: `none`, `reference` (fixed), or `estimator_mix` (mixed). |
-| `--sim_to_real_nominal_prob` | `0.35` | Unchanged-episode probability when a sim-to-real profile is enabled. |
+| `--sim_to_real` | `none` | `none`, `residual` (requires trained weights), `legacy_v4`, or `legacy_v7`. |
+| `--sim_to_real_nominal_prob` | `0.0` | Original-plant episode probability when a sim-to-real profile is enabled. |
 | `--pretrain_max_steps` | `2000000000` | Maximum pretrain environment transitions; may switch earlier. |
 | `--pretrain_crash` | `20.0` | Pretrain crash penalty. |
 | `--pretrain_time` | `0.2` | Pretrain time penalty per control step. |
@@ -146,8 +146,8 @@ Changing batch size changes these counts; it is not only a VRAM setting.
 
 ```bash
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real \
-  --source="lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/b0ixjlyy_s2" \
-  --run_name=H1_mixed
+  --source="lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/raw/b0ixjlyy_s2" \
+  --run_name=H1_residual --sim_to_real_weights_path=/path/to/trained/residual.npz
 ```
 
 `--source` accepts a run folder or its `checkpoints/*.pkl` file. A folder automatically selects
@@ -155,13 +155,11 @@ the final race/anneal stage. Each continuation keeps that model's reference, rew
 limits and network; actor, critic and normalization are restored with a fresh optimizer.
 Use a new run name for each continuation. Results go to `outputs/sim2real_training/RUN/`.
 
-The default `--sim_to_real=estimator_mix` preserves the old-track mixed wrapper: 35% unchanged
-episodes; the rest have physical thrust caps of 0.68–0.74 N, rotor-response multipliers
-0.75–0.90, and either 20/40/60 ms angular-velocity observation age or smoothing with
-20–60 ms time constants. Parameters stay fixed within each episode. `reference` uses
-0.70 N, response multiplier 0.8 and 40 ms observation age for its perturbed episodes.
-Both profiles require 50 Hz. They add to the current TOML randomizations; they change physical
-actuation and the policy's angular-velocity input, leaving its command scaling intact.
+The current default is `--sim_to_real=residual`: original Crazyflow plus a recurrent mean
+correction, command timing, observation-channel filtering and geometric clearance margins.
+Trained weights are required; preparation does not create or start training them. See the
+[wrapper guide](env_wrapper/sim_to_real_wrapper/README.md) for the residual fitting commands,
+portable single/multi weights and retained historical v4/v7 backends.
 
 Defaults retain 16384 worlds, batch4096, 32 minibatches, unroll32 and four PPO epochs.
 `--steps=2147483648` gives 512 PPO iterations (old-track trial: 256). Actor/critic learning
@@ -176,7 +174,7 @@ Final evaluation writes `final_evaluation.json` for the training mixture and
 The portable actor is exported to the new run's `exported/` directory.
 For an existing numbered checkpoint, evaluate with `--checkpoint=step_000536870912` and a new
 `--report_name`. Evaluation normally uses the saved profile; `--sim_to_real=none` selects
-ordinary simulation, while `--sim_to_real=estimator_mix` selects perturbed episodes only.
+ordinary simulation, while `--sim_to_real=residual` selects the learned plant.
 
 ## 2. Run a sweep on one or more machines
 
@@ -300,10 +298,12 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.export \
 ```
 
 Export defaults: `checkpoint=final`, `destination=rl_race/deploy_model`, `overwrite=False`.
-The Git-tracked `deploy_model/` contains the default real-finetuned MLP and all eight
-exports under `candidates/NAME/`; `catalog.json` lists names and evaluation metrics.
-`level2.toml` uses the default D1 model. To switch, change `controller.model_dir` to
-`deploy_model/candidates/NAME` (relative to this package). The same controller supports
+The Git-tracked `deploy_model/` retains the five MLP v4 exports with completed real-flight
+rollouts: D1, D2, H1, H2 and H3. `catalog.json` records the successful sessions;
+`cleanup_report.json` records the retained raw runs and removed versions.
+`level2.toml` uses H3 v4, which completed all three available recorded attempts.
+To switch, change `controller.model_dir` to
+`deploy_model/candidates/successful_rollouts_for_residual_model/NAME` (relative to this package). The same controller supports
 either rank in a multi-agent TOML. `--overwrite=True` replaces the active bundle files
 while preserving candidate subfolders. Run the default single policy with:
 

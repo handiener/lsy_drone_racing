@@ -5,8 +5,8 @@
 # | `level2.toml`       | *Yes*                          | *Yes*                       | *No*              | Learning, re-planning |
 [controller]
 file = "rl_race_multi_controller.py"
-model_dir = "deploy_model" # Default real-finetuned Solo LSTM: nqrtdfwp_s1_real.
-# Other Solo LSTMs: deploy_model/solo_candidates/<name>.
+model_dir = "deploy_model" # Retained real-flight Solo LSTM: 8i8g46fq_s1_real_v7.
+# Other Solo LSTMs: deploy_model/solo_candidates/successful_rollouts_for_residual_model/<name>.
 
 [deploy]
 ### Settings only relevant for deployment

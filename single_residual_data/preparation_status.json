@@ -1,0 +1,40 @@
+{
+  "dataset_schema": "cf2_freeflight_dataset_v1",
+  "counts": {
+    "recordings": 175,
+    "accepted": 121,
+    "sequences": 153,
+    "excluded": 54
+  },
+  "supervised_seconds": 1080.36,
+  "splits": {
+    "train": 122,
+    "validation": 16,
+    "test": 15
+  },
+  "mean_only": true,
+  "network_training_started": false,
+  "ppo_training_started": false,
+  "trained_weights_present": false,
+  "io": {
+    "observation_delay_ms": 0.0,
+    "rate_delay_ms": 12.0,
+    "rate_filter_tau_ms": 75.0,
+    "inference_delay_ms": 4.0
+  },
+  "dataset_manifest_sha256": "2a8dc369af88b8807f238ded2f9b5de7837b72b35650e21b4a72158f8a66907e",
+  "limitations": [
+    "Reference state and contact labels are inferred from measurements, not noise-free truth.",
+    "Soft contacts may remain ambiguous; uncertain low passes are preserved.",
+    "Additional send-to-execution delay is assumed, not identified.",
+    "Single-drone data do not identify two-drone downwash."
+  ],
+  "verification": {
+    "targeted_unit_regression_tests_passed": 58,
+    "style_checks_passed": true,
+    "sequence_hashes_verified": true,
+    "legacy_archive_hashes_verified": true,
+    "flight_split_leakage": false,
+    "single_and_multi_inspect_passed": true
+  }
+}

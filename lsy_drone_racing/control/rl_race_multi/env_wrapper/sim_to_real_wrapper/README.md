@@ -1,41 +1,112 @@
-# Sim-to-real wrapper (LSTM)
+# CF2 recurrent residual wrapper
 
-`realistic_mix` uses the `calibrated_v7` physical-output model. The MLP and LSTM stacks own independent implementations.
+The active backend is `residual_v1`: original Crazyflow `cf21B_500` first-principles
+attitude dynamics plus a deterministic LSTM mean correction. Physics runs at 500 Hz;
+commands and the recurrent model update at 50 Hz. Both policy stacks contain independent,
+identical implementations of the checkpoint/model/physics/data/training interfaces.
 
-| Part | Current model |
-| --- | --- |
-| Firmware commands | Fixed brushless inverse curve, battery compensation and common PWM saturation. Compensation uses filtered battery voltage. |
-| Physical thrust | Final PWM times raw battery voltage enters a monotone measured voltage-to-thrust curve. CF2 defines the center. Whole-flight bootstrap curves provide correlated episode uncertainty, followed by small per-motor gain differences. |
-| Maximum output | The fitted forward curve determines the output. The former `gamma`, common `gain`, `collective_reference` and voltage-dependent total-force cap are removed. A compensated full command gives about 0.689 N at the center, including when battery voltage is 4 V. |
-| Battery | Joint voltage-intercept, load-sag and discharge profiles from measured step windows, with a paired initial compensation-filter voltage. Raw voltage resets to the sampled V0; there is no separate initial raw-voltage parameter. Raw loaded voltage and the firmware's approximately 100 ms voltage filter evolve separately. |
-| Motors | Crazyflow's original rotor ODE and existing rise/fall uncertainty. |
-| Angular actuation | Episode-fixed roll/pitch/yaw motor-moment gains centered at 0.80/0.70/0.90, plus small bounded correlated body-frame torque noise. Gain acts on actual-RPM motor moments; total thrust and inertia are preserved. Nominal episodes use gain 1 and zero extra noise. |
-| Inertia | All three multipliers are centered on 1.0 times Crazyflow defaults, with a truncated-normal standard deviation of 0.05 and bounds 0.90–1.10. This is placement uncertainty, not a fitted angular-response correction. |
-| Observations | Existing separate pose/rate ages, rate filtering and command execution delay. |
-| Other physics | Existing mass/inertia, COM, correlated disturbances and wake approximations. |
+## Model and simulator contract
 
-`calibration.py` stores the measured curve and joint battery profiles used by training. Fits and plots are reproducible with `runs/sim_to_real/calibrated_v7/fit_motor_curve.py` and `battery_fit.py`. The CF2 fit uses six independent flights across the December 1 jumps and December 3 HTML SysID. CF1 provides a separate validation comparison. Fitting uses final recorded PWM and raw voltage, and corrects the former 49.5 g large-pack assumption to the HTML's measured 44.185 g.
+The 20 inputs are body velocity (3), body angular velocity (3), body-to-world rotation
+matrix (9), requested roll/pitch/yaw/collective command (4), and height (1). Commands use
+**absolute roll, pitch and yaw angles in radians, plus total thrust in newtons**.
+The historical collector field `yaw_rate_deg_s` is misleading: the recorded firmware
+uses `flightmode.stabModeYaw=1`, and the third Crazyflow attitude command is yaw angle.
+There are no gate identities, gate coordinates, lap phase or horizontal position inputs.
 
-The center predicts about 0.689 N at the firmware's 3.1257 V full-command motor voltage. Whole-flight bootstrap examples span about 0.681–0.703 N there. The low-voltage region below 1.5 V is anchored to the reference because it lacks direct measurements. Beyond the measured domain, predictions remain extrapolations. This calibration alone does not establish a cause for any real crash.
+A one-layer LSTM (default hidden size 64) outputs body-frame linear acceleration (3)
+and angular acceleration (3). These become a temporary world-frame wrench immediately
+around upstream integration. No original controller, motor model or integration stage is
+replaced. The wrench is removed after each substep, so it cannot accumulate. Zero residual
+and zero IO delay reproduce the original dynamics. Output limits are 50 m/s² and
+1500 rad/s² by default; they are configurable guards, not identified uncertainty.
 
-The 67-record angular-response audit is in `runs/sim_to_real/calibrated_v7/angular_report.md`. The previous 2× roll/pitch inertia was an unseparated response correction. Restoring the default inertia center does not establish improved angular prediction: significant residuals remain. Tested passive angular damping and fixed COM corrections did not provide reliable roll/pitch holdout gains. A separate bounded empirical motor-moment randomization now covers response uncertainty; its implementation and paired replays are in `runs/sim_to_real/calibrated_v7/TORQUE_RESPONSE.md`. It is not an identified aerodynamic model, and early D3 C-to-D ground failure is still not reproduced.
+The residual backend disables the course TOML mass/inertia randomizations and injected
+action/dynamics disturbances, keeping its fitted nominal plant consistent with fitting.
+Track and initial-position/attitude sampling remain. The speculative battery, thrust,
+COM, inertia, torque-noise and wake terms are archived rather than composed with the
+new residual. Optional multi-drone downwash is off by default. A single-drone residual
+cannot identify interactions with a second drone.
 
-## Training and evaluation
+## IO and geometry
 
-Solo finetuning decreases nominal probability from **50% to 10%** over the first 75% of the budget, then holds 10%. Multi training uses a fixed **10% nominal / 90% perturbed** mixture, independently per drone. Existing episodes retain their sampled physics until reset.
+Command latency inherits the checkpoint IO (current recommendation: 4 ms total), on the
+physics clock; the two-command queue supports 0–26 ms. This combines measured host
+observation-to-send timing with the provisional **additional 2 ms after send** used to
+construct training command schedules, rounded upward to the physics clock. Radio/firmware
+execution latency is not identified. Override `inference_delay_ms` explicitly when measured.
+The old policy-type-dependent 18 ms assumption is not carried over.
 
-Training samples inward margins of 0–10 cm per X side and 0–8 cm per Y side. The gate collision bars extend 1.5 cm inward on each edge (`--sim_to_real_gate_margin=0.015`), so a near-frame hit ends the flight before gate credit. This clearance applies throughout sim-to-real training, including nominal-physics episodes. Evaluation restores the official XY bounds and gate geometry. Built-in curriculum/Multi training evaluation uses pure perturbations; nominal evaluation is separately available. Standalone Multi evaluation uses its saved mixture unless overridden with `--sim_to_real_nominal_prob=0`.
+Pose age, rate age and rate filtering are separate observation-channel options. Unset
+values inherit the checkpoint's `io` metadata (otherwise zero). Offline train-flight-only
+comparison currently recommends a 12 ms relative rate delay and 75 ms rate-filter time
+constant. This compares the estimator channel to smoothed gyro; neither channel is
+noise-free physical truth, and absolute pose latency remains unidentified. These IO
+options affect policy observations, never the physical state used by the residual.
+
+Training retains gate inward shrink of 1.5 cm and episode-fixed XY boundary margins
+sampled up to 10 cm / 8 cm. Evaluation restores official geometry. There is no additional
+height-based cutoff in this wrapper. The underlying course environment still performs
+its standard contact and safety checks.
+
+## Data and recurrent fitting
+
+`single_residual_data/`, next to `runs/`, contains reviewed CF2 sequences, provenance and
+flight-disjoint train/validation/test splits. Contact is inferred from combined IMU and
+Vicon evidence, then masked locally. Clean recovery after a bounce is a new sequence;
+all segments of the same original flight stay in the same split. Low passes are retained.
+Documented manual interval decisions handle sustained post-crash support/tumbling.
+
+Vicon position/orientation and aligned gyro are smoothed within each segment, with guards
+preventing impact samples from entering the smoother. Vicon derivatives provide velocity;
+acceleration derivatives are auxiliary diagnostics, not noisy supervised residual labels.
+Recorded command sends are held over exact 2 ms substeps after the assumed execution delay.
+Host `transition.next_obs` is not used as a 20 ms target: it was sampled almost immediately
+after the send. Targets come from successive time-aligned observations instead.
+
+Fitting differentiates multi-step state error through the same original Crazyflow plus
+correction used at inference. The default 100-step TBPTT blocks carry LSTM and motor/
+controller states chronologically and detach gradients between blocks. Ten-step prediction
+windows re-anchor observed kinematics while retaining latent motor/controller state.
+Each discontinuous recovery resets memory and has 200 ms of context warm-up. Inference
+carries memory for the entire uninterrupted episode, with no reset every 100 steps.
+Normalization uses training flights only; validation selects weights and test stays held out.
+No standard-deviation head, GP, collision model, or residual sampling is included.
+
+## Commands and weights
+
+Run this from the repository root to inspect prepared data; it does not train:
 
 ```bash
-pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.train --finetune_source="path/to/raw_run"
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper.train inspect
 ```
 
-Defaults retain the source network, rewards and reference path, use seed 22 and 6,144 PPO iterations with the existing batch settings, and export the final actor under the run's `exported/`. Existing actors remain usable as finetune starting weights. Saved v5/v6 configurations load the current plant. Historical evaluation uses the corresponding Git revision.
+Only an explicit `fit` starts residual training. The following is a future command;
+**it has not been run as part of this preparation**:
 
-## Original wrapper
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper.train fit \
+  --device gpu --data single_residual_data \
+  --output lsy_drone_racing/control/rl_race_multi/env_wrapper/sim_to_real_wrapper/weights/residual.npz
+```
 
-Historical description only; this implementation is no longer included.
+There are currently **no trained weights**. `weights/STATUS` records that state. Enabling
+`residual` requires a valid trained `.npz`; missing/untrained weights raise an error.
+There is no silent fallback to randomly initialized or zero residual weights.
+The NPZ includes parameters, normalization, model schema, command units, IO metadata and
+fitting provenance. After fitting in single, copy that NPZ into the multi stack's
+`sim_to_real_wrapper/weights/residual.npz`; no conversion or cross-stack import is needed.
 
-The original `estimator_mix` sampled a rotor-dynamics multiplier of 0.75–0.90 and total thrust cap of 0.68–0.74 N per episode. With equal probability, angular-rate observations use either a 20/40/60 ms history delay or a low-pass filter with a 20–60 ms time constant, never both. This is coherent episode uncertainty, not independent white noise at every step.
+Single PPO finetuning defaults to `--sim_to_real=residual`; multi training uses
+`--multi_sim_to_real=residual`. Both accept `--sim_to_real_weights_path=/path/to/residual.npz`.
+Raw single PPO training still defaults to `none`. Setting `none` selects ordinary course
+simulation. No residual or PPO training was launched during this implementation.
 
-Its nominal branch uses the original motor coefficient, a 0.8 N cap and no rate delay/filter; nominal probability is read from the saved config (original default 35%). It has no additional execution delay, battery, COM, inertia or wake model. The fixed `reference` preset used multiplier 0.8, cap 0.70 N and rate delay 40 ms.
+## Historical replay
+
+`../legacy/sim_to_real_wrapper_v7_legacy/` contains the exact previous active source from
+`b5a7f249e71f48f1f465b8e4e9fb764772a9c3a3`; v4 is from
+`31b8e8a99ab53c778540400dfbedc40d3ff3577b`. Both have file-hash manifests and unchanged
+source/README files. Use `legacy_v4` / `legacy_v7` explicitly, or load a versioned historical
+record with `SimToRealConfig.from_record`. Ambiguous unversioned `realistic_mix` records
+require an explicit choice; v5/v6 require their own historical Git revision.

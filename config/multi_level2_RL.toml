@@ -3,20 +3,18 @@
 # except the shared start zone, whose horizontal side lengths are enlarged by 30%.
 # The RL multi wrapper resamples start pairs until horizontal center separation is >= 0.22 m.
 
-# Drone 0: default Multi actor (htllkbih_s1).
+# Drone 0: retained Solo LSTM with a completed real-flight rollout.
 [[controller]]
 file = "rl_race_multi_controller.py"
-model_dir = "deploy_model/multi"
-# Alternatives: deploy_model/multi/candidates/<run_name>.
+model_dir = "deploy_model"
 
-# Drone 1: default real-finetuned MLP. Change BOTH file and model_dir to switch type.
+# Drone 1: retained MLP H3 v4. Change BOTH file and model_dir to switch type.
 [[controller]]
 file = "rl_race_controller.py"
 model_dir = "deploy_model"
-# Other MLP: file = "rl_race_controller.py", model_dir = "deploy_model/candidates/<name>"
+# Other MLP: file = "rl_race_controller.py", model_dir = "deploy_model/candidates/successful_rollouts_for_residual_model/<name>"
 # Solo LSTM: file = "rl_race_multi_controller.py", model_dir = "deploy_model"
-# Other Solo LSTM: same file, model_dir = "deploy_model/solo_candidates/<name>"
-# Other Multi: file = "rl_race_multi_controller.py", model_dir = "deploy_model/multi/candidates/<run_name>"
+# Other Solo LSTM: same file, model_dir = "deploy_model/solo_candidates/successful_rollouts_for_residual_model/<name>"
 # model_dir is relative to the selected controller's rl_race or rl_race_multi package.
 
 [deploy]

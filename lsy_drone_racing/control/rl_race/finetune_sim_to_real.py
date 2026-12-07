@@ -18,11 +18,11 @@ RL_DIR = Path(__file__).resolve().parent
 def run(
     source: str,
     source_stage: str | None = None,
-    sim_to_real: str = "realistic_mix",
-    sim_to_real_nominal_prob: float = 0.5,
+    sim_to_real: str = "residual",
+    sim_to_real_nominal_prob: float = 0.0,
     sim_to_real_nominal_decay_fraction: float = 0.75,
-    sim_to_real_nominal_final_prob: float = 0.10,
-    sim_to_real_inference_delay_ms: float | None = 2.0,
+    sim_to_real_nominal_final_prob: float = 0.0,
+    sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_boundary_margin_x: float = 0.10,
     sim_to_real_boundary_margin_y: float = 0.08,
     output_root: str | None = None,
@@ -45,6 +45,7 @@ def run(
     final_eval_batch_size: int = 256,
     initial_std: float | None = 0.25,
     sim_to_real_gate_margin: float = 0.015,
+    sim_to_real_weights_path: str | None = None,
 ) -> str:
     """Continue one selected model, keeping its problem and architecture settings.
 
@@ -52,7 +53,7 @@ def run(
     A directory uses its final evaluation's stage, or the latest available final stage.
     The action means, critic and normalizer are restored, with fresh optimizer state
     and exploration std initialized to ``initial_std``.
-    Defaults use realistic_mix and 768 PPO iterations, 1.5x the previous 512.
+    Defaults use the learned residual backend and 768 PPO iterations.
     Final evaluation measures both the training mixture and ordinary simulation.
     The exported actor is stored inside the new run, leaving deployed weights untouched.
     """
@@ -67,6 +68,7 @@ def run(
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
         nominal_final_prob=sim_to_real_nominal_final_prob,
         gate_margin=sim_to_real_gate_margin,
+        weights_path=sim_to_real_weights_path,
     )
     if sim_to_real == "none":
         raise ValueError("Fine-tuning needs a non-nominal sim-to-real preset")
@@ -166,6 +168,7 @@ def run(
         sim_to_real_boundary_margin_x=sim_to_real_boundary_margin_x,
         sim_to_real_boundary_margin_y=sim_to_real_boundary_margin_y,
         sim_to_real_gate_margin=sim_to_real_gate_margin,
+        sim_to_real_weights_path=sim_to_real_weights_path,
         num_envs=num_envs,
         batch_size=batch_size,
         num_minibatches=num_minibatches,

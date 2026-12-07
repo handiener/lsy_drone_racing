@@ -37,17 +37,17 @@ def test_training_gate_padding_terminates_near_frame_without_gate_credit(family:
             SimToRealConfig as MLPProfile,
         )
 
-        profile = MLPProfile("realistic_mix", 1.0, gate_margin=0.015)
+        profile = MLPProfile("legacy_v7", 1.0, gate_margin=0.015)
         training = MLPEnv(2, MLPConfig(sim_to_real=profile), device="cpu")
         evaluation = MLPEnv(2, MLPConfig(sim_to_real=profile.for_evaluation()), device="cpu")
     elif family == "lstm":
         from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import RaceEnv
 
-        profile = SimToRealConfig("realistic_mix", 1.0, gate_margin=0.015)
+        profile = SimToRealConfig("legacy_v7", 1.0, gate_margin=0.015)
         training = RaceEnv(2, EnvConfig(sim_to_real=profile), device="cpu")
         evaluation = RaceEnv(2, EnvConfig(sim_to_real=profile.for_evaluation()), device="cpu")
     else:
-        profile = SimToRealConfig("realistic_mix", 1.0, gate_margin=0.015)
+        profile = SimToRealConfig("legacy_v7", 1.0, gate_margin=0.015)
         cfg = EnvConfig(sim_to_real=profile)
         space = build_action_space("attitude", "cf21B_500", "first_principles")
         action = cfg.action.with_thrust_bounds(float(space.low[3]), float(space.high[3]))
@@ -131,7 +131,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
             final_eval_episodes=2,
             final_eval_seeds=(610001,),
             final_eval_batch_size=2,
-            sim_to_real="realistic_mix",
+            sim_to_real="legacy_v7",
             sim_to_real_nominal_prob=0.5,
             num_eval_envs=2,
         )
@@ -142,7 +142,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     assert model["env"]["reference_path"] == "dynamic"
     assert model["env"]["sim_to_real"] == asdict(
         SimToRealConfig(
-            "realistic_mix",
+            "legacy_v7",
             0.5,
             18.0,
             nominal_decay_steps=3,
@@ -158,14 +158,14 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     assert (run / "solo_track.toml").read_bytes() == DEFAULT_CONFIG.read_bytes()
     assert path.read_bytes() == original
     for label, preset, probability in [
-        ("final", "realistic_mix", 0),
+        ("final", "legacy_v7", 0),
         ("nominal", "none", 0),
-        ("perturbed", "realistic_mix", 0),
+        ("perturbed", "legacy_v7", 0),
     ]:
         report = json.loads((run / f"{label}_evaluation.json").read_text())
         assert report["episodes"] == 2
         expected = SimToRealConfig(
-            "realistic_mix", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.10
+            "legacy_v7", 0.5, 18.0, nominal_decay_steps=3, nominal_final_prob=0.10
         ).for_evaluation(preset, probability)
         assert report["sim_to_real"] == json.loads(json.dumps(asdict(expected)))
     evaluate(
@@ -193,7 +193,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     # Default Multi construction installs mixed even without a train() caller.
     env = MultiRaceEnv(2, cfg, pool, nets, device="cpu", fixed_opponent=0)
     try:
-        assert env.cfg.sim_to_real == SimToRealConfig("realistic_mix", nominal_prob=0.10)
+        assert env.cfg.sim_to_real == SimToRealConfig("legacy_v7", nominal_prob=0.10)
         state = jax.jit(env.reset)(jax.random.split(jax.random.PRNGKey(6), 2))
         profile = state.info["sim_to_real"]
         assert profile["voltage"].shape == (2, 2)
@@ -221,7 +221,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
 
 @pytest.mark.integration
 def test_current_profile_updates_both_drones_without_compounding():
-    cfg = EnvConfig(sim_to_real=SimToRealConfig("realistic_mix", 0))
+    cfg = EnvConfig(sim_to_real=SimToRealConfig("legacy_v7", 0))
     space = build_action_space("attitude", "cf21B_500", "first_principles")
     action = cfg.action.with_thrust_bounds(float(space.low[3]), float(space.high[3]))
     env = MultiRaceEnv(2, cfg, SimpleNamespace(action=asdict(action)), None, device="cpu")
@@ -248,7 +248,7 @@ def test_current_profile_updates_both_drones_without_compounding():
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("preset", ["none", "realistic_mix"])
+@pytest.mark.parametrize("preset", ["none", "legacy_v7"])
 def test_default_multi_downwash_affects_the_lower_drone_in_either_role(preset: str):
     cfg = EnvConfig(sim_to_real=SimToRealConfig(preset, nominal_prob=0))
     space = build_action_space("attitude", "cf21B_500", "first_principles")

@@ -1,4 +1,6 @@
 # Ten comparisons from the same S6 v6 Solo checkpoint and fixed league.
+# Historical v6 plant: reproduce with its original Git revision. New residual runs
+# must explicitly select residual and supply a trained sim_to_real_weights_path.
 # 512 worlds and 32,768 sequence tokens per minibatch, tested on RTX 5080.
 # 4,096 PPO iterations leave time for evaluations within the 3–5 hour target.
 name: recurrent-multi-v6-reward-5080

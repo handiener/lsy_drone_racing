@@ -1,4 +1,4 @@
-"""Independent current sim-to-real wrapper for this training stack."""
+"""Deterministic residual plant; historical wrappers live under env_wrapper.legacy."""
 
 from .config import PRESETS, SimToRealConfig
 from .wrapper import SimToReal

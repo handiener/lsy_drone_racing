@@ -1,4 +1,6 @@
 # 2 finetuned starts x 3 rewards x 3 input ramps = 18 runs in one shared sweep.
+# Historical plant configuration: use its original Git revision. New residual runs
+# must explicitly select residual and supply a trained sim_to_real_weights_path.
 # 6,144 PPO iterations/run; 98,304 optimizer updates, including 80 critic-only PPO.
 name: recurrent-multi-reward-input
 program: lsy_drone_racing/control/rl_race_multi/sweep.py

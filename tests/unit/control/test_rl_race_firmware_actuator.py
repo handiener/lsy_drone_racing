@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.actuator import (
+from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.actuator import (
     firmware_motor_map,
     motor_force_to_voltage,
     raw_pwm_to_actual_forces,

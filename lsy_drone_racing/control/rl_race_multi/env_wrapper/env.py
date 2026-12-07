@@ -36,6 +36,7 @@ from lsy_drone_racing.control.rl_race_multi.env_wrapper.starts import StartConfi
 
 from ..network import zeros as recurrent_zeros
 from .sim_to_real_wrapper import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper.config import environment_options
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
 
@@ -63,9 +64,9 @@ class EnvConfig:
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
     start: StartConfig = field(default_factory=StartConfig)
-    sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: calibrated realistic_mix.
+    sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: learned residual.
     multi_reward: rewards.MultiRewardConfig | None = None  # None replays legacy Multi rewards.
-    multi_downwash: bool = True
+    multi_downwash: bool = False
 
 
 def load_track(config_path: str | Path, drones: int) -> Any:
@@ -113,8 +114,7 @@ class RaceEnv(Env):
             track=config.env.track,
             sensor_range=config.env.sensor_range,
             control_mode=config.env.control_mode,
-            disturbances=config.env.get("disturbances"),
-            randomizations=config.env.get("randomizations"),
+            **environment_options(profile, config.env),
             seed=seed,
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,

@@ -1,0 +1,34 @@
+{
+  "reviewer": "Codex agent visual inspection",
+  "reviewed_utc": "2026-12-07T22:31:39.205583+00:00",
+  "scope": "All 150 reconstructable rich-flight overview plots, plus 11 focused multi-sensor cases. Remaining inventory entries excluded for identity, missing telemetry, length or reconstruction failure.",
+  "files": {
+    "review/overview/page-01.png": "1eab95c2807f2ded151ced002024811139b254b2d8a13fa5cab3c73be791fb0c",
+    "review/overview/page-02.png": "94944be83bdf356e3107f4bf2885ba72e88c127770ea64ec4bb164295ae2dafe",
+    "review/overview/page-03.png": "2ae44d2daeadf7d8dd8e60d4b6f048482088fd4d7c6457e8c04a2d71ea1d0905",
+    "review/overview/page-04.png": "3b81b103fff68a8e7e2c267e198b4ce85e96c046d7ebed6b0356e465aae333bc",
+    "review/overview/page-05.png": "2e156787adf52d8bcb6c10e8b5a2253efb0d213299a6d573f100f0e78db9b92a",
+    "review/overview/page-06.png": "0adf07835bbe9fa0e253101f35f1eeda48a81eb57b0b46a7ecff2e4cd17226bc",
+    "review/overview/page-07.png": "e82b440bda5a6c000aaa504487c87fcc30d97df7bd7229144faa8365507751b5",
+    "review/overview/page-08.png": "b25f313fc4cea4da4a1c088fbf680c5eed23ff32507b6c17120b25e6627b268d",
+    "review/focused/20261207T085908.png": "a9ba829379f7097980c2b6d7b2c200c28e93068f1f587883f09076e04a97dfa9",
+    "review/focused/20261207T094336.png": "813115ad0bc79ffad9dca4ae3a99d9490a45d14892ef6ad3d9bcf45d3c4092e1",
+    "review/focused/20261201T132557.png": "80caf2ce76a6a3e964753e8919fd015793e676b724dfe4f1870ec3487dd3348e",
+    "review/focused/20261207T105731.png": "4d2af1301c48405533eb35311ef1db1b98cfeb256895c6166f01ceeff45a6c61",
+    "review/focused/20261207T110018.png": "39b6928d54922b34b81ff8fe2990f1cc8a09b48e377b2dd28f128c971a63e057",
+    "review/focused/20261207T110123.png": "e94e6c86d99b47f0db746d60829c55894d922f7d94bb62da77a2e4c09308c744",
+    "review/focused/20261207T093546.png": "321311635f8f955366165d9d62f9c146795308d6df528724f285608333f16b2e",
+    "review/focused/20261203T101222.png": "b42c6a6a3abbef1257f129dd46c63cfa2414c67f1cee00bd67898180a8ad9e87",
+    "review/focused/20261207T111357.png": "5364e29cae29e9f5188a0bb6fcd17cf3eb72a2ef178ff234be6f846091e5eea5",
+    "review/focused/20261207T101348.png": "c961e95972f630b088a67c11a6a5403db89f1e6e9445bf02f769de6abbe6cfac",
+    "review/focused/20261207T090424.png": "97bd8273d61db1f96363f377375126161331c07b1b8e167c46ab1ff51ffdb184"
+  },
+  "decisions": {
+    "low_altitude": "Retain; height alone is not contact evidence.",
+    "bounce": "Mask contact locally; retain clean recovery with reset recurrent state and same original-flight split.",
+    "continuous_contact": "Explicit reviewed tail masks for 110018 and 111357.",
+    "disarmed": "Reject stationary post-contact/motor-off and firmware-inhibited spans.",
+    "tracking": "Reject unexplained free-flight optical orientation jumps and sustained flips; mask frozen pose caches."
+  },
+  "limits": "No video or instrumented contact sensor was available. Soft contacts cannot always be resolved; uncertain low passes remain. Absolute sensor and execution latency are not identified."
+}

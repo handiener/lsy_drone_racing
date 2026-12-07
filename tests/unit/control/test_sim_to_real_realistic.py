@@ -13,7 +13,9 @@ import toml
 from lsy_drone_racing.control.rl_race.env_wrapper.env import DEFAULT_CONFIG
 from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig as MLPConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.env import RaceEnv as MLPEnv
-from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToRealConfig
+from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
+    SimToRealConfig,
+)
 
 
 def make_env(
@@ -32,7 +34,7 @@ def make_env(
         )
         return MLPEnv(3, cfg, config_path=config_path, device="cpu", seed=23)
     from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import EnvConfig, RaceEnv
-    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
         SimToRealConfig as RecurrentConfig,
     )
 
@@ -464,7 +466,7 @@ def test_two_drone_realistic_jit_autoreset(tmp_path: Path):
 
 def test_full_pipeline_preserves_firmware_low_and_high_motor_force_targets(hardware_env: Any):
     """Upstream nominal RPM clipping must not undo the physical compensated motor map."""
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.actuator import (
+    from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.actuator import (
         MIN_COMPENSATED_FORCE,
     )
 
@@ -570,17 +572,19 @@ def test_rotor_acceleration_and_deceleration_are_independent_and_do_not_compound
 @pytest.mark.parametrize("single", [True, False])
 def test_fractional_observation_age_follows_fresh_filter_and_resets_independently(single: bool):
     """A 10ms common age must not recursively re-filter already aged measurements."""
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToReal as Single
-    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
+    from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
+        SimToReal as Single,
+    )
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
         SimToReal as Multi,
     )
 
     if single:
-        from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.plant import (
+        from lsy_drone_racing.control.rl_race.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.plant import (
             RealisticPlant,
         )
     else:
-        from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper.plant import (
+        from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.plant import (
             RealisticPlant,
         )
 
@@ -753,7 +757,7 @@ def test_nominal_episode_cannot_collect_reward_after_a_floor_bounce():
 @pytest.mark.parametrize("family", ["mlp", "lstm"])
 def test_nominal_evaluation_keeps_floor_guard_and_saved_delay(family: str):
     if family == "lstm":
-        from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import (
+        from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy import (
             SimToRealConfig as Config,
         )
     else:

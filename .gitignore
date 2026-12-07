@@ -29,6 +29,12 @@ acados/
 
 # Local simulation recordings
 /runs/
+# Prepared residual data and its audit metadata are intended for upload.
+!/single_residual_data/
+!/single_residual_data/**
+
+# Provenance is part of the verbatim wrapper archives.
+!lsy_drone_racing/control/*/env_wrapper/legacy/*/archive_manifest.json
 
 # Archived legacy training results (kept locally after removing the old implementation).
 /lsy_drone_racing/control/rl_single_l2/outputs/

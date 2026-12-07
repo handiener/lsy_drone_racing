@@ -1,0 +1,13 @@
+{
+  "version": "v4",
+  "git_revision": "31b8e8a99ab53c778540400dfbedc40d3ff3577b",
+  "files": {
+    "README.md": "508bfbd25e31cef7bfa7219c321b7f8742aa853013637a91e3864c8519813fba",
+    "__init__.py": "f7ffd9b30e2ec02495a50cdf359199832717cf1951e1dc4b11d1e8172c6ba4ab",
+    "actuator.py": "b9acf4b27e3486dce788699f3ab0c04bfa39bd2ecf0140230d1282a320372383",
+    "config.py": "0ed4f6c448ef036746c7130ebd1d1c39e8d824dba6818b56439e7b25f244ff1f",
+    "plant.py": "2372d5706585d55ac42ff6d4a8cb27d4f4b0b38fdbb6a7605a097afaf3c6618c",
+    "prior.py": "771d12717506fe4bc62b05702d44fce92a6d70893326c61a85abde62e89b6ca1",
+    "wrapper.py": "2d71c17a5e53cd2c1141cb991a33a492c9c32116566f973ebb8bc15b6ea0a487"
+  }
+}

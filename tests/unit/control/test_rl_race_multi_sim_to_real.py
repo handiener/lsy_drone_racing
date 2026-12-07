@@ -64,12 +64,12 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["reference_path"] == "dynamic" and not options["reset_critic"]
     assert options["start_stage"] == options["end_stage"] == "race"
     assert options["initial_std"] == 0.25
-    assert options["sim_to_real"] == "realistic_mix" and not options["stop_on_success"]
-    assert options["sim_to_real_nominal_prob"] == 0.5
+    assert options["sim_to_real"] == "residual" and not options["stop_on_success"]
+    assert options["sim_to_real_nominal_prob"] == 0.0
     assert options["sim_to_real_nominal_decay_fraction"] == 0.75
-    assert options["sim_to_real_nominal_final_prob"] == 0.10
-    assert options["multi_sim_to_real_nominal_prob"] == 0.10
-    assert options["sim_to_real_inference_delay_ms"] == 18.0
+    assert options["sim_to_real_nominal_final_prob"] == 0.0
+    assert options["multi_sim_to_real_nominal_prob"] == 0.0
+    assert options["sim_to_real_inference_delay_ms"] is None  # inherit the residual checkpoint IO
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["sim_to_real_gate_margin"] == 0.015
@@ -171,13 +171,13 @@ def test_explicit_python_defaults_override_yaml(
 def test_solo_defaults_unchanged_multi_defaults_mixed_and_old_records_nominal():
     signature = inspect.signature(train)
     assert signature.parameters["sim_to_real"].default == "none"
-    assert signature.parameters["multi_sim_to_real"].default == "realistic_mix"
-    assert signature.parameters["multi_sim_to_real_nominal_prob"].default == 0.10
+    assert signature.parameters["multi_sim_to_real"].default == "residual"
+    assert signature.parameters["multi_sim_to_real_nominal_prob"].default == 0.0
     record = asdict(EnvConfig())
     record.pop("sim_to_real")
     assert config_from_record(record).sim_to_real.preset == "none"
-    record["sim_to_real"] = dict(preset="realistic_mix", nominal_prob=0.2)
-    assert config_from_record(record).sim_to_real == SimToRealConfig("realistic_mix", 0.2)
+    record["sim_to_real"] = dict(preset="realistic_mix", version="calibrated_v7", nominal_prob=0.2)
+    assert config_from_record(record).sim_to_real.preset == "legacy_v7"
 
 
 def profile(n: int, drones: int = 2, probability: float = 0.1, family: str = "lstm") -> Any:
@@ -185,10 +185,10 @@ def profile(n: int, drones: int = 2, probability: float = 0.1, family: str = "ls
 
     package = "rl_race" if family == "mlp" else "rl_race_multi"
     module = importlib.import_module(
-        f"lsy_drone_racing.control.{package}.env_wrapper.sim_to_real_wrapper"
+        f"lsy_drone_racing.control.{package}.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy"
     )
     plant_module = importlib.import_module(
-        f"lsy_drone_racing.control.{package}.env_wrapper.sim_to_real_wrapper.plant"
+        f"lsy_drone_racing.control.{package}.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.plant"
     )
     wrapper = object.__new__(module.SimToReal)
     wrapper.n, wrapper.drones = n, drones
@@ -249,7 +249,7 @@ def test_mixture_is_independent_per_drone_and_fixed_between_resets():
     ):
         np.testing.assert_array_equal(after[name], state[name])
     voltage = np.asarray(state["voltage"])[~nominal]
-    from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper.calibration import (
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.calibration import (
         BATTERY_PROFILES,
     )
 

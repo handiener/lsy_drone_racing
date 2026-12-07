@@ -173,24 +173,23 @@ with `--finetune_iterations=4096` or `--finetune_steps=536870912` (whole rollout
 iteration budget. Defaults use actor/critic LR `2e-5/1e-4`, five warmup iterations,
 decay to 50%, and entropy `0.001`. Execution sizes remain overridable.
 
-`estimator_mix` leaves each drone unchanged in 35% of episodes. Otherwise it uses
-a 0.68–0.74 N physical thrust cap, rotor-response multiplier 0.75–0.90 and either
-20/40/60 ms angular-rate observation age or 20–60 ms smoothing. Parameters are
-sampled independently per drone on world reset and remain fixed within the episode.
-The profile adds to TOML randomization and preserves policy command scaling.
-`reference` selects 0.70 N, multiplier 0.8 and 40 ms age; both require 50 Hz.
+The active `residual` backend uses original Crazyflow plus a learned recurrent mean
+correction and separate IO timing/filtering. It requires a trained checkpoint; preparation
+does not launch fitting. Copy the single stack's trained NPZ into this stack's local weights
+directory without conversion. See the [wrapper guide](env_wrapper/sim_to_real_wrapper/README.md).
 
 **Multi training and evaluation use the same environment wrapper for both drones**,
-including every league opponent. New Multi training defaults to `estimator_mix`;
+including every league opponent. New Multi training defaults to `residual`;
 solo uses `--sim_to_real`, Multi uses `--multi_sim_to_real`, and both use
-`--sim_to_real_nominal_prob=0.35`. Setting the stage's profile to `none` provides
+`--sim_to_real_weights_path=/path/to/trained/residual.npz`. Nominal probability defaults
+to zero. Setting the stage's profile to `none` provides
 a nominal baseline. Evaluation inherits the checkpoint's saved profile; legacy
 checkpoints without a profile retain their original nominal evaluation.
 
 ```bash
-# Pure perturbation evaluation; use --sim_to_real=none for ordinary simulation.
+# Learned-plant evaluation; use --sim_to_real=none for ordinary simulation.
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.evaluation \
-  --run_dir=RUN --stage=race --sim_to_real=estimator_mix \
+  --run_dir=RUN --stage=race --sim_to_real=residual \
   --sim_to_real_nominal_prob=0 --report_name=perturbed_holdout
 ```
 
@@ -325,10 +324,12 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.export \
 Use `--stage=race` for solo evaluation/export. Multi evaluation races against the
 recorded pool under full-race rules; `--official=False` selects training rules.
 `--opponents=fixed` evaluates only the recorded fixed league for fair comparisons.
-Git-tracked actor bundles are in `deploy_model/`: the active Solo LSTM at its root,
-six Solo alternatives in `solo_candidates/NAME/`, the active Multi in `multi/`,
-and completed Multi alternatives in `multi/candidates/RUN/`. `catalog.json` lists
-the available names, defaults and evaluation status. No training outputs are needed.
+Git-tracked actor bundles are in `deploy_model/`: the retained Solo LSTM
+`8i8g46fq_s1_real_v7` is at its root and in `solo_candidates/successful_rollouts_for_residual_model/`. It completed the recorded
+real flight `deploy_20261207T111743`. Other finetuned variants without successful recorded
+real rollouts were removed; original raw runs remain in `outputs/best_candidates/`.
+`catalog.json` lists the retained default and `cleanup_report.json` records the cleanup.
+No training outputs are needed to load the portable actor.
 `--overwrite=True` replaces only bundle files, preserving archived subfolders.
 
 ```bash
@@ -337,14 +338,13 @@ pixi run -e gpu python scripts/multi_sim.py \
   --config=multi_level2_RL.toml --n_runs=1 --render=True
 ```
 
-`multi_level2_RL.toml` defaults to the active Multi versus the active MLP.
+`multi_level2_RL.toml` defaults to the retained Solo LSTM versus the retained MLP H3 v4.
 Change either `[[controller]]` block to select another model:
 
 | Policy | `file` | `model_dir` |
 |---|---|---|
-| MLP | `rl_race_controller.py` | `deploy_model` or `deploy_model/candidates/NAME` |
-| Solo LSTM | `rl_race_multi_controller.py` | `deploy_model` or `deploy_model/solo_candidates/NAME` |
-| Multi LSTM | `rl_race_multi_controller.py` | `deploy_model/multi` or `deploy_model/multi/candidates/RUN` |
+| MLP | `rl_race_controller.py` | `deploy_model` or `deploy_model/candidates/successful_rollouts_for_residual_model/NAME` |
+| Solo LSTM | `rl_race_multi_controller.py` | `deploy_model` or `deploy_model/solo_candidates/successful_rollouts_for_residual_model/NAME` |
 
 Paths resolve relative to the selected controller's `rl_race` or `rl_race_multi`
 package. Each drone retains its own policy state; Solo exports ignore opponent

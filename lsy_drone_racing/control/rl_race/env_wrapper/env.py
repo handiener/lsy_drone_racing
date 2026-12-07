@@ -35,6 +35,7 @@ from lsy_drone_racing.control.rl_race.env_wrapper.observations import (
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig, build_path_start
 
 from .sim_to_real_wrapper import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper.config import environment_options
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
 
@@ -95,8 +96,7 @@ class RaceEnv(Env):
             track=config.env.track,
             sensor_range=config.env.sensor_range,
             control_mode="attitude",
-            disturbances=config.env.get("disturbances"),
-            randomizations=config.env.get("randomizations"),
+            **environment_options(profile, config.env),
             seed=seed,
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,

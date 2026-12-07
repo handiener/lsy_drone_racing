@@ -2,6 +2,7 @@
 
 import json
 import pickle
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -117,16 +118,7 @@ def evaluate(
     successful = [r["time"] for r in rows if r["success"]]
     report = dict(
         stage=stage,
-        sim_to_real={
-            "preset": cfg.sim_to_real.preset,
-            "nominal_prob": cfg.sim_to_real.nominal_prob,
-            "inference_delay_ms": cfg.sim_to_real.inference_delay_ms,
-            "version": cfg.sim_to_real.version,
-            "boundary_margin_xy": cfg.sim_to_real.boundary_margin_xy,
-            "gate_margin": cfg.sim_to_real.gate_margin,
-            "nominal_decay_steps": cfg.sim_to_real.nominal_decay_steps,
-            "nominal_final_prob": cfg.sim_to_real.nominal_final_prob,
-        },
+        sim_to_real=asdict(cfg.sim_to_real),
         report_name=report_name,
         batch_size=count,
         episodes=len(rows),

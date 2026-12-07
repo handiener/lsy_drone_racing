@@ -148,6 +148,7 @@ def episode_batch(
         else {
             f"profile_{name}_{role}": profile[name][:, drone]
             for name in ("rate", "voltage", "resistance", "inference_ticks", "tau")
+            if name in profile
             for drone, role in enumerate(("ego", "opponent")[: profile["enabled"].shape[1]])
         }
     )

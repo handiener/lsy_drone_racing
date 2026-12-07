@@ -2,7 +2,7 @@
   "format_version": 3,
   "network": {
     "type": "independent_lstm",
-    "hidden_size": 512,
+    "hidden_size": 256,
     "policy_layers": [
       512,
       512
@@ -33,7 +33,7 @@
   "freq": 50,
   "solo": true,
   "source": {
-    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/foz8qdfb_s1_stronger_s22_final",
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7",
     "stage": "race",
     "checkpoint": "final"
   }
