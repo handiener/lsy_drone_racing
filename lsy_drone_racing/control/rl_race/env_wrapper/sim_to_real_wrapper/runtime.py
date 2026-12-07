@@ -142,11 +142,12 @@ class ResidualWrapper:
         parameters, mean, scale, network, self.checkpoint_metadata = model.load_checkpoint(
             config.resolved_weights(), allow_untrained=config.allow_untrained
         )
-        io = self.checkpoint_metadata.get("io", {})
+        # A learned physical residual must not silently configure policy observations
+        # or command latency. IO experiments require explicit wrapper configuration.
         self.config = replace(
             config,
             **{
-                name: float(io.get(name, 0.0))
+                name: 0.0
                 for name in (
                     "observation_delay_ms",
                     "rate_delay_ms",

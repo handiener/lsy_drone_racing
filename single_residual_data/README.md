@@ -43,10 +43,11 @@ Host 的 `transition.next_obs` 是发指令后立即采样的，不作为 20 ms 
 它只决定数值计算的时间分辨率，不代表人为添加的通信延迟。wrapper command queue 默认值为 0 ms。
 训练侧不优化 policy observation/filtering；以后加入显式延迟时需要重新验证，避免重复补偿。
 
-只用训练集比较角速度输入通道得到相对 rate age 12 ms、低通时间常数 75 ms；
+只用训练集比较角速度输入通道得到相对 rate age 12 ms、低通时间常数 75 ms，
+这仅作为诊断保存，不参与 residual 拟合，也不自动启用到 PPO wrapper；当前 IO 默认值全部为 0。
 validation MSE 从 2.830 降至
 0.087 rad²/s²。
-这只支持两个测量通道之间的近似，不是绝对物理传感器模型。Pose age 暂为 0（未知，没有额外猜测）。
+这只支持两个测量通道之间的近似，不是绝对物理传感器模型。Pose age 暂为 0（未知，没有额外猜测）。后续 IO 实验需要显式配置，residual 权重不携带自动启用的 policy IO 设置。
 
 ## 序列字段
 

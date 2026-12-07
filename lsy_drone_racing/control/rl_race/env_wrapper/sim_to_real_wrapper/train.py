@@ -194,7 +194,6 @@ def fit(dataset: Any, output: Any, cfg: Any, device: Any) -> Any:
             print(json.dumps(row), flush=True)
             if validation < best:
                 best = validation
-                io = dataset.manifest.get("recommended_io", {})
                 model.save_checkpoint(
                     output,
                     parameters,
@@ -214,7 +213,6 @@ def fit(dataset: Any, output: Any, cfg: Any, device: Any) -> Any:
                             imposed_post_send_delay_ms=0.0,
                             residual_scope="effective_host_command_to_measured_state_response",
                         ),
-                        io=io,
                         best_validation_loss=best,
                     ),
                 )

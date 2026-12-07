@@ -22247,8 +22247,8 @@
   "manual_review_complete": true,
   "recommended_io": {
     "observation_delay_ms": 0.0,
-    "rate_delay_ms": 12.0,
-    "rate_filter_tau_ms": 75.0,
+    "rate_delay_ms": 0.0,
+    "rate_filter_tau_ms": 0.0,
     "inference_delay_ms": 0.0
   },
   "io_calibration": {
@@ -22265,7 +22265,12 @@
     "imposed_post_send_delay_ms": 0.0,
     "command_delay_handling": "No guessed post-send delay or median host delay is added. Reproduce recorded host command timing; residual learns effective downstream response.",
     "actual_aircraft_execution_delay_identified": false,
-    "host_observation_to_send_measured": true
+    "host_observation_to_send_measured": true,
+    "observation_channel_candidate": {
+      "rate_delay_ms": 12.0,
+      "rate_filter_tau_ms": 75.0,
+      "status": "diagnostic_only_not_applied_to_residual_or_policy"
+    }
   },
   "visual_review_file": "visual_review.json",
   "command_timing": {
@@ -22283,5 +22288,6 @@
     "unchanged": "All recorded commands/timestamps, physical state arrays, contact selections, masks, sequence bounds and flight splits.",
     "updated_sequences": 153,
     "changed_physics_command_substeps": 53707
-  }
+  },
+  "policy_io_handling": "Residual checkpoints do not configure policy IO; wrapper defaults are zero and require explicit configuration for later experiments."
 }

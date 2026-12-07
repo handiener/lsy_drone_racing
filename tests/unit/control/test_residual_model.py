@@ -164,8 +164,10 @@ def test_partial_reset_clears_only_corresponding_residual_memory(
         sim_to_real=config("residual", weights_path=str(path), allow_untrained=True),
     )
     env = envmod.RaceEnv(2, cfg, device="cpu")
-    assert env._s2r.delay_ms == 6
-    assert env._s2r.config.rate_filter_tau_ms == 75
+    # Checkpoint diagnostics must not automatically alter policy IO.
+    assert env._s2r.delay_ms == 0
+    assert env._s2r.config.rate_delay_ms == 0
+    assert env._s2r.config.rate_filter_tau_ms == 0
     state = jax.jit(env.reset)(jax.random.split(jax.random.PRNGKey(0), 2))
     sd = state.pipeline_state.sim_data
     assert env._core.settings.disturbances == {}

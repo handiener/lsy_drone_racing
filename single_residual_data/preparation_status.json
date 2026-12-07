@@ -18,11 +18,11 @@
   "trained_weights_present": false,
   "io": {
     "observation_delay_ms": 0.0,
-    "rate_delay_ms": 12.0,
-    "rate_filter_tau_ms": 75.0,
+    "rate_delay_ms": 0.0,
+    "rate_filter_tau_ms": 0.0,
     "inference_delay_ms": 0.0
   },
-  "dataset_manifest_sha256": "f451a93484267250542facac549a92b62f8183e87638f82ad37a852886f3cb20",
+  "dataset_manifest_sha256": "b5d50b5512749d0e193fecd38f769c7781a716ba614f2264fff94f5e9cfe7513",
   "limitations": [
     "Reference state and contact labels are inferred from measurements, not noise-free truth.",
     "Soft contacts may remain ambiguous; uncertain low passes are preserved.",
@@ -37,8 +37,8 @@
     "all_non_timing_arrays_unchanged": true,
     "flight_splits_unchanged": true,
     "sequence_hashes_verified": true,
-    "current_regression_tests": "passed",
-    "targeted_unit_regression_tests_passed": 58,
+    "current_regression_tests": "passed_after_policy_io_decoupling",
+    "targeted_unit_regression_tests_passed": 14,
     "style_checks_passed": true,
     "legacy_archive_hashes_verified": true,
     "single_and_multi_inspect_passed": true
@@ -50,5 +50,6 @@
     "residual_scope": "effective_host_command_to_measured_state_response",
     "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
     "physics_substep_s": 0.002
-  }
+  },
+  "policy_io_handling": "Residual checkpoints do not configure policy IO; wrapper defaults are zero and require explicit configuration for later experiments."
 }

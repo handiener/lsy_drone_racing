@@ -37,8 +37,8 @@ communication/firmware effects that are not separately measured. A recorded new 
 need not have affected the simultaneously observed state yet; its history is retained.
 Host inference timing differs by flight/policy and remains in the recorded timeline.
 
-The runtime command queue defaults to 0 ms when no delay is explicitly configured or
-stored in the checkpoint. The prepared dataset stores 0 ms. The previous guessed extra
+The runtime command queue defaults to 0 ms unless explicitly configured. Residual
+checkpoint metadata never enables a delay. The prepared dataset stores 0 ms. The previous guessed extra
 2 ms and the derived 4 ms total-delay recommendation were removed. The 2 ms **physics
 integration step** remains; it is numerical discretization, not an added transport delay.
 Optional explicit queue settings support 0–26 ms for later IO experiments. Introducing
@@ -46,12 +46,12 @@ an extra command delay changes the fitted convention and requires validation/ref
 to avoid counting the same response lag twice. Policy observation/inference modeling
 can be considered separately later; it is not optimized by residual fitting.
 
-Pose age, rate age and rate filtering are separate observation-channel options. Unset
-values inherit the checkpoint's `io` metadata (otherwise zero). Offline train-flight-only
-comparison currently recommends a 12 ms relative rate delay and 75 ms rate-filter time
-constant. This compares the estimator channel to smoothed gyro; neither channel is
-noise-free physical truth, and absolute pose latency remains unidentified. These IO
-options affect policy observations, never the physical state used by the residual.
+Pose age, rate age and rate filtering are optional observation-channel settings for
+later explicit experiments. Their current defaults are all zero. They are never enabled
+from a residual checkpoint or dataset diagnostic. The offline 12 ms relative rate delay /
+75 ms filter comparison is retained as a diagnostic only, and does not participate in
+residual fitting or automatically alter PPO observations. It compares two measured
+channels, not noise-free physical truth. Absolute pose latency remains unidentified.
 
 Training retains gate inward shrink of 1.5 cm and episode-fixed XY boundary margins
 sampled up to 10 cm / 8 cm. Evaluation restores official geometry. There is no additional
