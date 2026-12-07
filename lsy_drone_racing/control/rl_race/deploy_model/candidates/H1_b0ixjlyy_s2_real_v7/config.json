@@ -1,0 +1,43 @@
+{
+  "format_version": 2,
+  "action_order": [
+    "roll",
+    "pitch",
+    "yaw",
+    "thrust"
+  ],
+  "action_dim": 4,
+  "observation_dim": 49,
+  "obs": {
+    "n_gates": 2,
+    "n_obstacles": 4
+  },
+  "action": {
+    "roll_limit_deg": 80,
+    "pitch_limit_deg": 80,
+    "yaw_limit_deg": 70,
+    "thrust_min": 0.08545052260160446,
+    "thrust_max": 0.800000011920929
+  },
+  "network": {
+    "policy_layers": [
+      256,
+      256,
+      256
+    ],
+    "value_layers": [
+      256,
+      256,
+      256,
+      256
+    ],
+    "activation": "swish",
+    "distribution": "tanh_normal"
+  },
+  "freq": 50,
+  "source": {
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/stronger sim to real finetune_v7/b0ixjlyy_s2_stronger_s22_v7",
+    "stage": "race",
+    "checkpoint": "final"
+  }
+}

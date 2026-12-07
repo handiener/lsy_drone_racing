@@ -618,6 +618,282 @@
         "gate_margin": 0.0
       },
       "initial_pre_tanh_std": 0.25
+    },
+    {
+      "name": "5ts22ayl_s2_real_v7",
+      "label": "S5",
+      "variant": "v7",
+      "model_dir": "deploy_model/solo_candidates/5ts22ayl_s2_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/5ts22ayl_s2_stronger_s22_v7",
+      "full_perturbation_completion_rate": 0.9811197916666666,
+      "full_perturbation_mean_success_time": 16.557836396534395,
+      "nominal_completion_rate": 0.9918619791666666,
+      "nominal_mean_success_time": 13.838529391487505,
+      "episodes_per_mode": 3072,
+      "seeds": [
+        610000,
+        620000,
+        630000
+      ],
+      "checkpoint_sha256": "1d44f9f6de6fbc8dc840940f86086388a3ecfb8a6c92b44ce26388716a53238a",
+      "policy_sha256": "44eef4e6fb8e72d6fb2f92b82a4602930ca0f0208eb5d980f802737e72fe9d36",
+      "export_bytes": 6789154,
+      "training_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.5,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.1,
+          0.08
+        ],
+        "nominal_decay_steps": 589824,
+        "nominal_final_prob": 0.1,
+        "version": "calibrated_v7",
+        "gate_margin": 0.015
+      },
+      "evaluation_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.0,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.0,
+          0.0
+        ],
+        "nominal_decay_steps": 0,
+        "nominal_final_prob": 0.0,
+        "version": "calibrated_v7",
+        "gate_margin": 0.0
+      }
+    },
+    {
+      "name": "8i8g46fq_s1_real_v7",
+      "label": "S6",
+      "variant": "v7",
+      "model_dir": "deploy_model/solo_candidates/8i8g46fq_s1_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/8i8g46fq_s1_stronger_s22_v7",
+      "full_perturbation_completion_rate": 0.9733072916666666,
+      "full_perturbation_mean_success_time": 16.59426049484457,
+      "nominal_completion_rate": 0.9928385416666666,
+      "nominal_mean_success_time": 13.257855433792365,
+      "episodes_per_mode": 3072,
+      "seeds": [
+        610000,
+        620000,
+        630000
+      ],
+      "checkpoint_sha256": "6c4902995f84028b2fa129155c621c82bb0d5cf9e83eb24e2b82904f6c1d91f5",
+      "policy_sha256": "da76272dbd94351bfdf6ec43a1438392f7324219e4d9e6440b4c0216c364de0d",
+      "export_bytes": 2881554,
+      "training_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.5,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.1,
+          0.08
+        ],
+        "nominal_decay_steps": 147456,
+        "nominal_final_prob": 0.1,
+        "version": "calibrated_v7",
+        "gate_margin": 0.015
+      },
+      "evaluation_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.0,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.0,
+          0.0
+        ],
+        "nominal_decay_steps": 0,
+        "nominal_final_prob": 0.0,
+        "version": "calibrated_v7",
+        "gate_margin": 0.0
+      }
+    },
+    {
+      "name": "bb0hobql_s2_real_v7",
+      "label": "S2",
+      "variant": "v7",
+      "model_dir": "deploy_model/solo_candidates/bb0hobql_s2_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/bb0hobql_s2_stronger_s22_v7",
+      "full_perturbation_completion_rate": 0.9778645833333334,
+      "full_perturbation_mean_success_time": 16.74979322886816,
+      "nominal_completion_rate": 0.9957682291666666,
+      "nominal_mean_success_time": 13.440947720645182,
+      "episodes_per_mode": 3072,
+      "seeds": [
+        610000,
+        620000,
+        630000
+      ],
+      "checkpoint_sha256": "5aca8d7cce3e0c94cb3861e86bedfc04d9e669691d6c21221f6100539f6ed6b5",
+      "policy_sha256": "bc6dea13cc71820385b5be67898a209d2427e6047cba0e8e52d149734d6185b2",
+      "export_bytes": 6789154,
+      "training_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.5,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.1,
+          0.08
+        ],
+        "nominal_decay_steps": 589824,
+        "nominal_final_prob": 0.1,
+        "version": "calibrated_v7",
+        "gate_margin": 0.015
+      },
+      "evaluation_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.0,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.0,
+          0.0
+        ],
+        "nominal_decay_steps": 0,
+        "nominal_final_prob": 0.0,
+        "version": "calibrated_v7",
+        "gate_margin": 0.0
+      }
+    },
+    {
+      "name": "foz8qdfb_s1_real_v7",
+      "label": "S3",
+      "variant": "v7",
+      "model_dir": "deploy_model/solo_candidates/foz8qdfb_s1_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/foz8qdfb_s1_stronger_s22_v7",
+      "full_perturbation_completion_rate": 0.98046875,
+      "full_perturbation_mean_success_time": 16.639999636299265,
+      "nominal_completion_rate": 0.9905598958333334,
+      "nominal_mean_success_time": 13.323279354472792,
+      "episodes_per_mode": 3072,
+      "seeds": [
+        610000,
+        620000,
+        630000
+      ],
+      "checkpoint_sha256": "53210f9dccfb3718992b77e2cbfc654f5119e93bb58a7bd0b3fec2b30e888461",
+      "policy_sha256": "7a2db98dd1fbd12ac3ba9dd2bccab79ce0bd6b96ddce255471190c3ac88b52a5",
+      "export_bytes": 6789154,
+      "training_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.5,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.1,
+          0.08
+        ],
+        "nominal_decay_steps": 147456,
+        "nominal_final_prob": 0.1,
+        "version": "calibrated_v7",
+        "gate_margin": 0.015
+      },
+      "evaluation_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.0,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.0,
+          0.0
+        ],
+        "nominal_decay_steps": 0,
+        "nominal_final_prob": 0.0,
+        "version": "calibrated_v7",
+        "gate_margin": 0.0
+      }
+    },
+    {
+      "name": "nqrtdfwp_s1_real_v7",
+      "label": "S1",
+      "variant": "v7",
+      "model_dir": "deploy_model/solo_candidates/nqrtdfwp_s1_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/nqrtdfwp_s1_stronger_s22_v7",
+      "full_perturbation_completion_rate": 0.9833984375,
+      "full_perturbation_mean_success_time": 16.79969508661335,
+      "nominal_completion_rate": 0.9814453125,
+      "nominal_mean_success_time": 13.59396984106668,
+      "episodes_per_mode": 3072,
+      "seeds": [
+        610000,
+        620000,
+        630000
+      ],
+      "checkpoint_sha256": "841ee720b1f622466345e3d8f77a9744fc22fb52b3c6970ae39608c333c0ba33",
+      "policy_sha256": "0fbfab3da580d0163af1ca75085dad22b474f644b3e31704611b5cd4bc7fa76d",
+      "export_bytes": 6789154,
+      "training_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.5,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.1,
+          0.08
+        ],
+        "nominal_decay_steps": 589824,
+        "nominal_final_prob": 0.1,
+        "version": "calibrated_v7",
+        "gate_margin": 0.015
+      },
+      "evaluation_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.0,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.0,
+          0.0
+        ],
+        "nominal_decay_steps": 0,
+        "nominal_final_prob": 0.0,
+        "version": "calibrated_v7",
+        "gate_margin": 0.0
+      }
+    },
+    {
+      "name": "ojybniv0_s1_real_v7",
+      "label": "S4",
+      "variant": "v7",
+      "model_dir": "deploy_model/solo_candidates/ojybniv0_s1_real_v7",
+      "source_run": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune_v7/ojybniv0_s1_stronger_s22_v7",
+      "full_perturbation_completion_rate": 0.9739583333333334,
+      "full_perturbation_mean_success_time": 17.8817576249653,
+      "nominal_completion_rate": 0.9827473958333334,
+      "nominal_mean_success_time": 14.474097062041722,
+      "episodes_per_mode": 3072,
+      "seeds": [
+        610000,
+        620000,
+        630000
+      ],
+      "checkpoint_sha256": "12901bbd245d7dfd1a149322782b5896220848eaa9ce6323434b9880927feae2",
+      "policy_sha256": "bcb9da3c996d3cda26fb4360ecf9be51c3b49e491cf53ea6bc274a895cad6974",
+      "export_bytes": 6789154,
+      "training_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.5,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.1,
+          0.08
+        ],
+        "nominal_decay_steps": 589824,
+        "nominal_final_prob": 0.1,
+        "version": "calibrated_v7",
+        "gate_margin": 0.015
+      },
+      "evaluation_profile": {
+        "preset": "realistic_mix",
+        "nominal_prob": 0.0,
+        "inference_delay_ms": 18.0,
+        "boundary_margin_xy": [
+          0.0,
+          0.0
+        ],
+        "nominal_decay_steps": 0,
+        "nominal_final_prob": 0.0,
+        "version": "calibrated_v7",
+        "gate_margin": 0.0
+      }
     }
   ]
 }
