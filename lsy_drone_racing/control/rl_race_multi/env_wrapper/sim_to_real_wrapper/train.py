@@ -1,7 +1,8 @@
 """Explicit residual fitting CLI. Importing or running inspect never starts training.
 
-Fit uses original Crazyflow with recorded 2 ms command schedules. LSTM and motor/controller
-state persist across ordered TBPTT blocks; their gradients are detached between updates.
+Fit uses original Crazyflow with recorded host commands on a 2 ms physics grid, without
+an assumed transport delay. LSTM and motor/controller state persist across ordered TBPTT
+blocks; their gradients are detached between updates.
 """
 
 import argparse
@@ -207,7 +208,11 @@ def fit(dataset: Any, output: Any, cfg: Any, device: Any) -> Any:
                         train_sessions=dataset.splits["train"],
                         validation_sessions=dataset.splits["validation"],
                         physics=dict(
-                            drone="cf21B_500", frequency_hz=500, command_execution_delay_ms=2.0
+                            drone="cf21B_500",
+                            frequency_hz=500,
+                            command_reference="recorded_host_send",
+                            imposed_post_send_delay_ms=0.0,
+                            residual_scope="effective_host_command_to_measured_state_response",
                         ),
                         io=io,
                         best_validation_loss=best,

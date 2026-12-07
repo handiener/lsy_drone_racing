@@ -36,8 +36,12 @@ Host 与 onboard 时钟按低延迟包络拟合 offset 和 drift，不能只减�
 Host 的 `transition.next_obs` 是发指令后立即采样的，不作为 20 ms target；使用下一控制周期和
 统一时间轴上的观测。相对 gyro/Vicon lag 另外估计。5 点局部多项式与 SO(3) 平滑都只在清理后的
 片段内部做，避免跨撞击混合。速度由 Vicon 导数得到，角速度来自对齐、平滑后的 gyro。
-绝对 Vicon 延迟及实际 radio/firmware 执行延迟没有被辨识；command_substeps 采用发送后额外暂定 2 ms 执行延迟。仿真从观察到执行的总延迟包含实测 host 时间，
-向上量化到 2 ms 物理时钟，目前推荐 4 ms；这两项分开记录，避免混为同一段延迟。
+绝对 Vicon 延迟以及飞机实际收到/执行指令的时刻没有被辨识。当前按**主机记录的 command
+发送时刻直接施加给 Crazyflow**，不额外加发送后延迟，也不按 MLP/LSTM 类型统一加固定延迟。
+各 flight 日志原本的 observation→action→发送时间顺序保留；未知的下游响应差异由带历史的 residual 学习。
+此前额外假设的 2 ms 及推导出的 wrapper 4 ms 默认值已撤销。2 ms 的物理积分步长仍保留，
+它只决定数值计算的时间分辨率，不代表人为添加的通信延迟。wrapper command queue 默认值为 0 ms。
+训练侧不优化 policy observation/filtering；以后加入显式延迟时需要重新验证，避免重复补偿。
 
 只用训练集比较角速度输入通道得到相对 rate age 12 ms、低通时间常数 75 ms；
 validation MSE 从 2.830 降至
@@ -52,8 +56,8 @@ validation MSE 从 2.830 降至
 | pos / quat / vel | 世界坐标米、XYZW unit quaternion、世界速度 m/s |
 | ang_vel | 对齐并平滑的 body gyro，rad/s |
 | command | 本次控制周期请求的 roll/pitch/yaw rad + 总 thrust N |
-| effective_command | 统一网格时刻按暂定延迟得到的已生效指令 |
-| command_substeps | 每个 20 ms transition 内 10 个 2 ms 子步的实际发送顺序/ZOH 指令 |
+| effective_command | 统一网格时刻按主机发送记录得到的指令；不声称是真机执行回执 |
+| command_substeps | 每个 20 ms transition 内 10 个 2 ms 子步的主机发送时间顺序/ZOH 指令（不额外加延迟） |
 | command_event_time / command_event | 片段内原始 command send 时间与指令 |
 | loss_mask | 监督目标可用掩码，context warm-up 不计算 loss |
 | acceleration / angular_acceleration | 平滑导数，仅供诊断，不直接当 noisy residual label |
@@ -83,3 +87,9 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.env_wrapper.sim_to_re
 
 本次一次性数据处理工具已按用户要求移除。对齐、平滑、接触判断和人工区间的参数及证据
 保留在 `manifest.json` 与 `visual_review.json`。训练和加载数据所需的模块仍在新版 wrapper 内。
+
+## Command 时序修订
+
+`host_command_response_v2` 仅重新计算 command schedule 与对应文件哈希。实测 state、原始
+command/发送时间戳、接触判断、loss mask、序列边界和 train/validation/test 划分均保持一致。
+`manifest.json` 中的 `timing_revision` 记录旧 manifest 哈希和修订范围。

@@ -20,21 +20,35 @@
     "observation_delay_ms": 0.0,
     "rate_delay_ms": 12.0,
     "rate_filter_tau_ms": 75.0,
-    "inference_delay_ms": 4.0
+    "inference_delay_ms": 0.0
   },
-  "dataset_manifest_sha256": "2a8dc369af88b8807f238ded2f9b5de7837b72b35650e21b4a72158f8a66907e",
+  "dataset_manifest_sha256": "f451a93484267250542facac549a92b62f8183e87638f82ad37a852886f3cb20",
   "limitations": [
     "Reference state and contact labels are inferred from measurements, not noise-free truth.",
     "Soft contacts may remain ambiguous; uncertain low passes are preserved.",
-    "Additional send-to-execution delay is assumed, not identified.",
-    "Single-drone data do not identify two-drone downwash."
+    "Single-drone data do not identify two-drone downwash.",
+    "Actual downstream command timing is not measured; its effect is included in the effective learned residual, with no extra fixed post-send delay."
   ],
   "verification": {
+    "previous_targeted_unit_regression_tests_passed": 58,
+    "timing_revision": "host_command_response_v2",
+    "all_source_event_blobs_verified": true,
+    "all_original_schedules_matched_the_previous_2ms_convention": true,
+    "all_non_timing_arrays_unchanged": true,
+    "flight_splits_unchanged": true,
+    "sequence_hashes_verified": true,
+    "current_regression_tests": "passed",
     "targeted_unit_regression_tests_passed": 58,
     "style_checks_passed": true,
-    "sequence_hashes_verified": true,
     "legacy_archive_hashes_verified": true,
-    "flight_split_leakage": false,
     "single_and_multi_inspect_passed": true
+  },
+  "command_timing": {
+    "command_reference": "recorded_host_send",
+    "imposed_post_send_delay_ms": 0.0,
+    "actual_aircraft_execution_time_observed": false,
+    "residual_scope": "effective_host_command_to_measured_state_response",
+    "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+    "physics_substep_s": 0.002
   }
 }

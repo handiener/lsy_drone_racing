@@ -30,5 +30,6 @@
     "disarmed": "Reject stationary post-contact/motor-off and firmware-inhibited spans.",
     "tracking": "Reject unexplained free-flight optical orientation jumps and sustained flips; mask frozen pose caches."
   },
-  "limits": "No video or instrumented contact sensor was available. Soft contacts cannot always be resolved; uncertain low passes remain. Absolute sensor and execution latency are not identified."
+  "limits": "No video or instrumented contact sensor was available. Soft contacts cannot always be resolved; uncertain low passes remain. Absolute sensor and execution latency are not identified.",
+  "command_timing_revision": "host_command_response_v2: removed the unmeasured extra 2 ms; all visually reviewed trajectories and contact masks are unchanged; numerical command schedule verification is recorded separately."
 }

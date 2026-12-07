@@ -21,6 +21,14 @@ class ResidualDataset:
             raise ValueError("Unsupported residual dataset schema")
         if require_review and not self.manifest.get("manual_review_complete"):
             raise ValueError("Dataset visual review has not been completed")
+        timing = self.manifest.get("command_timing", {})
+        if (
+            timing.get("command_reference") != "recorded_host_send"
+            or timing.get("imposed_post_send_delay_ms") != 0.0
+        ):
+            raise ValueError(
+                "Residual fitting requires host command schedules without a guessed delay"
+            )
         self.records = {
             s["segment_id"]: {**r, **s}
             for r in self.manifest["records"]

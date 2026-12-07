@@ -486,16 +486,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T084336_s00",
           "sequence_file": "sequences/20261207T084336_s00.npz",
-          "sha256": "6c4f11d9e576910718e9843b545f62e6bc3f0c2c1a1f718e838d16f3f544aba9"
+          "sha256": "44a82890445819420ae4b2dea8c359b09723f8b5801d6e41b2be8dabd1537164"
         }
       ],
       "samples": 201,
       "loss_samples": 182,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 285,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T084550",
@@ -628,16 +636,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T084550_s00",
           "sequence_file": "sequences/20261207T084550_s00.npz",
-          "sha256": "65aa75b143d81c5c288a96ed96196117d61928fc75780488bc33885e9f8dccac"
+          "sha256": "02006a09edd81098b3d6f31fa5d5ff5cd73b8d38e4e3da71345b7ff192cade7e"
         }
       ],
       "samples": 50,
       "loss_samples": 31,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 419,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T085212",
@@ -770,16 +786,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T085212_s00",
           "sequence_file": "sequences/20261207T085212_s00.npz",
-          "sha256": "4566046b09d20174e6dce12dee4d52e11209f9ff214a3b0fb370e055869d7a3c"
+          "sha256": "c940de318e03d99e5d1d7599db7eec50a9a932c98e59d66fb575a60da8589f1f"
         }
       ],
       "samples": 51,
       "loss_samples": 32,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 252,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T085908",
@@ -887,7 +911,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T085908_s00",
           "sequence_file": "sequences/20261207T085908_s00.npz",
-          "sha256": "c726491e1ea0e21ab4dfe6e1dfd6ae223dc9c26c28f86dbc1fbf89e1aa4297ef"
+          "sha256": "dac2b35e5546e8b81c8aa5d53da1e26e37a09705a862dc95ee434bef8312d344"
         },
         {
           "start_s": 7.7,
@@ -910,16 +934,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T085908_s01",
           "sequence_file": "sequences/20261207T085908_s01.npz",
-          "sha256": "46957738c67255c4d384a3150f9b0c122b50f8de570ef9993983afcb42cd9a37"
+          "sha256": "de0270d7881d9d6f8f8642f399f2b2d6a84aedc2cac330918fff17f7067c94f1"
         }
       ],
       "samples": 832,
       "loss_samples": 801,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 851,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T090424",
@@ -1325,7 +1357,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T093546_s00",
           "sequence_file": "sequences/20261207T093546_s00.npz",
-          "sha256": "5a995f7ee665551d8813e3a24ae7b82d29dcaf2b124d131912b81b74b9f09348"
+          "sha256": "30272d71831ffc3c57d285a2af6d194414c5656a556cbd8c9c3bfa0313bb665a"
         },
         {
           "start_s": 14.84,
@@ -1348,7 +1380,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T093546_s01",
           "sequence_file": "sequences/20261207T093546_s01.npz",
-          "sha256": "6c26f75afa2387347f1107a0f36591bbe3e4ecf1d80fe65fa468480a802c989a"
+          "sha256": "605708825ffb6f7a068434f90bd945250be4c196e302b5c3670353f2ad9b8cdc"
         },
         {
           "start_s": 17.12,
@@ -1371,16 +1403,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T093546_s02",
           "sequence_file": "sequences/20261207T093546_s02.npz",
-          "sha256": "39d1ce3e4380dce6ad5cdf01fe415781ac59fb3461985a50058f84483179c95a"
+          "sha256": "076cb4e41d5a3d4b7cab0386bfd6a42df44e18b5a8473f7e848b892a0356517d"
         }
       ],
       "samples": 837,
       "loss_samples": 794,
       "recovery_segments": 9,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1093,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T094336",
@@ -1488,7 +1528,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T094336_s00",
           "sequence_file": "sequences/20261207T094336_s00.npz",
-          "sha256": "97d0341a2db04620cc875a5f70f6cf603118a52d22f305532e14e1951beb3b49"
+          "sha256": "722b7ddfcec2b5a4aca4d306bca39678a512b63f4f7ce02e86444cf1944c1670"
         },
         {
           "start_s": 14.9,
@@ -1511,16 +1551,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T094336_s01",
           "sequence_file": "sequences/20261207T094336_s01.npz",
-          "sha256": "61d3c6b2b48bbcea2677ade857b7832259c7946f538139003c418f1e83c7b729"
+          "sha256": "b4568e94293bbfba80790cd4ec43aaab6aae7579413f4f01d44a6eef769b2acc"
         }
       ],
       "samples": 885,
       "loss_samples": 851,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 900,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T094745",
@@ -1796,16 +1844,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T095530_s00",
           "sequence_file": "sequences/20261207T095530_s00.npz",
-          "sha256": "d620cf16cec7b65001d10474747e7072cebd8f473e95e7223a11873b388d493b"
+          "sha256": "1fca949c57f2ac2817d97f9beebf92cb65eba17f910782099f95f8a332e8d213"
         }
       ],
       "samples": 109,
       "loss_samples": 86,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 446,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T095650",
@@ -1963,7 +2019,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T095650_s00",
           "sequence_file": "sequences/20261207T095650_s00.npz",
-          "sha256": "bcae4be41ac64b8edf93065718217fd185198bb3a6cb1f6df44410c417562d04"
+          "sha256": "6685f2f619dfe1c5165a11b0a85ba755281fa2e71477e31de67f0da1fbe96217"
         },
         {
           "start_s": 3.0,
@@ -1986,16 +2042,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T095650_s01",
           "sequence_file": "sequences/20261207T095650_s01.npz",
-          "sha256": "3b5b1505d776bfd882adafe951176cae7d07c14bd8e556f49bb83188356f203e"
+          "sha256": "6ccf200ab2ff3cb35864ea017418a9db2a4e97f5f68c6a3c1ef54485f87d1c4d"
         }
       ],
       "samples": 302,
       "loss_samples": 269,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 471,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T095854",
@@ -2118,7 +2182,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T095854_s00",
           "sequence_file": "sequences/20261207T095854_s00.npz",
-          "sha256": "c5c68c8f1fead6377138c3a5e15ad7b6774324c836885e8127dd215cdc6bd8c1"
+          "sha256": "d17396113a306eaa62f4eddfe5cf11eeb8f0d718f5e1c2ef60d4f18428156b1d"
         },
         {
           "start_s": 9.08,
@@ -2141,16 +2205,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T095854_s01",
           "sequence_file": "sequences/20261207T095854_s01.npz",
-          "sha256": "518f5d84bce1b259375e9a697a8531c8584a7b7c8a382caf33c09007f86bd740"
+          "sha256": "7686939f56df5eb7d36a20b306c443902320e12c40024ccdf2a0db1a4a984c82"
         }
       ],
       "samples": 888,
       "loss_samples": 859,
       "recovery_segments": 2,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 930,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T100036",
@@ -2283,16 +2355,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T100036_s00",
           "sequence_file": "sequences/20261207T100036_s00.npz",
-          "sha256": "018b76a284e7cd5b89f279c961eaee4d6a5465ce6715ac6ed24997efb9e56b3b"
+          "sha256": "b2cc332258bac36f54f5990ed5c4c89fbc389e7410c4b2ccc79c59655303ef3a"
         }
       ],
       "samples": 283,
       "loss_samples": 266,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 375,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T100634",
@@ -2440,16 +2520,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T100634_s00",
           "sequence_file": "sequences/20261207T100634_s00.npz",
-          "sha256": "ad0af927b8db0208eb9bbb521e8af3162bbddaffaf67431ff12cdcce23f3eb8c"
+          "sha256": "7c1c6916ec9cc8c311ea67338c6b852419451172e746d8eef245773fef4c779d"
         }
       ],
       "samples": 137,
       "loss_samples": 119,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 265,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T100722",
@@ -2597,7 +2685,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T100722_s00",
           "sequence_file": "sequences/20261207T100722_s00.npz",
-          "sha256": "8d159947d7f5146d32420b0bb129f8cb70908a6bbe05f4db6440095232408004"
+          "sha256": "2cabe6a4ab50840c23bb85ae6a9d9ce6d7688b106b9f1a1f34d02703cd8cb413"
         },
         {
           "start_s": 8.64,
@@ -2616,16 +2704,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T100722_s01",
           "sequence_file": "sequences/20261207T100722_s01.npz",
-          "sha256": "7b6a7b246e412e11bd4068a0768981f5aee4e6517ba849d2c7c8753b238bb72d"
+          "sha256": "5ca8b4477e22ae2d51b4f84d31073f25eaeed3746c24db00881f168e2ab66ab2"
         }
       ],
       "samples": 451,
       "loss_samples": 422,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 540,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T101002",
@@ -2716,16 +2812,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101002_s00",
           "sequence_file": "sequences/20261207T101002_s00.npz",
-          "sha256": "7ef528221cc52473128400b6ff1c4fe91e9601e6ea96e82aec60cb6380e22957"
+          "sha256": "68ebdf95074feda1f320a8e6c991526c4b7dc08d4328365011219b65b1848838"
         }
       ],
       "samples": 210,
       "loss_samples": 189,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 540,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T101125",
@@ -2848,7 +2952,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101125_s00",
           "sequence_file": "sequences/20261207T101125_s00.npz",
-          "sha256": "19fe9aa110dc004afe981cfdbbd47afb8a02b42f07dcd13726743d44885f805c"
+          "sha256": "df54e7e8252f8b3e265f78175c56c6303388756d04197055bd3ab816000b51c3"
         },
         {
           "start_s": 16.88,
@@ -2871,16 +2975,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101125_s01",
           "sequence_file": "sequences/20261207T101125_s01.npz",
-          "sha256": "aae4965f8be1d309901f7e8ac8a029cf032dae7c277b740bb3e79e64c720ff80"
+          "sha256": "44f945ffe247cabaef55bb4d43ee80ec7f33d84239aac6670fa82d384c901279"
         }
       ],
       "samples": 1007,
       "loss_samples": 975,
       "recovery_segments": 2,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1052,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T101348",
@@ -2998,16 +3110,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101348_s00",
           "sequence_file": "sequences/20261207T101348_s00.npz",
-          "sha256": "bb9d47d86f6791d9d1ef532ce76328d535f612697a4ea4611b4874010d7f8847"
+          "sha256": "b0f529bddc783a879d017fd12bbcf32848485ce635aec92a762f8a80bb2fa9a6"
         }
       ],
       "samples": 404,
       "loss_samples": 385,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 804,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T101622",
@@ -3160,16 +3280,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101622_s00",
           "sequence_file": "sequences/20261207T101622_s00.npz",
-          "sha256": "8a2030ae7a110776865e5c00bf4b9610a66b1d54d9af6a024c649f1ed445fcd2"
+          "sha256": "aac05d98f0f54da812a6cfc6111074bf7cbbc9fcb3197d0478aaa6994fa538b2"
         }
       ],
       "samples": 766,
       "loss_samples": 746,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 855,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T101728",
@@ -3302,16 +3430,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101728_s00",
           "sequence_file": "sequences/20261207T101728_s00.npz",
-          "sha256": "e03a9498f3684d6597c607605c76b162bf8d642cae10d3fe53ce5a58ec19e8f8"
+          "sha256": "e5f5e111dacf4442f7d21c4c834cc3e2b833420c07a31e000651bebe7442fe2e"
         }
       ],
       "samples": 433,
       "loss_samples": 413,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 860,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T101822",
@@ -3402,16 +3538,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T101822_s00",
           "sequence_file": "sequences/20261207T101822_s00.npz",
-          "sha256": "a960dd6198332dd8c55ade31a2917b01a9a65a4951df725e779a6f9198ba8d8e"
+          "sha256": "21a459ef3dac21c3ddc9a0b3b6fecdd2dac4b243936f2ad33a917b2968824a5c"
         }
       ],
       "samples": 968,
       "loss_samples": 947,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 968,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T103521",
@@ -3502,16 +3646,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T103521_s00",
           "sequence_file": "sequences/20261207T103521_s00.npz",
-          "sha256": "7bb6001452b057cc9ae6352c623ff127e945d5e42874f6ccac6e1d087fbda6ce"
+          "sha256": "3b3de76fd4e002fecafa377f8c0d247138969d9e5fec9e35e63797c5ff0d715a"
         }
       ],
       "samples": 944,
       "loss_samples": 924,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 944,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T103806",
@@ -3602,16 +3754,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T103806_s00",
           "sequence_file": "sequences/20261207T103806_s00.npz",
-          "sha256": "a96803236ed3ccd1f0a76c80f6e9f5b4487cf813e9c9beedd0baef49d00ab859"
+          "sha256": "b8c91d142fb83c7fced8637816fb0249537a4fbd9a172ad8809823adc406eda7"
         }
       ],
       "samples": 815,
       "loss_samples": 795,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 816,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T103958",
@@ -3702,16 +3862,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T103958_s00",
           "sequence_file": "sequences/20261207T103958_s00.npz",
-          "sha256": "ebc818f34c1904674b5209e525ff3c7f33e52f23ce72d5903eb470e6658f0a26"
+          "sha256": "b894d5599b03b3307cde808ec2dc2a646b0177c2a6c99e9321ac80578623c7e1"
         }
       ],
       "samples": 806,
       "loss_samples": 785,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 807,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T104231",
@@ -3802,16 +3970,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T104231_s00",
           "sequence_file": "sequences/20261207T104231_s00.npz",
-          "sha256": "1fd0007cdf8f54673a29f56aaf5eb5cf79fd5a5df76336c11e6255125ac883e7"
+          "sha256": "466e67d43917abd753699153589ecac0fd775919e6d510431725ba4e825e526f"
         }
       ],
       "samples": 807,
       "loss_samples": 786,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 808,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T104752",
@@ -3944,16 +4120,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T104752_s00",
           "sequence_file": "sequences/20261207T104752_s00.npz",
-          "sha256": "b62906dbd3be57ce1f84f847b159e9e2b03350ff1bd80de54b5da747fa2c86cd"
+          "sha256": "eefe07ecde2086a15a2d103de7c74a8fa834b69db8968afa2489ad7cce0591a2"
         }
       ],
       "samples": 188,
       "loss_samples": 169,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 274,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T104846",
@@ -4086,16 +4270,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T104846_s00",
           "sequence_file": "sequences/20261207T104846_s00.npz",
-          "sha256": "489d91fb4b94e30e3685cb282eb2944e1939bbe30430dce679220fc971d17037"
+          "sha256": "4d6ade2541269433f4a36d397e82ece574ee7b11eaca4a2c62c2695f14164380"
         }
       ],
       "samples": 193,
       "loss_samples": 174,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 383,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T105159",
@@ -4186,16 +4378,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105159_s00",
           "sequence_file": "sequences/20261207T105159_s00.npz",
-          "sha256": "61346fac8a98a9a4cfda2e0e14e98b8844837ef36ebe78505d2784e310098a56"
+          "sha256": "3fc8a92bb2d4d1bd3e0560262613fca5b1f91a1c72191d609bff52c62dfec12d"
         }
       ],
       "samples": 280,
       "loss_samples": 256,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 283,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T105313",
@@ -4328,16 +4528,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105313_s00",
           "sequence_file": "sequences/20261207T105313_s00.npz",
-          "sha256": "7971f9775becfe0ef26981ad1b538d0b12c1309900520596e880df14572dc439"
+          "sha256": "ff4078213d5635ef94afe6d0bc6567d163facd84e85b8bf7909ecf1fedd900e3"
         }
       ],
       "samples": 242,
       "loss_samples": 217,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 619,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T105450",
@@ -4434,16 +4642,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105450_s00",
           "sequence_file": "sequences/20261207T105450_s00.npz",
-          "sha256": "2edd4edeec3369536c561051f65f2dc8f9d32afe07a8bc52b434d8d70646f1c1"
+          "sha256": "346bb3afaa56ad97d40fdd40910504b15eb8f87145677269b73fb206ef8e984b"
         }
       ],
       "samples": 262,
       "loss_samples": 242,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 270,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T105603",
@@ -4606,16 +4822,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105603_s00",
           "sequence_file": "sequences/20261207T105603_s00.npz",
-          "sha256": "ee222421ff49ef4f39a3410d300eececcea1890224322c9a96e0fbe630a169ff"
+          "sha256": "6b8acd2a760c0ae2773e485a34b3bf5e0f53c37b0fda90c44b74525c6179d3cc"
         }
       ],
       "samples": 286,
       "loss_samples": 265,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 363,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T105731",
@@ -4723,7 +4947,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105731_s00",
           "sequence_file": "sequences/20261207T105731_s00.npz",
-          "sha256": "57479a137e1fe5dd90d3255ca35eacd932bf3b6541ee5fc9152a8cd86aee1d06"
+          "sha256": "ae6a8d9394592ae6e7492e8ba7029c020aa21506c9e54f7d4485c2d8cb333af4"
         },
         {
           "start_s": 3.44,
@@ -4746,16 +4970,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105731_s01",
           "sequence_file": "sequences/20261207T105731_s01.npz",
-          "sha256": "7fb89ceca94e2c9211ec69a962e61409cd830d72f600db51b438fea6d38a67b7"
+          "sha256": "991f878fe07607c6fac63ebf0ce38caeb093564fa8ed442a2fc1918d15bb260c"
         }
       ],
       "samples": 1136,
       "loss_samples": 1106,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1150,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T105848",
@@ -4893,7 +5125,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105848_s00",
           "sequence_file": "sequences/20261207T105848_s00.npz",
-          "sha256": "6889889145c7ed7c8669a0c9bf7cb03d53773bc0136866aa601bcaa4dddf7a24"
+          "sha256": "b8cccd72609a14878049fa1254da77e21e4779ef765e1bf72f122e16022fbaa6"
         },
         {
           "start_s": 5.84,
@@ -4916,7 +5148,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105848_s01",
           "sequence_file": "sequences/20261207T105848_s01.npz",
-          "sha256": "d9c833d45ce3283ee449236b7af9ea573792cb9b132b46b0bb7c3249b32e22c4"
+          "sha256": "411bafa010abb4f96a5bf7415f8afdd041cd495184c1bbcfbd21ab6fce27bd83"
         },
         {
           "start_s": 10.120000000000001,
@@ -4939,16 +5171,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T105848_s02",
           "sequence_file": "sequences/20261207T105848_s02.npz",
-          "sha256": "9066d27a0884c0228835e9960a4f305d12d46a69c81a1397881f988dcabd0711"
+          "sha256": "fc86438db06e08ae93fabd02cf725e5de36f56f8cb19008e71a12047c1327e53"
         }
       ],
       "samples": 481,
       "loss_samples": 440,
       "recovery_segments": 5,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 536,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T110018",
@@ -5116,16 +5356,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110018_s00",
           "sequence_file": "sequences/20261207T110018_s00.npz",
-          "sha256": "96cc57052e9959e4e9d51c6472266cc1fac8f0fd9c94da9e8034ac33e3d4fd28"
+          "sha256": "820c4ab9a684748f78ef1dfc3c62e9bb8a3a33bc24cabd2dc99a401ca43eb73a"
         }
       ],
       "samples": 259,
       "loss_samples": 239,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 414,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T110123",
@@ -5263,7 +5511,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110123_s00",
           "sequence_file": "sequences/20261207T110123_s00.npz",
-          "sha256": "39114d6b4ba93c0961f9d96dd5740502873dba5d80064d83e74bf53a3790b1f3"
+          "sha256": "bae8fa3eb4937282618b560b6e25c3091642064ee49f433994d69efca162bc1f"
         },
         {
           "start_s": 4.58,
@@ -5286,16 +5534,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110123_s01",
           "sequence_file": "sequences/20261207T110123_s01.npz",
-          "sha256": "ae1e973edac09d66c52a88f9a31980e1a517acbe880afa7a8233d18b8d8079c4"
+          "sha256": "3ee23cf428e4fe0e271834c16b6a163516a3450c0beecdcc847fd381f80cf99e"
         }
       ],
       "samples": 664,
       "loss_samples": 632,
       "recovery_segments": 3,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 731,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T110311",
@@ -5603,16 +5859,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110437_s00",
           "sequence_file": "sequences/20261207T110437_s00.npz",
-          "sha256": "1915f52303b5d8608854c19018f92612a1c90783afede014c87284f623d91514"
+          "sha256": "fcaae79703d5589cea41b3eb43c9e8abe4d1e3ba94bf494665e13608a7a0d454"
         }
       ],
       "samples": 227,
       "loss_samples": 206,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 485,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T110708",
@@ -5760,7 +6024,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110708_s00",
           "sequence_file": "sequences/20261207T110708_s00.npz",
-          "sha256": "68f50f10ac42c82b1dd470938200a1eb385ee330d93927a2ca04e359534fef71"
+          "sha256": "de3a469a2bc6256e793beeeceadeb6760d47300f823cc8c60feb32c052a4c1d5"
         },
         {
           "start_s": 7.0600000000000005,
@@ -5783,16 +6047,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110708_s01",
           "sequence_file": "sequences/20261207T110708_s01.npz",
-          "sha256": "66dd56d1c2d3c95558c143667c41a46a65cbf99594d69f080725664db3f6ab6d"
+          "sha256": "4cde892bf49656f64421db123fba15facd1bbeaff93b22f20f143a5b6d1e8800"
         }
       ],
       "samples": 660,
       "loss_samples": 626,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 721,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T110900",
@@ -5955,16 +6227,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T110900_s00",
           "sequence_file": "sequences/20261207T110900_s00.npz",
-          "sha256": "225e34e50610fb1eb812c8c074bce5a1ec346816b05476ede0f52368c673316d"
+          "sha256": "60169a2892e89142f302787c01836b4e3eaa73f0bf0d931a162cf58dbd8c8dd0"
         }
       ],
       "samples": 134,
       "loss_samples": 109,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 244,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T111001",
@@ -6112,16 +6392,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111001_s00",
           "sequence_file": "sequences/20261207T111001_s00.npz",
-          "sha256": "c5d6a9cb44d55dca09b1c38d687ddcbd2f88fb6675e5b89db2f0bd2dac18a766"
+          "sha256": "b7b29ae657f4026edc541a55be3359600fc18247d3397db3b426a1703349ce23"
         }
       ],
       "samples": 135,
       "loss_samples": 111,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 205,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T111157",
@@ -6244,16 +6532,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111157_s00",
           "sequence_file": "sequences/20261207T111157_s00.npz",
-          "sha256": "d6abd3f04eb2ab27858d4deb1ecb3ace6d23264d4e1903ea73e619cf9d400be3"
+          "sha256": "7b3505bf6d45e829908141ef382cb232d41285c4f7b019de0ae728ad6a0f6336"
         }
       ],
       "samples": 120,
       "loss_samples": 95,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 156,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T111357",
@@ -6366,16 +6662,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111357_s00",
           "sequence_file": "sequences/20261207T111357_s00.npz",
-          "sha256": "423f864aef882ce9388c7354b01ad871019473f4bdf143845c94b7acba92027f"
+          "sha256": "beafaf7e498133a67b72cb25be694d32ac16f7e0aad0e5b79890beb5d4f27161"
         }
       ],
       "samples": 121,
       "loss_samples": 94,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 173,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T111743",
@@ -6483,7 +6787,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111743_s00",
           "sequence_file": "sequences/20261207T111743_s00.npz",
-          "sha256": "8b4ba9e914b89c9ab77e81b951f0af0383f9d90436c22043b55686d0cd896cfd"
+          "sha256": "6524c6a3c5ad0838cc2a462211b84c2c701f32d2eb0dc22f31a279192a0866b1"
         },
         {
           "start_s": 2.96,
@@ -6506,16 +6810,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111743_s01",
           "sequence_file": "sequences/20261207T111743_s01.npz",
-          "sha256": "e204b6252f9ab4cbb63d8fae72586b771fb64f30f89d84db062aac1bd7707cd9"
+          "sha256": "4a4ec0068ec23a48459bfea802f4ef1f73e5f70b7c171809eec895847ebe2731"
         }
       ],
       "samples": 851,
       "loss_samples": 819,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 867,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T111838",
@@ -6623,16 +6935,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111838_s00",
           "sequence_file": "sequences/20261207T111838_s00.npz",
-          "sha256": "49016985a414054d2499cfa829c9ec0ee715ab55a796b31dc69165c49e4975cf"
+          "sha256": "54207d2fe258e6486a8ea2948035e67f36e1690754ba01e8928f3d6cfb3fa237"
         }
       ],
       "samples": 450,
       "loss_samples": 430,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 476,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T111926",
@@ -6723,16 +7043,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T111926_s00",
           "sequence_file": "sequences/20261207T111926_s00.npz",
-          "sha256": "d288f5815a09620021400da8df0f156705f98af76a0f93c5471ba6f0c822ef4f"
+          "sha256": "bbd3526acbdc62d94375dea6791c3a5b961b470818d204abad396793b401618f"
         }
       ],
       "samples": 1001,
       "loss_samples": 978,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1001,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/CF02_07_12/deploy_20261207T113004",
@@ -6880,16 +7208,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261207T113004_s00",
           "sequence_file": "sequences/20261207T113004_s00.npz",
-          "sha256": "f05279961cc768a90ffed3ccd2fe619a567f8612cf379d271985af0cfd259cf7"
+          "sha256": "7d5e70b2dd88ccb0ca96d7c738316d3019ff5a793134baab46bb3ea37d92960c"
         }
       ],
       "samples": 898,
       "loss_samples": 877,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 981,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/MLP_LSTM_runs_2026-12-03/LSTM_bb0hobql_s2_ab_joint_v4/deploy_20261203T103526",
@@ -7442,16 +7778,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T104636_s00",
           "sequence_file": "sequences/20261203T104636_s00.npz",
-          "sha256": "40ebcd77af4ff1c1596ef16b7b1d2e4cec0993bd7fcf0592c3ca21aff3979553"
+          "sha256": "ccae4b53a3e080adfd5917af4f5b5e1c15af2709e96ac7badc2162928a5672ea"
         }
       ],
       "samples": 184,
       "loss_samples": 158,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 264,
+        "action_timestamp_proxies": 1
+      }
     },
     {
       "source": "runs/MLP_LSTM_runs_2026-12-03/LSTM_foz8qdfb_s1_stronger_s22_final/deploy_20261203T104805",
@@ -7884,7 +8228,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T101222_s00",
           "sequence_file": "sequences/20261203T101222_s00.npz",
-          "sha256": "f6562f08c084c314587c122f47f0c7824c8cba3057b10fcb241503884b8a7312"
+          "sha256": "d3cb3995c6a99bcf879a85f28a12dec27890a02a3ecf9c41806cbfeb4aec6b66"
         },
         {
           "start_s": 1.5,
@@ -7907,7 +8251,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T101222_s01",
           "sequence_file": "sequences/20261203T101222_s01.npz",
-          "sha256": "8649c409d64b1a5b7eb35ec1be5874ca541592aed7147aaa365c63380070d68e"
+          "sha256": "c3f2a4ecd7dd9849c06d88fbe5c6dc9db6e8f06a9dc187059c92f37d245aa688"
         },
         {
           "start_s": 2.64,
@@ -7930,16 +8274,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T101222_s02",
           "sequence_file": "sequences/20261203T101222_s02.npz",
-          "sha256": "d0b395df9364e36608246fe14e5bca61757e8bacc2c82a4f24f9fbd917b47306"
+          "sha256": "3eb613b282c5ab1b127e7ae82d731a294bf3ccda06ea81be5643ebf2397eb6e7"
         }
       ],
       "samples": 260,
       "loss_samples": 221,
       "recovery_segments": 3,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 572,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/MLP_LSTM_runs_2026-12-03/MLP_D3_td4wlm3u_s1_real_stronger/deploy_20261203T101633",
@@ -8237,7 +8589,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T101825_s00",
           "sequence_file": "sequences/20261203T101825_s00.npz",
-          "sha256": "a32860e60e308dc8af5076a8d0e7536e167a89a8637a97350182eaa3b97f9e4a"
+          "sha256": "e829ef51607252399f33f75878ab8cd5852408366e5a18912fe19c0f0715c238"
         },
         {
           "start_s": 2.94,
@@ -8260,16 +8612,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T101825_s01",
           "sequence_file": "sequences/20261203T101825_s01.npz",
-          "sha256": "3dcdb5c2ce742190218df9bb3341405a6d52a11b4999b2022ec23edc94960da7"
+          "sha256": "e6589a46c8f1f48797df1770ba7e77cded52e0e7b4d62a312073282847846158"
         }
       ],
       "samples": 107,
       "loss_samples": 78,
       "recovery_segments": 6,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 201,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/MLP_LSTM_runs_2026-12-03/MLP_H1_b0ixjlyy_s2_ab_joint_v4/deploy_20261203T102411",
@@ -9294,16 +9654,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T124749_s00",
           "sequence_file": "sequences/20261201T124749_s00.npz",
-          "sha256": "4c33665da2f02b7f6ce1e39f1fcb4cb9704997b9f63c5adf1ac5baa00c1685f9"
+          "sha256": "0fc8b9cfac6cd4e5b3a9300b740d0fd67aa122bdf99ab82796136e4646dd1e34"
         }
       ],
       "samples": 42,
       "loss_samples": 27,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 176,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/LSTM_5ts22ayl_s2_real/deploy_20261201T125002.077877Z",
@@ -9466,7 +9834,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125002_s00",
           "sequence_file": "sequences/20261201T125002_s00.npz",
-          "sha256": "ccdc9debfbe1bfe4118813cfd98df055e51bdd34ab0a3ea7f94b7ca1245b24e6"
+          "sha256": "7b3ef9b8367147e025946a850938aa3a608c8a2582625e84614d8ba8308b6824"
         },
         {
           "start_s": 1.6600000000000001,
@@ -9485,16 +9853,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125002_s01",
           "sequence_file": "sequences/20261201T125002_s01.npz",
-          "sha256": "958648e1549d2662ed7a8fa29b8ad04df45d3eca7e9dbef835133fb87f934092"
+          "sha256": "34655f530de284926ac2e3fd7f975619c0e991c877d0cbd037fb42159a68697e"
         }
       ],
       "samples": 75,
       "loss_samples": 50,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 142,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/LSTM_5ts22ayl_s2_real/deploy_20261201T125110.423536Z",
@@ -9612,16 +9988,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125110_s00",
           "sequence_file": "sequences/20261201T125110_s00.npz",
-          "sha256": "f01ed4650691298c196f44d6428914af86bfdd7683f8d222c43e4be3a16940c3"
+          "sha256": "42376e65f4053f9646a84cc260593b21ca5477c9d21b544f6e2284e282a6a13f"
         }
       ],
       "samples": 42,
       "loss_samples": 27,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 75,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/LSTM_ojybniv0_s1_real/deploy_20261201T125332.118050Z",
@@ -9759,16 +10143,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125332_s00",
           "sequence_file": "sequences/20261201T125332_s00.npz",
-          "sha256": "92c8f7b85f891e8b83f10b72b76b86851259405e3ba7689bde1a1c812d237626"
+          "sha256": "d8a55aee26670913ceb23bed9490bdd826bcacffcd7bc303ded3593f866a4ca1"
         }
       ],
       "samples": 209,
       "loss_samples": 194,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 274,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/LSTM_ojybniv0_s1_real/deploy_20261201T125440.694869Z",
@@ -9961,7 +10353,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125440_s00",
           "sequence_file": "sequences/20261201T125440_s00.npz",
-          "sha256": "95092b2922062cd7ac120f32bf282311dc3ea53a704459917a2e75e8282e03dc"
+          "sha256": "8b381ddb46c9bcba9e6edc424ff92796ddc542c294d16292ed7fcaca2a487868"
         },
         {
           "start_s": 2.18,
@@ -9984,16 +10376,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125440_s01",
           "sequence_file": "sequences/20261201T125440_s01.npz",
-          "sha256": "f0edd1d37703e22af7fae26dfe09d136173219708e59d7ee91bcafc967bfd0e3"
+          "sha256": "51e9167282645a047d52c889db2157e43a22a5d5c78112fc49726eae6134b97f"
         }
       ],
       "samples": 169,
       "loss_samples": 142,
       "recovery_segments": 2,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 287,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/LSTM_ojybniv0_s1_real/deploy_20261201T125555.921411Z",
@@ -10151,16 +10551,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125555_s00",
           "sequence_file": "sequences/20261201T125555_s00.npz",
-          "sha256": "2e13f8a54f9e597161081941ca1dc7ab7e58f2b8eff5d690d1c2f80a90925a06"
+          "sha256": "142fb7585ddb2fad07feee62e6348059c48eb1ab3bef418d3596616e44991678"
         }
       ],
       "samples": 50,
       "loss_samples": 34,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 119,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/LSTM_ojybniv0_s1_real/deploy_20261201T125730.519002Z",
@@ -10318,16 +10726,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T125730_s00",
           "sequence_file": "sequences/20261201T125730_s00.npz",
-          "sha256": "7392f1fbe95a8ff4604693c2a96d2b9a76d52e6b848768299221b3e2f8495e90"
+          "sha256": "7be415d00b109f0f5f847bdb4c6b8092108002b6a8633016076b4518953944c8"
         }
       ],
       "samples": 61,
       "loss_samples": 45,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 137,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T114104.549791Z",
@@ -10600,16 +11016,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T114301_s00",
           "sequence_file": "sequences/20261201T114301_s00.npz",
-          "sha256": "2a7cbf8e93a8cad83ee414cafbb5e9d0e049e5b0321ecdd134b7f54b43e530e3"
+          "sha256": "48d5954fbc3e2c652f0a4aad4bcb669f6415b5888301d77a8660f1285ae4dedb"
         }
       ],
       "samples": 269,
       "loss_samples": 252,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 322,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T114433.243132Z",
@@ -10807,16 +11231,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T114433_s00",
           "sequence_file": "sequences/20261201T114433_s00.npz",
-          "sha256": "5978c2fd3af3b6f09d04719257a6074b1cd2baf92c93015ae9e1fb173d44e2d9"
+          "sha256": "2387eec3dbabf6aefb0a436bf718f4f11b2ba7563ac1ec30c324a0e2a517b98d"
         }
       ],
       "samples": 262,
       "loss_samples": 244,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 341,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T114610.903199Z",
@@ -10989,16 +11421,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T114610_s00",
           "sequence_file": "sequences/20261201T114610_s00.npz",
-          "sha256": "ff299b8c552529f6f8496c8e8f6e1f1bd318b4ca23fc317c968d92f79302a807"
+          "sha256": "4249552559f24d593c054dadc483c7b230bce017b4d7a52cb18a38f004710d7c"
         }
       ],
       "samples": 48,
       "loss_samples": 31,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 119,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T115052.611373Z",
@@ -11181,16 +11621,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T115052_s00",
           "sequence_file": "sequences/20261201T115052_s00.npz",
-          "sha256": "78d17c1095225114f4739829f0dbc01dba879d0671ac321a12c4ac3793fe9231"
+          "sha256": "a24e65cb1859bbcde38ccf0be4e8a3a9f0d7983a8685694a280dcca3b9be2964"
         }
       ],
       "samples": 344,
       "loss_samples": 327,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 467,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T115546.042999Z",
@@ -11303,16 +11751,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T115546_s00",
           "sequence_file": "sequences/20261201T115546_s00.npz",
-          "sha256": "b22e8dbbdecdf4b1637ea6f45a1ac96990c686039f010f0b7b067fb94f7cc1cc"
+          "sha256": "2a8cfc0ac16a42488bc042812da53462fa5c2f4bbaa63d59037bb1e56e61e0e5"
         }
       ],
       "samples": 67,
       "loss_samples": 50,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 90,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T115946.396050Z",
@@ -11485,7 +11941,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T115946_s00",
           "sequence_file": "sequences/20261201T115946_s00.npz",
-          "sha256": "e8c60ebbdeb057863469db3503b4a630dc32728750f3ee0d2009abf755d813ca"
+          "sha256": "40b2e305b2a8c433f8c9e511a97e257490209ff64778bcb6f6d3f196b2a254c3"
         },
         {
           "start_s": 1.6600000000000001,
@@ -11508,7 +11964,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T115946_s01",
           "sequence_file": "sequences/20261201T115946_s01.npz",
-          "sha256": "e912a6a5163c32204c33ba98077f2985ca84aaa596a6d07cdff398e5631184d7"
+          "sha256": "b6c4f472bd1591fa1c7a213b2eb7b601847588e8a49229a57612c932a67034d0"
         },
         {
           "start_s": 3.12,
@@ -11531,16 +11987,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T115946_s02",
           "sequence_file": "sequences/20261201T115946_s02.npz",
-          "sha256": "a98e7587df0048c2258d8042727c602d441db11f38297066d3dbc5625334dc0e"
+          "sha256": "de9cd20abd95400afafb00d796c13bdfc150386d73f79119adf45fad3d7ace68"
         }
       ],
       "samples": 368,
       "loss_samples": 330,
       "recovery_segments": 3,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 481,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T120117.941952Z",
@@ -11713,7 +12177,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T120117_s00",
           "sequence_file": "sequences/20261201T120117_s00.npz",
-          "sha256": "6b4bb77fae87b53d1a2efd8c76085e19fc0aba3715783a3bee72aeb016d4024b"
+          "sha256": "ca517a2faf09f44e83c76e8142c7546009d3c1f2fd8107511b3ac36e253a8086"
         },
         {
           "start_s": 6.86,
@@ -11736,16 +12200,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T120117_s01",
           "sequence_file": "sequences/20261201T120117_s01.npz",
-          "sha256": "a1490f76e299348d5968cd29c01bb927f2f91532a3363b30b508e3242c5dc184"
+          "sha256": "5e94aa13b10a05e7fb7c3803bfed9ab5631f6e693a59b4eeab631c38e39bc075"
         }
       ],
       "samples": 399,
       "loss_samples": 370,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 499,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T120321.373633Z",
@@ -11883,16 +12355,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T120321_s00",
           "sequence_file": "sequences/20261201T120321_s00.npz",
-          "sha256": "e8b507b4dd6a0b4b7303b5811a6e9928b88af96c28bce4ec2c9521570d911e0e"
+          "sha256": "e937589f62e874e775f961b47261e14a0fca42540349ee08a552ff2f55539b92"
         }
       ],
       "samples": 49,
       "loss_samples": 31,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 128,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T120649.346147Z",
@@ -12060,16 +12540,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T120649_s00",
           "sequence_file": "sequences/20261201T120649_s00.npz",
-          "sha256": "128490d7a3895cc80be70a54767a3a0be429a610884e7db1b6d51a35bebfd570"
+          "sha256": "a8132b076fc9ba490edb48a15e564d28847c07162290ca5bb12b5c4e99bee6c2"
         }
       ],
       "samples": 52,
       "loss_samples": 32,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 176,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T120937.286309Z",
@@ -12222,16 +12710,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T120937_s00",
           "sequence_file": "sequences/20261201T120937_s00.npz",
-          "sha256": "9104000e12b965ed6d6b22c5ff3be7c3df0f31446f1dd82187c1e19e1af049a3"
+          "sha256": "37cf73092e1dc755373fd4771c2b9e1558aadc0debd4e11f622848957b964050"
         }
       ],
       "samples": 287,
       "loss_samples": 268,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 421,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T121056.394790Z",
@@ -12327,16 +12823,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T121056_s00",
           "sequence_file": "sequences/20261201T121056_s00.npz",
-          "sha256": "e3ed23d8e6b2de76991df6186dae93b0941d36bbe3abb940a151a03cb01fedb7"
+          "sha256": "1afc564aa05a6508f277ba55d83bcffd89a62eedec44e2521fd2a49c936d53a2"
         }
       ],
       "samples": 73,
       "loss_samples": 54,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 77,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D2_iizjabi3_s1_real/deploy_20261201T121147.859966Z",
@@ -12448,7 +12952,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T121147_s00",
           "sequence_file": "sequences/20261201T121147_s00.npz",
-          "sha256": "b87425a7bbfd64f254dcf4a0e24c1f4162e9c1406c57a8327e4d392470d450d4"
+          "sha256": "7278e764bbaba6e4401ade3dbffb185f07bed6f0bb373f87f6a09629c869f78c"
         },
         {
           "start_s": 2.58,
@@ -12471,16 +12975,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T121147_s01",
           "sequence_file": "sequences/20261201T121147_s01.npz",
-          "sha256": "1b9d1edb6100ae99d4760d0b5941b06bcf228ab475633608baeeec9b75b5cec2"
+          "sha256": "76727db8aa5f23f710c41f13cfb8de15c78c9fbad883cff56249e9f8b7aa5678"
         }
       ],
       "samples": 233,
       "loss_samples": 146,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 251,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D4_532yqj8y_s1_real/deploy_20261201T122453.463955Z",
@@ -12703,16 +13215,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T122453_s00",
           "sequence_file": "sequences/20261201T122453_s00.npz",
-          "sha256": "aaa588450ef3170f0d475babba4af9784fc0a97a2ce3a4794f9295c72d86b871"
+          "sha256": "e18daa9192cb43f274139f3a39c444c0a1c6dba6239361a22ce0cb9cd406638d"
         }
       ],
       "samples": 282,
       "loss_samples": 263,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 372,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D4_532yqj8y_s1_real/deploy_20261201T122550.392299Z",
@@ -12865,16 +13385,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T122550_s00",
           "sequence_file": "sequences/20261201T122550_s00.npz",
-          "sha256": "e9c6a4e04df2639f63c91c9e82d60e400f2ca161b0937df7535a535d7e946fe2"
+          "sha256": "fc1ed8efb86e33dff657fae08b6ed2af5e3d189eabc119024e39b0944990b9af"
         }
       ],
       "samples": 190,
       "loss_samples": 171,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 270,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D4_532yqj8y_s1_real/deploy_20261201T122643.621609Z",
@@ -13137,16 +13665,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T122757_s00",
           "sequence_file": "sequences/20261201T122757_s00.npz",
-          "sha256": "1350e8f982371d8fd072896c4d0bff6d32724da73c2f6d5c4b82b7a73930f3f7"
+          "sha256": "c2c0c4e759df120bce58838f7abfc13b3663720687998670fbb807bda88755cb"
         }
       ],
       "samples": 199,
       "loss_samples": 181,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 235,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_D4_532yqj8y_s1_real/deploy_20261201T122935.799968Z",
@@ -13274,16 +13810,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T122935_s00",
           "sequence_file": "sequences/20261201T122935_s00.npz",
-          "sha256": "3240486907eda72b8d9b1b3e7ebe298812f7bf3d392e22e41111569046d96f5a"
+          "sha256": "2120557361938db190649d5d2dacbe49490560b190c25e166c65d4346829d925"
         }
       ],
       "samples": 202,
       "loss_samples": 184,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 262,
+        "action_timestamp_proxies": 1
+      }
     },
     {
       "source": "runs/real_log/MLP_H2_is02b8lb_s1_real/deploy_20261201T123431.250796Z",
@@ -13396,16 +13940,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T123431_s00",
           "sequence_file": "sequences/20261201T123431_s00.npz",
-          "sha256": "c8225f1b6c28c09366a2874aa494632cdb813eff7bce59c05f86e4513da76130"
+          "sha256": "25db57bb5cf3d9e1a7c5686671b4d5667c448731776d45000ebcda820f8efd2b"
         }
       ],
       "samples": 156,
       "loss_samples": 138,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 173,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_H2_is02b8lb_s1_real/deploy_20261201T123549.787316Z",
@@ -13518,16 +14070,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T123549_s00",
           "sequence_file": "sequences/20261201T123549_s00.npz",
-          "sha256": "a1b512f641fc4e794b2a4031e8e988d4d4a33367f110dc780b89e6f39a786938"
+          "sha256": "9d392836a6dce5793c9ebe4d1919c81ffef45ecfab58d71c14ac876de93f42b0"
         }
       ],
       "samples": 150,
       "loss_samples": 132,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 167,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_H2_is02b8lb_s1_real/deploy_20261201T123655.847227Z",
@@ -13650,16 +14210,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T123655_s00",
           "sequence_file": "sequences/20261201T123655_s00.npz",
-          "sha256": "3919295eacced2e68bc6cd218489cb570499520110367ec4f06e06bdf59c07bb"
+          "sha256": "2cd30fe22b53bfee66745a79b0048ffa3f450a88ceaa640be36f5522a2d3c3c4"
         }
       ],
       "samples": 118,
       "loss_samples": 100,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 200,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_H2_is02b8lb_s1_real/deploy_20261201T123742.911657Z",
@@ -13787,16 +14355,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T123742_s00",
           "sequence_file": "sequences/20261201T123742_s00.npz",
-          "sha256": "cd6d0b726d6ed7f97a4404aba9b6f64ea2e1ebcc84f913cdc4f08a3225e958b3"
+          "sha256": "ec5fb8db1f9712d3250629d142b5743f81bea73ecaaaed421001b93536c2a77c"
         }
       ],
       "samples": 134,
       "loss_samples": 115,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 182,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_H3_haspxo0s_s2_real/deploy_20261201T123957.298362Z",
@@ -13892,16 +14468,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T123957_s00",
           "sequence_file": "sequences/20261201T123957_s00.npz",
-          "sha256": "eb54d3792b9295a93e79c439c691dd2f584fc9c0cfec44e1e3561a2effea06fb"
+          "sha256": "d41c575df41aa68fadda4bae8f5687c01a7e299664de40247d22cecd1c0f9fab"
         }
       ],
       "samples": 118,
       "loss_samples": 100,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 122,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_H3_haspxo0s_s2_real/deploy_20261201T124224.880065Z",
@@ -13997,16 +14581,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T124224_s00",
           "sequence_file": "sequences/20261201T124224_s00.npz",
-          "sha256": "dfd611599851c3295d479e7becb76c268d4e6d7546e432d102c824e808120463"
+          "sha256": "3fc26bc89be21885741717c14f91ff66350d89ee439ace5a5fad772ff62c1152"
         }
       ],
       "samples": 117,
       "loss_samples": 99,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 121,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/MLP_H3_haspxo0s_s2_real/deploy_20261201T124355.330544Z",
@@ -14102,16 +14694,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T124355_s00",
           "sequence_file": "sequences/20261201T124355_s00.npz",
-          "sha256": "b7791fd378e33c0244eddbcc0bcaf2f1f9e7a08194ea069db8565f62d177e61e"
+          "sha256": "2345e8b6dcf0926959eb57d0c3ebae2f201442766476a867d8bd2dc7fdedab3d"
         }
       ],
       "samples": 119,
       "loss_samples": 101,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 123,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/deploy_20261201T130312.805680Z",
@@ -14552,16 +15152,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T131440_s00",
           "sequence_file": "sequences/20261201T131440_s00.npz",
-          "sha256": "2dd3d72b30833c13985c9bdd6ef711ae844d4aaf18f317564616821c9a19ff5b"
+          "sha256": "f85b0efb0832a07520401d5a5827aa1c8dfeac590f724b1063eb87eb18ad81b2"
         }
       ],
       "samples": 285,
       "loss_samples": 263,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 305,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/deploy_20261201T131551.096832Z",
@@ -14787,16 +15395,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T132340_s00",
           "sequence_file": "sequences/20261201T132340_s00.npz",
-          "sha256": "637d9ac781e9686dcc5596621f1dc81bdf3fdc31c0676137cbcef53daa4ccf89"
+          "sha256": "1efcc12cae806d7d49d9f19918e98b81ca1def49e64e1ee7b422680fb1888875"
         }
       ],
       "samples": 301,
       "loss_samples": 278,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 342,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/deploy_20261201T132557.563193Z",
@@ -14908,7 +15524,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T132557_s00",
           "sequence_file": "sequences/20261201T132557_s00.npz",
-          "sha256": "72087502369bb87ffca700247d2bb70a950e8346ad52c3a416f870050bab7171"
+          "sha256": "91c38e4e8542e28403da8751cb99b316eacdfa71b7ae6e983bf0314bf2031303"
         },
         {
           "start_s": 12.66,
@@ -14931,16 +15547,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T132557_s01",
           "sequence_file": "sequences/20261201T132557_s01.npz",
-          "sha256": "c32063365591eb915850160272c8488b72d9a9a2201ac9eb122513ea6a1c4a0f"
+          "sha256": "d8c8191d34874c42da6d8cf2abf7f52e6099cd40a5a006949a48962897899902"
         }
       ],
       "samples": 1478,
       "loss_samples": 1445,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1491,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "runs/real_log/deploy_20261201T132920.751029Z",
@@ -15067,7 +15691,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T132920_s00",
           "sequence_file": "sequences/20261201T132920_s00.npz",
-          "sha256": "6919b9c91e8e5e1eb19ad03d134f6cd181c4b1848e9cd29778c5b6c6d6de00f0"
+          "sha256": "59d72a3efcfb3341a409f2150d15963b1bb0e34211e091097b85cce1281b1d5d"
         },
         {
           "start_s": 8.72,
@@ -15090,16 +15714,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T132920_s01",
           "sequence_file": "sequences/20261201T132920_s01.npz",
-          "sha256": "384e783f599268dad96adab56b3937c79adf7663dab08b081bc65938fb2117d2"
+          "sha256": "906209e9997bbb10f675f0566c68a5a55bd89f04cd9e65afab827154fb5d68cd"
         }
       ],
       "samples": 598,
       "loss_samples": 565,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 642,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-17/deploy_20261117T100017.801841Z",
@@ -15622,16 +16254,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T103156_s00",
           "sequence_file": "sequences/20261124T103156_s00.npz",
-          "sha256": "e58cb860f3aecdf86337b3e6bc906fc43acdc2b548bc0e134dc71443f7caad0e"
+          "sha256": "2b245ce3458b30080a8e115ec720d12504d85b938a563f15fd47387b7772aa8c"
         }
       ],
       "samples": 226,
       "loss_samples": 204,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 229,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T104005.928611Z",
@@ -15725,16 +16365,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T104005_s00",
           "sequence_file": "sequences/20261124T104005_s00.npz",
-          "sha256": "68d3afe0f8d9cc5266a03d09eef2d94f08b61219e644f3dbf97eeed67e0f5a65"
+          "sha256": "b15c82ae4e5ace63a63db68a1e4da98a5805b437ca098758e3af6dccdcadda92"
         }
       ],
       "samples": 227,
       "loss_samples": 204,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 231,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T104138.654892Z",
@@ -15828,16 +16476,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T104138_s00",
           "sequence_file": "sequences/20261124T104138_s00.npz",
-          "sha256": "01948afcc04e730c3f2ebdd48b6e8802f5b87fbfdde667423956799cccca14f7"
+          "sha256": "d550a5defb14b9b81b4e38615ebf5d71e663cf73abaaff6af8ccea5f6becf78a"
         }
       ],
       "samples": 232,
       "loss_samples": 209,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 236,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T110319.258594Z",
@@ -15931,16 +16587,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T110319_s00",
           "sequence_file": "sequences/20261124T110319_s00.npz",
-          "sha256": "3571b5332f460c1c1e8ef06e3fe3fc763f1d9d4e55e40309176e5b2eb538b23b"
+          "sha256": "a097527e0db1a83fdc130bbf385b2f246c383c8cee6fd9121a6463b4c033a29f"
         }
       ],
       "samples": 102,
       "loss_samples": 79,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 233,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T110506.102769Z",
@@ -16034,16 +16698,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T110506_s00",
           "sequence_file": "sequences/20261124T110506_s00.npz",
-          "sha256": "d5cce6fba0e7f8f3e8cd67f665a5ff11d8ead6f864875747fa8e9f00d823e071"
+          "sha256": "4b4e117fecc5c1731c5ddd92ba7fa60e5bd6b4e69c63501d066c02eb9af329fb"
         }
       ],
       "samples": 198,
       "loss_samples": 178,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 202,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T110640.167639Z",
@@ -16169,7 +16841,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T110640_s00",
           "sequence_file": "sequences/20261124T110640_s00.npz",
-          "sha256": "762b9d3c3e93f106a04cd8be573680ecab174a051eb740f6da472fd7851e314f"
+          "sha256": "91d8544d244ae98aab7fa9bfa47cf7a1a87555a484394f6b8db3004ac39fd4f9"
         },
         {
           "start_s": 3.34,
@@ -16192,16 +16864,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T110640_s01",
           "sequence_file": "sequences/20261124T110640_s01.npz",
-          "sha256": "68ac81cd91d5d085f1422920772a8ad18c197fa7500d2a5e8c3db83ced3b7ed5"
+          "sha256": "016b9195187072a913ef352dfc67dacacf5326f69c39958793ac67f76a26c060"
         }
       ],
       "samples": 250,
       "loss_samples": 216,
       "recovery_segments": 2,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 283,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T110812.111658Z",
@@ -16312,7 +16992,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T110812_s00",
           "sequence_file": "sequences/20261124T110812_s00.npz",
-          "sha256": "950e21bdc318562760107d6ba8e6e75a3042055c101b42ff353052d0bd6146e7"
+          "sha256": "0651dc1b92de10aeca301d0f17c96ad5b3ba9582227bc5e287ee94799d7635cf"
         },
         {
           "start_s": 3.04,
@@ -16335,16 +17015,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T110812_s01",
           "sequence_file": "sequences/20261124T110812_s01.npz",
-          "sha256": "97b6e7d4f37030fbd0a2350ac221fe734a2a6faabf1145583f1ffa00921291f8"
+          "sha256": "35f219ee6bff0aa798e13f5e7333e16fe5e6f4834fc302c63aa7467598f2aba4"
         }
       ],
       "samples": 236,
       "loss_samples": 201,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 254,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111111.789520Z",
@@ -16438,16 +17126,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111111_s00",
           "sequence_file": "sequences/20261124T111111_s00.npz",
-          "sha256": "5511cc53173c11dc3e94b2eebf51b59bded94451dd72c29da2047a36277d6e13"
+          "sha256": "7655fe4461509d7a2c81c2f87de31b0de67bb12240305c3f5196813127df04e2"
         }
       ],
       "samples": 205,
       "loss_samples": 185,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 209,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111150.671339Z",
@@ -16541,16 +17237,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111150_s00",
           "sequence_file": "sequences/20261124T111150_s00.npz",
-          "sha256": "e3470e54df64317c47329103c3ad70fcff20b471ee5d44b6a82de89ffda54819"
+          "sha256": "58920e6596de8dba46894846cf6731a0c8743aff510181cf634fd460962f4783"
         }
       ],
       "samples": 206,
       "loss_samples": 186,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 210,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111246.638060Z",
@@ -16644,16 +17348,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111246_s00",
           "sequence_file": "sequences/20261124T111246_s00.npz",
-          "sha256": "627c87c03b749c9970ade3398db2b78d357401abdf35a5540ca7a8158596f0c1"
+          "sha256": "7de6d6f82f041b097c07f3785d3d89499bb5405fb84e00a4a3b1a55cb3bfeb1c"
         }
       ],
       "samples": 201,
       "loss_samples": 181,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 205,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111330.494534Z",
@@ -16747,16 +17459,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111330_s00",
           "sequence_file": "sequences/20261124T111330_s00.npz",
-          "sha256": "5ccf7ae607d94b28b0fc7f9b82d23097ea2cb77edda017ccb06cf2ebe87557f2"
+          "sha256": "f46ff01d8f4cd960bacc00d95b51fcd8c235a01b32a82f367743f537814a75e5"
         }
       ],
       "samples": 208,
       "loss_samples": 188,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 212,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111521.337218Z",
@@ -16850,16 +17570,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111521_s00",
           "sequence_file": "sequences/20261124T111521_s00.npz",
-          "sha256": "f6a9be11c1b086ef4aeea72893cd4e721b1d33ae152e1ba88e60b109470294ea"
+          "sha256": "7d2f48e53f33739ba61ce7a688c906e81dde99c29168cee4f77c5d85571fa596"
         }
       ],
       "samples": 200,
       "loss_samples": 180,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 204,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111613.629545Z",
@@ -16953,16 +17681,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111613_s00",
           "sequence_file": "sequences/20261124T111613_s00.npz",
-          "sha256": "37a9ee1b6b6c87b525867474fc801d98dfbd606a7219927792378421fbace36a"
+          "sha256": "29708c5080b43e4ec51a14e6afa5a5b20a3337f014830fd4998f05534a0bcabf"
         }
       ],
       "samples": 200,
       "loss_samples": 180,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 204,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111700.263668Z",
@@ -17056,16 +17792,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111700_s00",
           "sequence_file": "sequences/20261124T111700_s00.npz",
-          "sha256": "f4bd0dbe2a310d9ef85ddfbbac7b52c6456c618ba7d49230aa22666df1af26fe"
+          "sha256": "af0c1ca643b13a8e83620b2b82063c0c0fe1ba3dd5698b05d013ee3a478a65e6"
         }
       ],
       "samples": 199,
       "loss_samples": 179,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 203,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T111848.004711Z",
@@ -17193,16 +17937,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T111959_s00",
           "sequence_file": "sequences/20261124T111959_s00.npz",
-          "sha256": "458281dd1e64ab55383cea864090f6e88d681f774d0f45c4717200fad596dcb1"
+          "sha256": "7f3823f2a0c75cfa7adbe0202e06789da602784d867766fbadc3225736506720"
         }
       ],
       "samples": 196,
       "loss_samples": 175,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 200,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T112053.285186Z_wiggling",
@@ -17296,16 +18048,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T112053_s00",
           "sequence_file": "sequences/20261124T112053_s00.npz",
-          "sha256": "fe2f5bc72ccd6d488058197690bed7780e94537fd7672620fe677609b547728f"
+          "sha256": "af285479b034a6e00c971fb893f36d2bf85014549e1fab3d3db8ff45172dc842"
         }
       ],
       "samples": 206,
       "loss_samples": 185,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 210,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T112416.471502Z",
@@ -17399,16 +18159,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T112416_s00",
           "sequence_file": "sequences/20261124T112416_s00.npz",
-          "sha256": "c3cab92c7171ef6d77dac51ce96d386b9773e0f7a7af81422683cc27585a955c"
+          "sha256": "d73d15057f696fa936d0ef332e6afbdac2c3074cbfc15dcd6320180430c0ac0f"
         }
       ],
       "samples": 229,
       "loss_samples": 209,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 232,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T112459.316392Z",
@@ -17502,16 +18270,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T112459_s00",
           "sequence_file": "sequences/20261124T112459_s00.npz",
-          "sha256": "740ad3d6aa4c3969f926bd1c096cbe25ae87875f4d34b3b8f8911d07d9e8e6de"
+          "sha256": "1e4bce02b91e860c3bb5c55e11f99c0e7d3f4451456ed244c46633e2f74d6242"
         }
       ],
       "samples": 207,
       "loss_samples": 187,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 211,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T112546.328658Z",
@@ -17605,16 +18381,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T112546_s00",
           "sequence_file": "sequences/20261124T112546_s00.npz",
-          "sha256": "1f3e307aee1b9449ce41a1e5d38fe44ee13418d99a7dafe95151da10799221d9"
+          "sha256": "47e20f346768772d98e7ec641d74671d5cfa268cd27fbb4410bfd50ac1561a5f"
         }
       ],
       "samples": 205,
       "loss_samples": 184,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 209,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T112639.836308Z",
@@ -17708,16 +18492,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T112639_s00",
           "sequence_file": "sequences/20261124T112639_s00.npz",
-          "sha256": "b39742c9a21a9558995499cdbeb0ecb91fab9128fc89b2da1b2978db2d793ab9"
+          "sha256": "2357121732c60730b41e8184c05ccd93b35e371a414e5ddc96033cc0d491be1c"
         }
       ],
       "samples": 220,
       "loss_samples": 193,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 224,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T132712.321904Z",
@@ -17811,16 +18603,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T132712_s00",
           "sequence_file": "sequences/20261124T132712_s00.npz",
-          "sha256": "cc7798bd0a13a0efcdad0757fd267dfaf9cb1180ef8addf613d100817b86a6d1"
+          "sha256": "f6e3acf7bcb90720e4935266ecf66a4805e6a1780682f38e30adc6343b480700"
         }
       ],
       "samples": 110,
       "loss_samples": 83,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 114,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T132908.110969Z",
@@ -17914,16 +18714,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T132908_s00",
           "sequence_file": "sequences/20261124T132908_s00.npz",
-          "sha256": "e744f5c2b1a4ef5500c51365a499ecfe87d1c0d5ee17bf992a8521976b38b1cd"
+          "sha256": "0e43d408598ea3cb85d3db798c60c6d23de9f95133a1ce0d5fea3642ce42bbe2"
         }
       ],
       "samples": 111,
       "loss_samples": 84,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 115,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T134505.566885Z",
@@ -18017,16 +18825,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T134505_s00",
           "sequence_file": "sequences/20261124T134505_s00.npz",
-          "sha256": "00c952a9f3c514f192e2c4a6b7f305fd21143ada39ea93bd320cf9cb6d046e32"
+          "sha256": "06edefd2c7ab7a4234620999cdc2e8162c1273e1d4ea814897b2c9eb72a2eeed"
         }
       ],
       "samples": 110,
       "loss_samples": 80,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 114,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T135204.878717Z",
@@ -18120,16 +18936,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T135204_s00",
           "sequence_file": "sequences/20261124T135204_s00.npz",
-          "sha256": "c3fc5d097998cc56c2d93eb965c5f0205cf33b12fe568bc823216ce507244a3d"
+          "sha256": "14e53fe91e62b1b75412c8c8f802000fc47e72be5e3ae998aa6521c05badefda"
         }
       ],
       "samples": 95,
       "loss_samples": 74,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 99,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T135409.436378Z",
@@ -18223,16 +19047,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T135409_s00",
           "sequence_file": "sequences/20261124T135409_s00.npz",
-          "sha256": "d35d3d5e042730c61469bee5986782f279dba3334bd1f08cc78939aef2230fa5"
+          "sha256": "2733d3743cac4d056b40ba7896074089aa5c05e112586925f5d52d2f5e258e39"
         }
       ],
       "samples": 96,
       "loss_samples": 75,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 100,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T135935.651558Z",
@@ -18326,16 +19158,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T135935_s00",
           "sequence_file": "sequences/20261124T135935_s00.npz",
-          "sha256": "39bf4645f4a14186ce46e4c350d5ece75ea2140d7cf464676f0997c494435829"
+          "sha256": "1818dee846aef1c557e995ebfdb5b22da25e0ae168d4eb717bea358d26c16118"
         }
       ],
       "samples": 96,
       "loss_samples": 74,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 100,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T140030.361758Z",
@@ -18429,16 +19269,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T140030_s00",
           "sequence_file": "sequences/20261124T140030_s00.npz",
-          "sha256": "a37ec41c77c4a6f105c0fa247b47bc8d417b40b5f5a5d51cebc98d6c550845b4"
+          "sha256": "7bcc1e95bb13b32b22a2bc1f27c67ca288fd069bf4aa472d82305f2421357aad"
         }
       ],
       "samples": 97,
       "loss_samples": 75,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 101,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T140838_capped.618537Z",
@@ -18549,7 +19397,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T140838_s00",
           "sequence_file": "sequences/20261124T140838_s00.npz",
-          "sha256": "f2eb74a05a62c246f6efe4e4100a81142d32b0611c2d7fef212c49ca4086200d"
+          "sha256": "36a55e245781b273ae905af87aabdd7ac1668e30b67646ae7656977fa3e0a75e"
         },
         {
           "start_s": 2.18,
@@ -18572,16 +19420,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T140838_s01",
           "sequence_file": "sequences/20261124T140838_s01.npz",
-          "sha256": "82a200e9db32ad3de1e64f1ba871463e80f2c98865752d05b75a08afbd373653"
+          "sha256": "ee6744b21f31b7f8dad8485ed225a7d040d95c4362ba00a2525689018e62810b"
         }
       ],
       "samples": 152,
       "loss_samples": 113,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 171,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T141152_capped.330762Z",
@@ -18762,16 +19618,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T141152_s00",
           "sequence_file": "sequences/20261124T141152_s00.npz",
-          "sha256": "917013f5f58d0622d3e36ae3429c9532184c7c5fa87a435bc60c82f3254a8677"
+          "sha256": "e347e6443925af8d63535ef639933788994085ac0335b790169d27ffd2cb721d"
         }
       ],
       "samples": 86,
       "loss_samples": 56,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 243,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T141306_capped.640752Z",
@@ -18865,16 +19729,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T141306_s00",
           "sequence_file": "sequences/20261124T141306_s00.npz",
-          "sha256": "a876050f93ab378721e4727a472606fc3173bc80b66a74d6abe7e2becdfb7ae5"
+          "sha256": "0dd2d529a7e1aaa3887d80c615334afc729ae5e9df2d04b4bbcd8f053f7ff83c"
         }
       ],
       "samples": 112,
       "loss_samples": 83,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 116,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T141548_capped.850028Z",
@@ -19118,7 +19990,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T141750_s00",
           "sequence_file": "sequences/20261124T141750_s00.npz",
-          "sha256": "246c9a5893ac0e041daf0d701aa8e8d2a80d9c1ace9c24782bf7f427d71bd84b"
+          "sha256": "64cb4496620e267020fb357751d28efddd3f22c5d0ff33bae28534aa05aec80a"
         },
         {
           "start_s": 2.82,
@@ -19141,16 +20013,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T141750_s01",
           "sequence_file": "sequences/20261124T141750_s01.npz",
-          "sha256": "3963563d8b8abcb1faeace722b54802c45b4fcbdd970131dd073bdfed16dd917"
+          "sha256": "aad7b95e34237fb7ec7090bacd9bc19519045929a4566364eec818aa08d7210b"
         }
       ],
       "samples": 150,
       "loss_samples": 112,
       "recovery_segments": 2,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 191,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-11-24/deploy_20261124T141955_capped.159011Z",
@@ -19261,7 +20141,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T141955_s00",
           "sequence_file": "sequences/20261124T141955_s00.npz",
-          "sha256": "4db3f91f22a94c1018127a22af673c6530b28b9c06953cfdd03a405a6a2dff9a"
+          "sha256": "5cd09f6e7f5ea997e84ca8aac967b7df084284b20d0b14a1b4d4c326a2ee4211"
         },
         {
           "start_s": 2.2,
@@ -19284,16 +20164,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261124T141955_s01",
           "sequence_file": "sequences/20261124T141955_s01.npz",
-          "sha256": "2ffd3f9548fd9ac7c8a30b9f8152c52d2b0b348478db06d3f1203e2868ac711b"
+          "sha256": "959975c43fc91045655122e052456726bfeca5adbd20ea9d2415a1c78149ed58"
         }
       ],
       "samples": 143,
       "loss_samples": 105,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 162,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-01/fixed_gain/deploy_20261201T103607.979340Z_success",
@@ -19405,7 +20293,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T103607_s00",
           "sequence_file": "sequences/20261201T103607_s00.npz",
-          "sha256": "29c35e382ed1b08157f7da8f0358a1866ad84084d2d07956d0521410e4b35956"
+          "sha256": "46e766202026cf7f0928425639fde4d92db4d4d2f9abaefb69c0887b29a3479c"
         },
         {
           "start_s": 8.0,
@@ -19428,16 +20316,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T103607_s01",
           "sequence_file": "sequences/20261201T103607_s01.npz",
-          "sha256": "c684719f58a64cd68464b70dc508c7ddaad31b5049ecbc422d6c19110d0c8ce2"
+          "sha256": "045b5ff24787bc8528bd3cb07dbc0d83ea6f79ef52f992f0e03cb2cd01ad65c4"
         }
       ],
       "samples": 994,
       "loss_samples": 960,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1009,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-01/jump_test/deploy_20261201T085137.933689Z",
@@ -19526,16 +20422,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T085137_s00",
           "sequence_file": "sequences/20261201T085137_s00.npz",
-          "sha256": "ddf5c0b313868341010f2762e8bdd9f0229f62420ee0225e323bb5fa09cbb092"
+          "sha256": "b5bd934dadebe8dd83e63de5ed3fa3ebf20d25368bb13ca7953736f327a3678d"
         }
       ],
       "samples": 506,
       "loss_samples": 430,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 508,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-01/jump_test/deploy_20261201T085936.634964Z",
@@ -19624,16 +20528,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261201T085936_s00",
           "sequence_file": "sequences/20261201T085936_s00.npz",
-          "sha256": "87a9b9b06c8838eaa72f9e4d86ca6376aabec9b22aca9d637d5c4ffa931cbb0f"
+          "sha256": "ddc71786d02d16df92945f7dad8dd22cd52e67fb133eacecdc9bf13e8c6fa6fa"
         }
       ],
       "samples": 504,
       "loss_samples": 426,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 506,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/067N-limit/deploy_20261203T092901_cf2",
@@ -19783,16 +20695,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T092901_s00",
           "sequence_file": "sequences/20261203T092901_s00.npz",
-          "sha256": "31f9c49e03f4eb327cc128efae2ff74025380239699f47ca7f04840cffe0bbbb"
+          "sha256": "5878a71f3770d7fbaa35eb586cb1caba3c16588460c652ddaf01cedcb8e51b53"
         }
       ],
       "samples": 52,
       "loss_samples": 33,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1125,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/067N-limit/deploy_20261203T093023",
@@ -20007,16 +20927,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T093023_s00",
           "sequence_file": "sequences/20261203T093023_s00.npz",
-          "sha256": "adf0ce0037571230cebd16b613e43a8c9d678d22f741fab916213ca5946505ce"
+          "sha256": "3560fa2c14e2fdf2be657d6b114afbce075550b3a58f16d0f0c68f4e6b906ae3"
         }
       ],
       "samples": 101,
       "loss_samples": 82,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 476,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/067N-limit/deploy_20261203T093133",
@@ -20146,7 +21074,7 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T093133_s00",
           "sequence_file": "sequences/20261203T093133_s00.npz",
-          "sha256": "56970d9eb6fc889288c13c25394933cf451cc718603950808286b73f58905d09"
+          "sha256": "8ff0bc7bf27e61659571abda43fbf46dc7f7f03f98b4b99aa27187f8575e8724"
         },
         {
           "start_s": 4.76,
@@ -20169,16 +21097,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T093133_s01",
           "sequence_file": "sequences/20261203T093133_s01.npz",
-          "sha256": "967c6fdf7a0e761edce3e18c5d7ffef4b2ead89546e7cc7852d2e1425b70b140"
+          "sha256": "82f08ff5a6ae617597ce83c3666e984364261fadafae155acfa299c5f6e76efd"
         }
       ],
       "samples": 278,
       "loss_samples": 248,
       "recovery_segments": 1,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 316,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/067N-limit/deploy_20261203T093232",
@@ -20343,16 +21279,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T093232_s00",
           "sequence_file": "sequences/20261203T093232_s00.npz",
-          "sha256": "29d01652a4648c00c0e19b4f8657665063510943785597810668c0699f08fed6"
+          "sha256": "bc50d7399e0609f1d1d9cc1e4bd019b09a28909acc0213dd553e790987ddc6d7"
         }
       ],
       "samples": 246,
       "loss_samples": 227,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 1116,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/067N-limit/deploy_20261203T093432",
@@ -20885,16 +21829,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T083434_s00",
           "sequence_file": "sequences/20261203T083434_s00.npz",
-          "sha256": "e6d7218aa9f2e444ffb3edb1969f8b604c66d0ead2539e6df59e52b4dfa22100"
+          "sha256": "d9a4bf4089d4ae8882168416e6960df590d603e0ebfba9d545148502c215636f"
         }
       ],
       "samples": 4782,
       "loss_samples": 4713,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 4765,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/sys_id/deploy_20261203T084218_sysid_2_cf2_small_batt_1",
@@ -20987,16 +21939,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T084218_s00",
           "sequence_file": "sequences/20261203T084218_s00.npz",
-          "sha256": "790aea6bff218ea912b01046bc583e92841101af2d5dbbc4693a83653755069a"
+          "sha256": "d0488dbcc711b68746927ceebe35ac1f9ba36ef0c97d381bca0299362acc9d84"
         }
       ],
       "samples": 7683,
       "loss_samples": 7613,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 7651,
+        "action_timestamp_proxies": 0
+      }
     },
     {
       "source": "git:origin/flight-logs-sysid-motors:runs/2026-12-03/sys_id/deploy_20261203T084738_sysid_3_cf1_small_batt_1_fail",
@@ -21248,16 +22208,24 @@
           "smoothing": "Within clean segment: 5-sample local polynomial and SO(3) mean",
           "segment_id": "20261203T090549_s00",
           "sequence_file": "sequences/20261203T090549_s00.npz",
-          "sha256": "293812681be8867f096addd5c7fa814287cd04499cac9980d2c855a477086e7e"
+          "sha256": "d7358385ed261a30f72b1f8c320fc6445878e847643ece42e0c9f85e223bdc30"
         }
       ],
       "samples": 7655,
       "loss_samples": 7581,
       "recovery_segments": 0,
-      "command_execution_delay_ms": 2.0,
-      "command_execution_delay_identified": false,
       "reference_state_is_noise_free_truth": false,
-      "review_status": "agent_visual_review_complete"
+      "review_status": "agent_visual_review_complete",
+      "command_timing": {
+        "command_reference": "recorded_host_send",
+        "imposed_post_send_delay_ms": 0.0,
+        "actual_aircraft_execution_time_observed": false,
+        "residual_scope": "effective_host_command_to_measured_state_response",
+        "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+        "physics_substep_s": 0.002,
+        "sent_events": 7624,
+        "action_timestamp_proxies": 0
+      }
     }
   ],
   "counts": {
@@ -21281,7 +22249,7 @@
     "observation_delay_ms": 0.0,
     "rate_delay_ms": 12.0,
     "rate_filter_tau_ms": 75.0,
-    "inference_delay_ms": 4.0
+    "inference_delay_ms": 0.0
   },
   "io_calibration": {
     "model": "causal delayed first-order rate filter; equal weight per original train flight",
@@ -21292,11 +22260,28 @@
     "rate_validation_mse_rad2_s2": 0.08703242944573103,
     "rate_validation_unfiltered_mse_rad2_s2": 2.829943172465207,
     "absolute_pose_sensor_delay_identified": false,
-    "inference_and_execution_delay_identified": false,
-    "assumed_command_execution_delay_ms": 2.0,
     "measured_host_observation_to_send_ms": 1.2836385,
-    "runtime_total_delay_quantized_ms": 4.0,
-    "limitation": "Reference gyro is itself filtered/smoothed; these are relative channel fits, not an identification of true physical sensor latency. Pose delay remains unknown."
+    "limitation": "Gyro/estimator comparison describes relative observation channels. Actual aircraft execution timestamps and absolute pose latency are unavailable; neither is assigned a guessed fixed delay.",
+    "imposed_post_send_delay_ms": 0.0,
+    "command_delay_handling": "No guessed post-send delay or median host delay is added. Reproduce recorded host command timing; residual learns effective downstream response.",
+    "actual_aircraft_execution_delay_identified": false,
+    "host_observation_to_send_measured": true
   },
-  "visual_review_file": "visual_review.json"
+  "visual_review_file": "visual_review.json",
+  "command_timing": {
+    "command_reference": "recorded_host_send",
+    "imposed_post_send_delay_ms": 0.0,
+    "actual_aircraft_execution_time_observed": false,
+    "residual_scope": "effective_host_command_to_measured_state_response",
+    "host_inference_timing": "preserve each recorded event timeline; no fixed MLP/LSTM delay",
+    "physics_substep_s": 0.002
+  },
+  "timing_revision": {
+    "revision": "host_command_response_v2",
+    "previous_manifest_sha256": "2a8dc369af88b8807f238ded2f9b5de7837b72b35650e21b4a72158f8a66907e",
+    "removed_assumed_post_send_delay_ms": 2.0,
+    "unchanged": "All recorded commands/timestamps, physical state arrays, contact selections, masks, sequence bounds and flight splits.",
+    "updated_sequences": 153,
+    "changed_physics_command_substeps": 53707
+  }
 }

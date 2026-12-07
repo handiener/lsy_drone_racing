@@ -146,7 +146,7 @@ class ResidualWrapper:
         self.config = replace(
             config,
             **{
-                name: float(io.get(name, 4.0 if name == "inference_delay_ms" else 0.0))
+                name: float(io.get(name, 0.0))
                 for name in (
                     "observation_delay_ms",
                     "rate_delay_ms",

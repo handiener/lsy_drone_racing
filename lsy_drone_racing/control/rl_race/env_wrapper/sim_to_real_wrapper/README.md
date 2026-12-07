@@ -30,12 +30,21 @@ cannot identify interactions with a second drone.
 
 ## IO and geometry
 
-Command latency inherits the checkpoint IO (current recommendation: 4 ms total), on the
-physics clock; the two-command queue supports 0–26 ms. This combines measured host
-observation-to-send timing with the provisional **additional 2 ms after send** used to
-construct training command schedules, rounded upward to the physics clock. Radio/firmware
-execution latency is not identified. Override `inference_delay_ms` explicitly when measured.
-The old policy-type-dependent 18 ms assumption is not carried over.
+Residual fitting uses the recorded host command timeline directly: the base simulator
+receives each command at its recorded host send time, with **no imposed post-send delay**.
+The residual models the effective host-command-to-state response, including downstream
+communication/firmware effects that are not separately measured. A recorded new command
+need not have affected the simultaneously observed state yet; its history is retained.
+Host inference timing differs by flight/policy and remains in the recorded timeline.
+
+The runtime command queue defaults to 0 ms when no delay is explicitly configured or
+stored in the checkpoint. The prepared dataset stores 0 ms. The previous guessed extra
+2 ms and the derived 4 ms total-delay recommendation were removed. The 2 ms **physics
+integration step** remains; it is numerical discretization, not an added transport delay.
+Optional explicit queue settings support 0–26 ms for later IO experiments. Introducing
+an extra command delay changes the fitted convention and requires validation/refitting
+to avoid counting the same response lag twice. Policy observation/inference modeling
+can be considered separately later; it is not optimized by residual fitting.
 
 Pose age, rate age and rate filtering are separate observation-channel options. Unset
 values inherit the checkpoint's `io` metadata (otherwise zero). Offline train-flight-only
@@ -60,7 +69,8 @@ Documented manual interval decisions handle sustained post-crash support/tumblin
 Vicon position/orientation and aligned gyro are smoothed within each segment, with guards
 preventing impact samples from entering the smoother. Vicon derivatives provide velocity;
 acceleration derivatives are auxiliary diagnostics, not noisy supervised residual labels.
-Recorded command sends are held over exact 2 ms substeps after the assumed execution delay.
+Recorded command sends are held over 2 ms physics substeps directly from host send times.
+No guessed radio/firmware execution delay is added.
 Host `transition.next_obs` is not used as a 20 ms target: it was sampled almost immediately
 after the send. Targets come from successive time-aligned observations instead.
 

@@ -22,7 +22,7 @@ class Correction:
 
 
 class CrazyflowTransitions:
-    """No hand-fitted plant terms and no collision labels; data are clean free-flight prefixes."""
+    """No hand-fitted plant terms and no collision labels; data are clean free-flight segments."""
 
     def __init__(self, batch_size: Any, device: Any = "cpu") -> None:
         """Initialize the component without starting any fitting job."""

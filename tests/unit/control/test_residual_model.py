@@ -221,6 +221,7 @@ def test_two_physical_drones_have_independent_residual_memory(tmp_path: Any) -> 
         wrapper = SimToReal(
             core, SimToRealConfig("residual", weights_path=str(path), allow_untrained=True)
         )
+        assert wrapper.delay_ms == 0.0  # No guessed command-path delay without an override.
         sd = core.data.sim_data
         p = sd.plugins[runtime.PLUGIN]
         assert p.h.shape == (2, 2, 8)
@@ -357,6 +358,8 @@ def test_reconstruction_has_no_post_cut_commands_and_disjoint_whole_flight_split
     )
 
     dataset = ResidualDataset(root, require_review=False)
+    assert dataset.manifest["command_timing"]["imposed_post_send_delay_ms"] == 0.0
+    assert dataset.manifest["recommended_io"]["inference_delay_ms"] == 0.0
     for session, record in dataset.records.items():
         a = dataset.load(session)
         assert a["time"][0] >= record["start_s"] - 1e-7
@@ -367,6 +370,24 @@ def test_reconstruction_has_no_post_cut_commands_and_disjoint_whole_flight_split
         metadata = json.loads(str(a["metadata_json"]))
         assert metadata["command_semantics"] == model.COMMAND_SEMANTICS
         assert np.isfinite(a["command_substeps"]).all()
+        assert metadata["command_timing"]["imposed_post_send_delay_ms"] == 0.0
+        # Replay the logged commands at their recorded times, without shifting them.
+        event_time = a["command_event_time"]
+        query = a["time"][:-1, None] + np.arange(10)[None, :] * 0.002
+        covered = query >= event_time[0]
+        index = np.clip(
+            np.searchsorted(event_time, query, side="right") - 1, 0, len(event_time) - 1
+        )
+        np.testing.assert_array_equal(
+            a["command_substeps"][covered], a["command_event"][index[covered]]
+        )
+        covered = a["time"] >= event_time[0]
+        index = np.clip(
+            np.searchsorted(event_time, a["time"], side="right") - 1, 0, len(event_time) - 1
+        )
+        np.testing.assert_array_equal(
+            a["effective_command"][covered], a["command_event"][index[covered]]
+        )
     # Protect the distinction between low free flight, a real recovery, and supported tails.
     if "20261207T085908_s01" in dataset.records:
         recovered = dataset.load("20261207T085908_s01")
