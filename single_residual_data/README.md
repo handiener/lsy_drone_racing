@@ -94,3 +94,9 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.env_wrapper.sim_to_re
 `host_command_response_v2` 仅重新计算 command schedule 与对应文件哈希。实测 state、原始
 command/发送时间戳、接触判断、loss mask、序列边界和 train/validation/test 划分均保持一致。
 `manifest.json` 中的 `timing_revision` 记录旧 manifest 哈希和修订范围。
+
+## 训练窗口与数据本身分离
+
+当前训练功能默认每步使用实测 state 更新 LSTM 历史；可配置固定、递增或递减的预测窗口。
+预测分支从真实历史 context 复制初始 memory，分支预测不会写回 context。窗口调度只改变
+训练计算，不改这里的实测 state、command、mask 或数据划分。详见新版 wrapper README。

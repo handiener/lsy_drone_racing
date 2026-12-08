@@ -74,14 +74,79 @@ No guessed radio/firmware execution delay is added.
 Host `transition.next_obs` is not used as a 20 ms target: it was sampled almost immediately
 after the send. Targets come from successive time-aligned observations instead.
 
-Fitting differentiates multi-step state error through the same original Crazyflow plus
-correction used at inference. The default 100-step TBPTT blocks carry LSTM and motor/
-controller states chronologically and detach gradients between blocks. Ten-step prediction
-windows re-anchor observed kinematics while retaining latent motor/controller state.
-Each discontinuous recovery resets memory and has 200 ms of context warm-up. Inference
-carries memory for the entire uninterrupted episode, with no reset every 100 steps.
-Normalization uses training flights only; validation selects weights and test stays held out.
-No standard-deviation head, GP, collision model, or residual sampling is included.
+Fitting differentiates state prediction error through the same original Crazyflow plus
+six-dimensional acceleration correction used at inference. Acceleration outputs are not
+compared directly to a 13-dimensional state difference. Physical state errors remain the
+supervised objective; no new residual labels or command schedules are added to the dataset.
+
+### Measured history and forecast windows
+
+There are two independent recurrent streams during fitting:
+
+1. A causal **context stream** reads every measured state and recorded command in order.
+   Its LSTM memory always represents measured history. Motor/controller latent states are
+   carried through the recorded commands, with measured kinematics supplied each step.
+2. A **forecast branch** starts by copying the context's memory and physical/controller
+   state, then predicts continuously for the configured number of steps. Its predictions
+   never overwrite the context stream. The next branch copies a fresh, consistent context.
+
+This replaces the former operation that corrected kinematics every ten steps while keeping
+memory derived from the previous prediction. Each independent recovery segment still resets
+both streams, followed by its saved warm-up mask. Padding freezes both streams per world.
+
+The default horizon is **one step (20 ms)**: all recurrent inputs are measured states.
+The 100-step / 2-second TBPTT gradient blocks do not reset either stream or shorten the
+available forward memory; gradients are detached between optimizer blocks. A forecast may
+cross a TBPTT boundary, but a full horizon within one block gives its full trajectory gradient.
+Inference uses one recurrent stream and never receives periodic measurement corrections.
+
+### Configurable horizon curriculum
+
+| Option | Meaning |
+| --- | --- |
+| `--horizon-schedule fixed` | Use `--rollout-steps` for every epoch; default is 1. |
+| `--horizon-schedule grow` | Increase from `--min-rollout-steps` to `--rollout-steps`. |
+| `--horizon-schedule shrink` | Reverse that curriculum, from the maximum to the minimum. |
+| `--curriculum-start 0.2 --curriculum-end 0.8` | Hold the initial horizon for the first 20%, interpolate over the middle 60%, hold the final horizon for the last 20%. |
+
+Interpolation is logarithmic between the endpoints and rounded to whole 50 Hz steps.
+The horizon changes only between epochs. For example, `grow` with minimum 1 and maximum
+25 moves from one-step fitting toward 0.5-second forecasts. No real/predicted state mixing
+or forced truth correction occurs *inside* a forecast. These are configurable training
+functions, not a launched experiment or a guarantee that a larger horizon is better.
+
+### Validation and evaluation
+
+Every epoch uses the same fixed validation horizons, by default `1,10,50` (20 ms, 0.2 s,
+1 s), independently of the training curriculum. Best weights use the 50-step validation
+prediction loss, averaged equally over original flights. All recovery segments of a flight
+are combined before that averaging. `--selection-horizon` must belong to
+`--validation-horizons`. Training loss includes the residual penalty; validation prediction
+scores exclude it. Reports include sample-weighted and flight-weighted results and per-flight
+position/velocity/angular-velocity/orientation RMSEs in physical units. Long recordings
+therefore cannot silently dominate the model-selection score.
+
+The explicit `evaluate` command also supports horizon `0`: one uninterrupted forecast
+from the segment start, with no later truth corrections. For example, *after training*,
+`evaluate --weights PATH --horizons 1,10,50,100,0` compares local and long predictions.
+`evaluate --baseline` uses zero residual without fitting weights. Evaluation defaults to
+validation; the held-out test split is used only when explicitly selected with `--split test`.
+The fitting loop never reads the test split.
+
+Train-only normalization, flight-disjoint splits, zero added command delay and identical
+single/multi checkpoint conventions are unchanged. No standard-deviation head or GP is used.
+
+### Relation to the papers
+
+[Beintema et al., L4DC 2021](https://proceedings.mlr.press/v144/beintema21a.html) use a
+history encoder to initialize short simulation sections and optimize multi-step prediction
+error. Our causal measured-history LSTM supplies context instead of adding their separate
+feed-forward encoder. The growing/shrinking horizon is an experimental curriculum option,
+not a claim to reproduce that paper's exact procedure. It is related in motivation to
+[scheduled sampling](https://arxiv.org/abs/1506.03099), but it does not randomly replace
+individual states with measurements inside a forecast. The classical progression from
+one-step initialization to simulation-error refinement is also described in
+[MathWorks' neural state-space training guide](https://www.mathworks.com/help/ident/ug/training-neural-state-space-models.html).
 
 ## Commands and weights
 

@@ -308,6 +308,7 @@ def test_sequence_loss_has_finite_gradients_and_carries_history_across_blocks() 
     )
     from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.train import (
         TrainConfig,
+        initial_carry,
         sequence_loss,
     )
 
@@ -328,7 +329,7 @@ def test_sequence_loss_has_finite_gradients_and_carries_history_across_blocks() 
     )
     for name in ("pos", "quat", "vel", "ang_vel"):
         batch["next_" + name] = batch[name]
-    initial = (physics.initial(batch), model.zeros((1,), network))
+    initial = initial_carry(physics, batch, network)
 
     def loss(p: Any, carry: Any, block: Any) -> Any:
         return sequence_loss(
@@ -345,8 +346,18 @@ def test_sequence_loss_has_finite_gradients_and_carries_history_across_blocks() 
     _, (part, _) = jax.jit(loss)(parameters, part, jax.tree.map(lambda x: x[1:], batch))
     jax.tree.map(
         lambda a, b: np.testing.assert_allclose(a, b, atol=1e-6),
-        (whole[0].states, whole[1]),
-        (part[0].states, part[1]),
+        (
+            whole.context_sd.states,
+            whole.context_memory,
+            whole.prediction_sd.states,
+            whole.prediction_memory,
+        ),
+        (
+            part.context_sd.states,
+            part.context_memory,
+            part.prediction_sd.states,
+            part.prediction_memory,
+        ),
     )
     physics.close()
 
