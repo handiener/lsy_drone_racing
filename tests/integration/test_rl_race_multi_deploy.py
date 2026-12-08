@@ -92,7 +92,7 @@ def test_controller_matches_the_env_for_learner_and_opponent(tmp_path: Path):
     # Drone 1 acts exactly as the env's frozen opponent.
     raw = race_obs(state.pipeline_state)
     present = np.ones(env.n_envs, bool)
-    _, command = env.opponents.act(
+    _, command, _ = env.opponents.act(
         state.info["opponent_index"],
         select_drone(raw, 1),
         select_drone(raw, 0),
@@ -131,3 +131,32 @@ def test_multi_observation_without_rank_is_refused(tmp_path: Path):
     _, obs = _official_obs(env)
     with pytest.raises(RuntimeError, match="rank"):
         RaceController(obs, {}, _multi_config(BASELINE))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("kind", ["pid", "mpc"])
+def test_scripted_opponent_matches_its_controller_and_draws_speeds_per_world(kind: str):
+    from lsy_drone_racing.control.mpc_race_controller import MPCRaceController
+    from lsy_drone_racing.control.pid_race_controller import PIDRaceController
+
+    env = MultiRaceEnv(8, [f"{kind}:1.6-2.0"], config_path="real_track_multi.toml", device="cpu")
+    state, obs = _official_obs(env)
+    speed = np.asarray(state.info["opponent_state"][kind]["speed"])
+    assert np.all((speed >= 1.6) & (speed <= 2.0)) and np.ptp(speed) > 0.05
+    raw = race_obs(state.pipeline_state)
+    _, command, new = env.opponents.act(
+        state.info["opponent_index"],
+        select_drone(raw, 1),
+        select_drone(raw, 0),
+        np.ones(env.n_envs, bool),
+        state.info["opponent_previous_action"],
+        None,
+        state.info["opponent_state"],
+    )
+    config = _multi_config(BASELINE)
+    config.controller[1] = {"speed": float(speed[0])}
+    config.sim = {"dynamics": "first_principles", "drone": "cf21B_500"}
+    controller_class = {"pid": PIDRaceController, "mpc": MPCRaceController}[kind]
+    controller = controller_class(obs, {"rank": 1}, config)
+    np.testing.assert_allclose(controller.compute_control(obs), command[0], atol=1e-4)
+    np.testing.assert_array_equal(np.asarray(new[kind]["speed"]), speed)  # kept in the episode

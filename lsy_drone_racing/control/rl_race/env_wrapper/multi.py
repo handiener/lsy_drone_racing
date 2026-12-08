@@ -68,7 +68,7 @@ class MultiEnvConfig(EnvConfig):
     ``start`` (path starts) is not used: both drones start from the official start.
     """
 
-    max_episode_steps: int = 1000
+    max_episode_steps: int = 1500
     track_bounds: bool = True
     obs: ObsConfig = field(default_factory=lambda: ObsConfig(opponent=True))
     multi_reward: rewards.MultiRewardConfig = field(default_factory=rewards.MultiRewardConfig)
@@ -132,7 +132,12 @@ class MultiRaceEnv(Env):
         low, high = core.single_action_space.low[0], core.single_action_space.high[0]
         self.action_cfg = physical_action_config(self.cfg.action, low, high)
         self.n_seq = int(core.data.gate_sequence.shape[0])
-        self.opponents = OpponentPool(opponents, self.freq, opponent_weights)
+        from crazyflow.dynamics import load_params as load_dynamics_params
+
+        mass = float(load_dynamics_params(config.sim.dynamics, config.sim.drone)["mass"])
+        self.opponents = OpponentPool(
+            opponents, self.freq, opponent_weights, mass, jnp.asarray(low), jnp.asarray(high)
+        )
         needs_battery = self.cfg.obs.battery or self.opponents.needs_battery
         if needs_battery and not self.cfg.thrust_curve.enabled:
             raise ValueError("A battery observation needs the thrust curve (rest voltage)")
@@ -156,7 +161,7 @@ class MultiRaceEnv(Env):
 
     def reset(self, rng: Array) -> State:
         """Reset all worlds; ``rng`` has shape (n_envs, 2)."""
-        key, sim_key, start_key, opp_key = jax.random.split(rng[0], 4)
+        key, sim_key, start_key, opp_key, pid_key = jax.random.split(rng[0], 5)
         data = self._template
         data = data.replace(
             sim_data=data.sim_data.replace(
@@ -172,12 +177,17 @@ class MultiRaceEnv(Env):
             data = thrust_curve.inject(data, tc)
         previous = jnp.zeros((self.n_envs, 2, ACTION_SIZE), jnp.float32)
         zeros = jnp.zeros(self.n_envs, jnp.float32)
+        index = self.opponents.sample(opp_key, self.n_envs)
+        opp_state = self.opponents.init_state(
+            pid_key, index, select_drone(self._race_core.obs(data), OPPONENT)
+        )
         metrics = {name: zeros for name in MULTI_METRICS}
         info = {
             "rng": key,
             "previous_action": previous[:, LEARNER],
             "opponent_previous_action": previous[:, OPPONENT],
-            "opponent_index": self.opponents.sample(opp_key, self.n_envs),
+            "opponent_index": index,
+            "opponent_state": opp_state,
             "truncation": zeros,
             "steps": zeros,
             "episode_done": zeros,
@@ -207,13 +217,14 @@ class MultiRaceEnv(Env):
         racing_before = ~disabled_before & (passed_before < self.n_seq)
 
         # Both policies act on the same (pre-step) observation, as in the official sim loop.
-        opp_action, opp_command = self.opponents.act(
+        opp_action, opp_command, opp_state = self.opponents.act(
             info["opponent_index"],
             select_drone(before, OPPONENT),
             select_drone(before, LEARNER),
             racing_before[:, LEARNER],
             info["opponent_previous_action"],
             self._battery(tc, OPPONENT),
+            info["opponent_state"],
         )
         commands = jnp.stack([to_command(action, self.action_cfg), opp_command], axis=1)
         data, contact = self._physics(data, commands)
@@ -284,7 +295,7 @@ class MultiRaceEnv(Env):
             episode[name] = episode[name] + value
 
         # Auto-reset the worlds whose learner episode ended.
-        key, start_key, opp_key = jax.random.split(info["rng"], 3)
+        key, start_key, opp_key, pid_key = jax.random.split(info["rng"], 4)
         steps_taken = data.steps.astype(jnp.float32)
         data = self._reset_worlds(data, done, start_key)
         if tc is not None:
@@ -293,6 +304,11 @@ class MultiRaceEnv(Env):
             tc = thrust_curve.resample(tc, fresh, done)
             data = thrust_curve.inject(data, tc)
         index = jnp.where(done, self.opponents.sample(opp_key, self.n_envs), info["opponent_index"])
+        if opp_state:
+            fresh = self.opponents.init_state(
+                pid_key, index, select_drone(self._race_core.obs(data), OPPONENT)
+            )
+            opp_state = self.opponents.reset_state(opp_state, fresh, done)
         previous = jnp.where(done[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
         opp_previous = jnp.where(done[:, None], 0.0, jnp.clip(opp_action, -1.0, 1.0))
         next_info = {
@@ -301,6 +317,7 @@ class MultiRaceEnv(Env):
             "previous_action": previous,
             "opponent_previous_action": opp_previous,
             "opponent_index": index,
+            "opponent_state": opp_state,
             "truncation": f32(timeout),
             "steps": steps_taken,
             "episode_done": f32(done),

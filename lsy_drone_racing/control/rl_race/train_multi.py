@@ -8,13 +8,17 @@ seen billions of samples, so new statistics would practically never move it). Th
 action limits and race reward are kept; the multi terms (lead, win, collision) are added.
 
 The critic is kept and first trained alone for ``critic_only_iterations`` (the reward changed).
-The opponents are exported policies (``--opponents``), frozen for the whole run.
+The opponents (``--opponents``) are exported policies or ``"pid:LOW-HIGH"`` / ``"mpc:LOW-HIGH"``
+entries (the scripted racers of ``pid.py`` / ``mpc.py`` with a per-episode cruise speed in
+[LOW, HIGH] m/s), frozen for the whole run.
+Each episode draws one in proportion to ``--opponent_weights`` (uniform by default).
 
 Usage::
 
     python -m lsy_drone_racing.control.rl_race.train_multi --run_name=multi_s1 --seed=1 \
         --start_run=outputs/sweeps/874knydj/runs/bw5aml2f_s3 \
-        --opponents='["lsy_drone_racing/control/rl_race/models/baseline_bw5aml2f"]'
+        --opponents='["lsy_drone_racing/control/rl_race/models/baseline_bw5aml2f", "pid:1.6-2.0"]' \
+        --opponent_weights='[1, 1]'
 
 Export the result with ``python -m lsy_drone_racing.control.rl_race.export --stage=multi``.
 """
@@ -182,13 +186,14 @@ def eval_summary(values: dict[str, float]) -> dict[str, float]:
 def train(
     start_run: str,
     opponents: tuple[str, ...],
+    opponent_weights: tuple[float, ...] | None = None,
     run_name: str | None = None,
     output_root: str | None = None,
     seed: int = 0,
     device: str = "gpu",
     config: str = "real_track_multi.toml",
     start_checkpoint: str = "race_final",
-    max_episode_steps: int = 1000,
+    max_episode_steps: int = 1500,
     lead: float = 5.0,
     win: float = 50.0,
     collision: float = 20.0,
@@ -235,12 +240,17 @@ def train(
     root = Path(output_root).expanduser().resolve() if output_root else RL_DIR / "outputs"
     run_dir = root / run_name
     run_dir.mkdir(parents=True, exist_ok=False)
-    settings["opponents"] = [str(Path(o).expanduser().resolve()) for o in opponents]
+    settings["opponents"] = [
+        o if str(o).startswith(("pid:", "mpc:")) else str(Path(o).expanduser().resolve())
+        for o in opponents
+    ]
+    weights = None if opponent_weights is None else list(opponent_weights)
 
-    env = MultiRaceEnv(num_envs, opponents, cfg, config_path=config, device=device, seed=seed)
-    eval_env = MultiRaceEnv(
-        num_eval_envs, opponents, cfg, config_path=config, device=device, seed=seed + 10_000
-    )
+    def make_env(n: int, env_seed: int) -> MultiRaceEnv:
+        return MultiRaceEnv(n, opponents, cfg, config, device, env_seed, weights)
+
+    env = make_env(num_envs, seed)
+    eval_env = make_env(num_eval_envs, seed + 10_000)
 
     # Start parameters: the solo checkpoint, widened with the opponent features' statistics.
     solo = load_params(start_dir / "checkpoints" / f"{start_checkpoint}.pkl")
