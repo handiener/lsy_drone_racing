@@ -3,6 +3,12 @@
 Four-action policy `[roll, pitch, yaw, thrust]`. Training runs **pretrain → race → optional anneal**.
 Run all commands from the repository root.
 
+CF2 plant-residual sweeps use the wrapper's `env_wrapper.sim_to_real_wrapper.sweep` entrypoint and
+[`sweeps/residual_model.yaml`](sweeps/residual_model.yaml), with ten capacity/curriculum
+recipes. They fit the residual without running PPO. See the
+[wrapper guide](env_wrapper/sim_to_real_wrapper/README.md#single-residual-sweep) for
+machine-number create/join commands, validation rules and the wrapper-local output paths.
+
 ## Setup
 
 ```bash

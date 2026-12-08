@@ -1,0 +1,70 @@
+# Ten explicit recipes, one fixed seed and one flight-disjoint dataset split.
+# No PPO or test-set evaluation. Each trial saves its best fixed-h50 validation model.
+name: cf2_residual_capacity_curriculum_10
+program: lsy_drone_racing/control/rl_race/env_wrapper/sim_to_real_wrapper/sweep.py
+method: grid
+run_cap: 10
+metric:
+  name: validation/best_score
+  goal: minimize
+command:
+  - ${env}
+  - pixi
+  - run
+  - -e
+  - gpu
+  - python
+  - -m
+  - lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.sweep
+parameters:
+  data: {value: single_residual_data}
+  device: {value: gpu}
+  epochs: {value: 100}
+  batch_size: {value: 4}
+  chunk_steps: {value: 100}
+  seed: {value: 22}
+  learning_rate: {value: 0.0003}
+  residual_penalty: {value: 0.0001}
+  hidden_size: {value: 128}
+  num_layers: {value: 1}
+  horizon_schedule: {value: fixed}
+  rollout_steps: {value: 1}
+  min_rollout_steps: {value: 1}
+  curriculum_start: {value: 0.2}
+  curriculum_end: {value: 0.8}
+  validation_horizons: {value: [1, 10, 50]}
+  selection_horizon: {value: 50}
+  upload_checkpoint: {value: true}
+  experiment:
+    values:
+      - name: h64_l1_step1
+        hidden_size: 64
+      - name: h128_l1_step1
+      - name: h256_l1_step1
+        hidden_size: 256
+      - name: h128_l2_step1
+        num_layers: 2
+      - name: h256_l2_step1_lr1e4
+        hidden_size: 256
+        num_layers: 2
+        learning_rate: 0.0001
+      - name: h128_l1_grow1to10
+        horizon_schedule: grow
+        rollout_steps: 10
+      - name: h128_l2_grow1to10
+        num_layers: 2
+        horizon_schedule: grow
+        rollout_steps: 10
+      - name: h256_l2_grow1to25_lr1e4
+        hidden_size: 256
+        num_layers: 2
+        learning_rate: 0.0001
+        horizon_schedule: grow
+        rollout_steps: 25
+      - name: h128_l2_step10
+        num_layers: 2
+        rollout_steps: 10
+      - name: h128_l2_shrink10to1
+        num_layers: 2
+        horizon_schedule: shrink
+        rollout_steps: 10

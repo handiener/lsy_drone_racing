@@ -14,7 +14,8 @@ The historical collector field `yaw_rate_deg_s` is misleading: the recorded firm
 uses `flightmode.stabModeYaw=1`, and the third Crazyflow attitude command is yaw angle.
 There are no gate identities, gate coordinates, lap phase or horizontal position inputs.
 
-A one-layer LSTM (default hidden size 64) outputs body-frame linear acceleration (3)
+An LSTM (default hidden size 64, one layer; configurable with `--hidden-size` and
+`--num-layers`, including two stacked layers) outputs body-frame linear acceleration (3)
 and angular acceleration (3). These become a temporary world-frame wrench immediately
 around upstream integration. No original controller, motor model or integration stage is
 replaced. The wrench is removed after each substep, so it cannot accumulate. Zero residual
@@ -27,6 +28,24 @@ Track and initial-position/attitude sampling remain. The speculative battery, th
 COM, inertia, torque-noise and wake terms are archived rather than composed with the
 new residual. Optional multi-drone downwash is off by default. A single-drone residual
 cannot identify interactions with a second drone.
+
+## Batched inference and PPO cost
+
+NPZ is only the on-disk checkpoint format. A vectorized wrapper loads its local file
+once at construction; parameters and normalization become JAX arrays captured by the
+compiled simulator. The environment batch shares these parameters. Every drone keeps
+its own hidden/cell state, shaped `[world, drone, layer, hidden]`; resetting one world
+does not change another world's history. PPO optimizes its policy/value parameters,
+not these fixed plant weights. There is no per-step file access or Python loop over
+environments, and no PyTorch/ONNX inference bridge.
+
+A scalar JAX conditional runs the batched feature/LSTM calculation only on 50 Hz
+control ticks. The other nine 500 Hz physics substeps reuse the six correction values;
+world-frame wrench conversion/application still runs each physics substep. Sharing
+weights saves model duplication and allows batched matrix products, but computation
+still grows with the number of drones and model size. Larger/two-layer models can
+materially reduce PPO throughput. Actual slowdown requires a warmed-up simulator/PPO
+benchmark on the intended GPU and environment count; it has not been measured here.
 
 ## IO and geometry
 
@@ -135,6 +154,81 @@ The fitting loop never reads the test split.
 
 Train-only normalization, flight-disjoint splits, zero added command delay and identical
 single/multi checkpoint conventions are unchanged. No standard-deviation head or GP is used.
+
+### Single-residual sweep
+
+This wrapper's `sweep.py` entrypoint uses `../../sweeps/residual_model.yaml`, which
+enumerates exactly ten configurations. It trains only
+the plant residual. Single and multi accept the same one-layer or stacked-LSTM NPZ;
+multi has no residual sweep entrypoint. This implementation has not started any trials.
+
+| Recipe | Hidden size | Layers | Training forecast horizon | Learning rate |
+| --- | ---: | ---: | --- | ---: |
+| `h64_l1_step1` | 64 | 1 | Fixed 1 | 0.0003 |
+| `h128_l1_step1` | 128 | 1 | Fixed 1 | 0.0003 |
+| `h256_l1_step1` | 256 | 1 | Fixed 1 | 0.0003 |
+| `h128_l2_step1` | 128 | 2 | Fixed 1 | 0.0003 |
+| `h256_l2_step1_lr1e4` | 256 | 2 | Fixed 1 | 0.0001 |
+| `h128_l1_grow1to10` | 128 | 1 | Grow 1 → 10 | 0.0003 |
+| `h128_l2_grow1to10` | 128 | 2 | Grow 1 → 10 | 0.0003 |
+| `h256_l2_grow1to25_lr1e4` | 256 | 2 | Grow 1 → 25 | 0.0001 |
+| `h128_l2_step10` | 128 | 2 | Fixed 10 | 0.0003 |
+| `h128_l2_shrink10to1` | 128 | 2 | Shrink 10 → 1 | 0.0003 |
+
+One step is 20 ms. The changing quantity is the **forecast window**, not the available
+measured history or a forced LSTM reset. Grow/shrink schedules hold their first value for
+20 epochs, interpolate logarithmically over the middle 60%, then hold the final value.
+All recipes use 100 epochs, seed 22, four complete segments per batch, 100-step gradient
+blocks, residual penalty 0.0001, and the same reviewed flight-disjoint split. The largest
+two-layer models use a smaller learning rate. This is an initial capacity/curriculum
+comparison with one seed, not a full factorial search or a repeated-seed result.
+
+Every epoch logs train loss, current training horizon, and fixed 1/10/50-step validation
+prediction errors and physical RMSEs. `validation/best_score` is the minimum 50-step
+flight-weighted validation prediction loss so far; it ranks trials and selects each NPZ.
+The held-out test split is not used to select hyperparameters or weights.
+
+From the repository root, create the sweep **once**:
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.sweep \
+  --machine 9-2-3 \
+  --create lsy_drone_racing/control/rl_race/sweeps/residual_model.yaml
+```
+
+Creation prints `ENTITY/PROJECT/SWEEP_ID` and does not start training. Then start an agent
+on each available machine with the **same** sweep ID and its own machine number:
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.sweep \
+  --machine 9-2-3 --sweep ENTITY/PROJECT/SWEEP_ID
+```
+
+For another machine, replace `9-2-3`, for example with `9-1-2`. W&B assigns the ten recipes
+across the agents; do not create a new sweep for every machine. The existing
+`rl_race/sweeps/wandb-<machine>/` directories are reused. Optional `--count 2` limits this
+agent to two trials; `--hours 12` interrupts it after twelve hours. `--dry-run` prints the
+launcher command without creating a cloud sweep, starting an agent or training.
+
+Trial outputs live entirely under the Git-ignored directory:
+
+```text
+rl_race/env_wrapper/sim_to_real_wrapper/outputs/
+  sweeps/<sweep-id>/runs/<run-id>_<recipe>/
+    residual.npz               # Best validation checkpoint, not the last epoch
+    residual.config.json
+    residual.training.json
+    trial_manifest.json
+```
+
+The YAML, model/training code and prepared dataset remain tracked. The best NPZ is also
+uploaded as a W&B model artifact by default. Failed fits are marked failed, not complete.
+After selecting a trial, copy **that same** `residual.npz` to the desired single and multi
+`sim_to_real_wrapper/weights/` directories. Each stack loads its own copy using its local
+implementation; neither imports code or weights from the other. There are no shared paths,
+symlinks or automatic synchronization. Normalization and layer configuration travel in the
+NPZ; no separately copied configuration or conversion is required. Existing v1 one-layer
+checkpoints remain loadable; newly saved checkpoints use schema v2.
 
 ### Relation to the papers
 

@@ -20,8 +20,8 @@ HISTORY = 7
 class ResidualState:
     """Store independent recurrent memory and command timing per drone."""
 
-    h: object = field(metadata={CORE_NDIM_KEY: 1})
-    c: object = field(metadata={CORE_NDIM_KEY: 1})
+    h: object = field(metadata={CORE_NDIM_KEY: 2})
+    c: object = field(metadata={CORE_NDIM_KEY: 2})
     residual: object = field(metadata={CORE_NDIM_KEY: 1})
     enabled: object = field(metadata={CORE_NDIM_KEY: 0})
     queue: object = field(metadata={CORE_NDIM_KEY: 2})
@@ -70,13 +70,24 @@ def install(
         p, ac = sd.plugins[PLUGIN], sd.controls.attitude
         tick = jnp.broadcast_to(sd.core.steps, shape)
         capture = tick % 10 == 0
-        x = model.features(
-            sd.states.pos, sd.states.quat, sd.states.vel, sd.states.ang_vel, ac.staged_cmd
+
+        def infer(_: Any) -> Any:
+            """Infer once for the whole batch, skipping intermediate physics ticks."""
+            x = model.features(
+                sd.states.pos, sd.states.quat, sd.states.vel, sd.states.ang_vel, ac.staged_cmd
+            )
+            memory, correction = model.predict(parameters, mean, scale, x, (p.h, p.c))
+            correction = jnp.clip(correction, -limits, limits)
+            active = p.enabled & (ac.staged_cmd[..., 3] > 0)
+            correction = jnp.where(active[..., None], correction, 0.0)
+            memory = model.select_memory(memory, (p.h, p.c), capture)
+            return memory, jnp.where(capture[..., None], correction, p.residual)
+
+        # A select/where around the result alone still computes the network at 500 Hz.
+        # One scalar conditional skips the entire batched inference between 50 Hz ticks.
+        (h, c), correction = jax.lax.cond(
+            jnp.any(capture), infer, lambda _: ((p.h, p.c), p.residual), None
         )
-        (h, c), correction = model.predict(parameters, mean, scale, x, (p.h, p.c))
-        correction = jnp.clip(correction, -limits, limits)
-        active = p.enabled & (ac.staged_cmd[..., 3] > 0)
-        correction = jnp.where(active[..., None], correction, 0.0)
         selector = jax.nn.one_hot((tick // 10) % 2, 2, dtype=bool) & capture[..., None]
         queue = jnp.where(selector[..., None], ac.staged_cmd[..., None, :], p.queue)
         due = jnp.where(
@@ -86,14 +97,7 @@ def install(
         index = jnp.argmax(jnp.where(eligible, due, -100000), -1)
         selected = jnp.take_along_axis(queue, index[..., None, None], -2)[..., 0, :]
         applied = jnp.where(jnp.any(eligible, -1)[..., None], selected, p.applied)
-        p = p.replace(
-            h=jnp.where(capture[..., None], h, p.h),
-            c=jnp.where(capture[..., None], c, p.c),
-            residual=jnp.where(capture[..., None], correction, p.residual),
-            queue=queue,
-            due=due,
-            applied=applied,
-        )
+        p = p.replace(h=h, c=c, residual=correction, queue=queue, due=due, applied=applied)
         return sd.replace(
             plugins=dict(sd.plugins, **{PLUGIN: p}),
             controls=sd.controls.replace(attitude=ac.replace(staged_cmd=applied)),

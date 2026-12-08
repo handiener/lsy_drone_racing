@@ -62,7 +62,7 @@ class ToyPhysics:
         pass
 
 
-def fixture(length: int = 7, batch_size: int = 2) -> tuple:
+def fixture(length: int = 7, batch_size: int = 2, num_layers: int = 1) -> tuple:
     """Generate measured motion that differs from the simulator's free prediction."""
     t = jnp.arange(length, dtype=jnp.float32)[:, None, None]
     batch = dict(
@@ -78,7 +78,7 @@ def fixture(length: int = 7, batch_size: int = 2) -> tuple:
     )
     for key in train.KINEMATICS:
         batch["next_" + key] = batch[key] + (0.01 if key == "pos" else 0)
-    network = model.ModelConfig(8)
+    network = model.ModelConfig(8, num_layers=num_layers)
     parameters = model.initialize(network, jax.random.PRNGKey(9))
     parameters["head_kernel"] = jnp.ones((8, 6)) * 0.05
     return batch, parameters, network
@@ -191,8 +191,9 @@ def test_padding_freezes_both_histories_and_physical_streams() -> None:
         np.testing.assert_allclose(before[1], after[1])
 
 
-def test_dynamic_horizon_backpropagates_into_the_real_history_lstm() -> None:
-    batch, parameters, network = fixture()
+@pytest.mark.parametrize("num_layers", [1, 2])
+def test_dynamic_horizon_backpropagates_into_the_real_history_lstm(num_layers: int) -> None:
+    batch, parameters, network = fixture(num_layers=num_layers)
     physics = ToyPhysics(2)
     initial = train.initial_carry(physics, batch, network)
 
@@ -214,6 +215,8 @@ def test_dynamic_horizon_backpropagates_into_the_real_history_lstm() -> None:
         assert np.isfinite(value)
         assert all(np.isfinite(v).all() for v in jax.tree.leaves(derivative))
         assert np.linalg.norm(derivative["lstm_kernel"]) > 0
+        if num_layers == 2:
+            assert np.linalg.norm(derivative["lstm_kernel_1"]) > 0
 
 
 def test_validation_uses_fixed_horizons_and_groups_recoveries_by_original_flight(

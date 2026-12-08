@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import wandb
@@ -118,7 +119,7 @@ def machine_environment(machine: str) -> dict[str, str]:
     return env
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: list[str] | None = None, *, trial_runner: Callable[[], None] | None = None) -> None:
     """Join one existing cloud sweep or create its configuration exactly once."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--machine", help="Unique machine/agent label, e.g. 9-3-2")
@@ -135,7 +136,7 @@ def main(argv: list[str] | None = None) -> None:
     if not args.create and not args.sweep:
         if args.machine or args.count is not None or args.hours is not None or args.dry_run:
             parser.error("Use --create or --sweep with launcher options")
-        run_trial()  # Existing sweep YAMLs invoke this module without arguments.
+        (trial_runner or run_trial)()  # Agent YAMLs invoke their module without arguments.
         return
     if not args.machine:
         parser.error("--machine is required with --create or --sweep")

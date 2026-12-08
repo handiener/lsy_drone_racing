@@ -17,9 +17,9 @@ model = importlib.import_module(PREFIX + ".model")
 runtime = importlib.import_module(PREFIX + ".runtime")
 
 
-def checkpoint(path: Any, *, bias: Any = None, io: Any = None) -> Any:
+def checkpoint(path: Any, *, bias: Any = None, io: Any = None, num_layers: int = 1) -> Any:
     """Create an explicitly untrained checkpoint fixture."""
-    cfg = model.ModelConfig(hidden_size=8)
+    cfg = model.ModelConfig(hidden_size=8, num_layers=num_layers)
     p = model.initialize(cfg, jax.random.PRNGKey(1))
     if bias is not None:
         p["head_bias"] = jnp.asarray(bias)
@@ -44,7 +44,8 @@ def flying(sd: Any) -> Any:
     )
 
 
-def test_zero_residual_preserves_original_physics_and_stages() -> None:
+@pytest.mark.parametrize("num_layers", [1, 2])
+def test_zero_residual_preserves_original_physics_and_stages(num_layers: int) -> None:
     args = dict(
         n_worlds=2,
         n_drones=1,
@@ -58,7 +59,7 @@ def test_zero_residual_preserves_original_physics_and_stages() -> None:
         rng_key=1,
     )
     base, learned = Sim(**args), Sim(**args)
-    cfg = model.ModelConfig(8)
+    cfg = model.ModelConfig(8, num_layers=num_layers)
     p = model.initialize(cfg, jax.random.PRNGKey(2))
     originals = dict(learned.step_pipeline)
     runtime.install(
@@ -130,9 +131,63 @@ def test_fitting_and_runtime_apply_the_same_body_acceleration() -> None:
     sim.close()
 
 
-def test_portable_checkpoint_requires_training_and_matches_both_stacks(tmp_path: Any) -> None:
+@pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
+def test_compiled_runtime_infers_once_per_control_tick_for_the_entire_batch(
+    monkeypatch: Any, family: str
+) -> None:
+    backend = importlib.import_module(
+        f"lsy_drone_racing.control.{family}.env_wrapper.sim_to_real_wrapper.runtime"
+    )
+    predict = backend.model.predict
+    batches = []
+
+    def counted_predict(parameters: Any, mean: Any, scale: Any, x: Any, carry: Any) -> Any:
+        # A runtime callback counts executions, not JAX's one-time tracing calls.
+        jax.debug.callback(lambda value: batches.append(np.asarray(value)), x, ordered=True)
+        return predict(parameters, mean, scale, x, carry)
+
+    monkeypatch.setattr(backend.model, "predict", counted_predict)
+    sim = Sim(
+        n_worlds=3,
+        n_drones=2,
+        dynamics="first_principles",
+        drone="cf21B_500",
+        control="attitude",
+        freq=500,
+        state_freq=50,
+        attitude_freq=500,
+        device="cpu",
+        rng_key=22,
+    )
+    try:
+        cfg = backend.model.ModelConfig(8, num_layers=2)
+        parameters = backend.model.initialize(cfg, jax.random.PRNGKey(1))
+        backend.install(
+            sim,
+            parameters,
+            jnp.zeros(20),
+            jnp.ones(20),
+            cfg,
+            0.0,
+            jnp.array([50.0] * 3 + [1500.0] * 3),
+        )
+        data = flying(sim.data)
+        command = jnp.broadcast_to(jnp.array([0.1, -0.05, 0.2, 0.48]), (3, 2, 4))
+        result = sim.build_step_fn()(attitude_control(data, command), 21)
+        jax.block_until_ready(result)
+        jax.effects_barrier()
+        assert len(batches) == 3  # Tick 0, 10 and 20, rather than all 21 physics ticks.
+        assert all(batch.shape == (3, 2, 20) for batch in batches)
+    finally:
+        sim.close()
+
+
+@pytest.mark.parametrize("num_layers", [1, 2])
+def test_portable_checkpoint_requires_training_and_matches_both_stacks(
+    tmp_path: Any, num_layers: int
+) -> None:
     path = tmp_path / "residual.npz"
-    p, cfg = checkpoint(path, bias=[1, 2, 3, 4, 5, 6])
+    p, cfg = checkpoint(path, bias=[1, 2, 3, 4, 5, 6], num_layers=num_layers)
     with pytest.raises(ValueError, match="untrained"):
         model.load_checkpoint(path)
     other = importlib.import_module(
@@ -142,6 +197,7 @@ def test_portable_checkpoint_requires_training_and_matches_both_stacks(tmp_path:
     b = other.load_checkpoint(path, allow_untrained=True)
     x = jnp.ones((2, 20))
     carry = model.zeros((2,), cfg)
+    assert carry[0].shape == (2, num_layers, 8)
     for _ in range(5):
         ca, ya = model.predict(a[0], a[1], a[2], x, carry)
         cb, yb = other.predict(b[0], b[1], b[2], x, carry)
@@ -150,15 +206,41 @@ def test_portable_checkpoint_requires_training_and_matches_both_stacks(tmp_path:
         carry = ca
 
 
+def test_v1_checkpoint_remains_loadable_and_missing_stacked_arrays_are_rejected(
+    tmp_path: Any,
+) -> None:
+    path = tmp_path / "old.npz"
+    checkpoint(path)
+    with np.load(path, allow_pickle=False) as archive:
+        arrays = dict(archive)
+    header = json.loads(str(arrays["metadata_json"]))
+    header["schema"] = "cf2_residual_lstm_v1"
+    header["model"].pop("num_layers")
+    arrays["metadata_json"] = np.asarray(json.dumps(header))
+    np.savez(path, **arrays)
+    assert model.load_checkpoint(path, allow_untrained=True)[3].num_layers == 1
+    header["schema"] = model.SCHEMA
+    header["model"]["num_layers"] = 2
+    arrays["metadata_json"] = np.asarray(json.dumps(header))
+    np.savez(path, **arrays)
+    with pytest.raises(ValueError, match="architecture"):
+        model.load_checkpoint(path, allow_untrained=True)
+
+
 @pytest.mark.parametrize("family", ["rl_race", "rl_race_multi"])
+@pytest.mark.parametrize("num_layers", [1, 2])
 def test_partial_reset_clears_only_corresponding_residual_memory(
-    tmp_path: Any, family: Any
+    tmp_path: Any, family: Any, num_layers: int
 ) -> None:
     prefix = f"lsy_drone_racing.control.{family}.env_wrapper"
     config = importlib.import_module(prefix + ".sim_to_real_wrapper.config").SimToRealConfig
     envmod = importlib.import_module(prefix + ".env")
     path = tmp_path / "zero.npz"
-    checkpoint(path, io=dict(inference_delay_ms=6, rate_delay_ms=12, rate_filter_tau_ms=75))
+    checkpoint(
+        path,
+        io=dict(inference_delay_ms=6, rate_delay_ms=12, rate_filter_tau_ms=75),
+        num_layers=num_layers,
+    )
     cfg = envmod.EnvConfig(
         max_episode_steps=100,
         sim_to_real=config("residual", weights_path=str(path), allow_untrained=True),
@@ -208,7 +290,7 @@ def test_two_physical_drones_have_independent_residual_memory(tmp_path: Any) -> 
     from lsy_drone_racing.envs.race_core import obs
 
     path = tmp_path / "portable.npz"
-    checkpoint(path)
+    checkpoint(path, num_layers=2)
     config = load_track(DEFAULT_CONFIG, 2)
     core = VecMultiDroneRaceEnv(
         num_envs=2,
@@ -226,7 +308,7 @@ def test_two_physical_drones_have_independent_residual_memory(tmp_path: Any) -> 
         assert wrapper.delay_ms == 0.0  # No guessed command-path delay without an override.
         sd = core.data.sim_data
         p = sd.plugins[runtime.PLUGIN]
-        assert p.h.shape == (2, 2, 8)
+        assert p.h.shape == (2, 2, 2, 8)
         p = p.replace(h=jnp.ones_like(p.h).at[:, 1].set(2), c=jnp.ones_like(p.c))
         data = core.data.replace(sim_data=sd.replace(plugins={**sd.plugins, runtime.PLUGIN: p}))
         state = wrapper.update(

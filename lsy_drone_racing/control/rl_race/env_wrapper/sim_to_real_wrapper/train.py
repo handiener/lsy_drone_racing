@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import math
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -48,11 +49,13 @@ class TrainConfig:
     curriculum_end: float = 0.8
     validation_horizons: tuple[int, ...] = (1, 10, 50)
     selection_horizon: int = 50
+    num_layers: int = 1
 
     def __post_init__(self) -> None:
         """Reject ambiguous schedules and validation scores that change with training."""
         sizes = (
             self.hidden_size,
+            self.num_layers,
             self.chunk_steps,
             self.rollout_steps,
             self.min_rollout_steps,
@@ -185,11 +188,7 @@ def sequence_statistics(
             horizon == 0, row["index"] == 0, row["index"] % jnp.maximum(horizon, 1) == 0
         )
         prediction = select_worlds(context, carry.prediction_sd, start, physics.batch_size)
-        memory = jax.tree.map(
-            lambda a, b: jnp.where(start[:, None], a, b),
-            carry.context_memory,
-            carry.prediction_memory,
-        )
+        memory = model.select_memory(carry.context_memory, carry.prediction_memory, start)
 
         def forecast(_: Any) -> Any:
             new_memory, residual = predict_residual(
@@ -218,12 +217,8 @@ def sequence_statistics(
         stats = jnp.where(mask[:, None], stats, 0.0)
         next_context = select_worlds(next_context, carry.context_sd, valid, physics.batch_size)
         predicted = select_worlds(predicted, carry.prediction_sd, valid, physics.batch_size)
-        true_memory = jax.tree.map(
-            lambda a, b: jnp.where(valid[:, None], a, b), true_memory, carry.context_memory
-        )
-        new_memory = jax.tree.map(
-            lambda a, b: jnp.where(valid[:, None], a, b), new_memory, carry.prediction_memory
-        )
+        true_memory = model.select_memory(true_memory, carry.context_memory, valid)
+        new_memory = model.select_memory(new_memory, carry.prediction_memory, valid)
         return SequenceCarry(next_context, true_memory, predicted, new_memory), stats
 
     carry, stats = jax.lax.scan(step, carry, batch)
@@ -393,10 +388,17 @@ def write_report(path: Path, value: Any) -> None:
     path.write_text(json.dumps(json_ready(value), indent=2, allow_nan=False) + "\n")
 
 
-def fit(dataset: Any, output: Any, cfg: TrainConfig, device: str) -> None:
+def fit(
+    dataset: Any,
+    output: Any,
+    cfg: TrainConfig,
+    device: str,
+    *,
+    on_epoch: Callable[[dict], None] | None = None,
+) -> None:
     """Run only an explicitly requested fit; validation never uses the test split."""
     mean, scale = map(jnp.asarray, dataset.normalization())
-    network = model.ModelConfig(cfg.hidden_size)
+    network = model.ModelConfig(hidden_size=cfg.hidden_size, num_layers=cfg.num_layers)
     parameters = model.initialize(network, jax.random.PRNGKey(cfg.seed))
     optimizer = optax.chain(optax.clip_by_global_norm(1.0), optax.adam(cfg.learning_rate))
     optimizer_state = optimizer.init(parameters)
@@ -496,11 +498,6 @@ def fit(dataset: Any, output: Any, cfg: TrainConfig, device: str) -> None:
                 selection_horizon_steps=cfg.selection_horizon,
                 validation=validation,
             )
-            history.append(row)
-            print(
-                json.dumps(json_ready({k: v for k, v in row.items() if k != "validation"})),
-                flush=True,
-            )
             if np.isfinite(score) and score < best:
                 best = score
                 model.save_checkpoint(
@@ -529,7 +526,15 @@ def fit(dataset: Any, output: Any, cfg: TrainConfig, device: str) -> None:
                         validation=json_ready(validation),
                     ),
                 )
+            row["best_validation_score"] = best
+            history.append(row)
             write_report(output.with_suffix(".training.json"), history)
+            print(
+                json.dumps(json_ready({k: v for k, v in row.items() if k != "validation"})),
+                flush=True,
+            )
+            if on_epoch is not None:
+                on_epoch(row)
     finally:
         for physics in engines.values():
             physics.close()
@@ -569,6 +574,7 @@ def main() -> None:
     train.add_argument("--selection-horizon", type=int, default=50)
     train.add_argument("--batch-size", type=int, default=4)
     train.add_argument("--hidden-size", type=int, default=64)
+    train.add_argument("--num-layers", type=int, default=1)
     train.add_argument("--seed", type=int, default=22)
     train.add_argument("--learning-rate", type=float, default=3e-4)
     train.add_argument("--residual-penalty", type=float, default=1e-4)
@@ -631,6 +637,7 @@ def main() -> None:
     try:
         cfg = TrainConfig(
             hidden_size=args.hidden_size,
+            num_layers=args.num_layers,
             epochs=args.epochs,
             chunk_steps=args.chunk_steps,
             rollout_steps=args.rollout_steps,

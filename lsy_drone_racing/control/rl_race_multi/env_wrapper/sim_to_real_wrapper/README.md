@@ -14,7 +14,8 @@ The historical collector field `yaw_rate_deg_s` is misleading: the recorded firm
 uses `flightmode.stabModeYaw=1`, and the third Crazyflow attitude command is yaw angle.
 There are no gate identities, gate coordinates, lap phase or horizontal position inputs.
 
-A one-layer LSTM (default hidden size 64) outputs body-frame linear acceleration (3)
+An LSTM (default hidden size 64, one layer; configurable with `--hidden-size` and
+`--num-layers`, including two stacked layers) outputs body-frame linear acceleration (3)
 and angular acceleration (3). These become a temporary world-frame wrench immediately
 around upstream integration. No original controller, motor model or integration stage is
 replaced. The wrench is removed after each substep, so it cannot accumulate. Zero residual
@@ -27,6 +28,24 @@ Track and initial-position/attitude sampling remain. The speculative battery, th
 COM, inertia, torque-noise and wake terms are archived rather than composed with the
 new residual. Optional multi-drone downwash is off by default. A single-drone residual
 cannot identify interactions with a second drone.
+
+## Batched inference and PPO cost
+
+NPZ is only the on-disk checkpoint format. A vectorized wrapper loads its local file
+once at construction; parameters and normalization become JAX arrays captured by the
+compiled simulator. The environment batch shares these parameters. Every drone keeps
+its own hidden/cell state, shaped `[world, drone, layer, hidden]`; resetting one world
+does not change another world's history. PPO optimizes its policy/value parameters,
+not these fixed plant weights. There is no per-step file access or Python loop over
+environments, and no PyTorch/ONNX inference bridge.
+
+A scalar JAX conditional runs the batched feature/LSTM calculation only on 50 Hz
+control ticks. The other nine 500 Hz physics substeps reuse the six correction values;
+world-frame wrench conversion/application still runs each physics substep. Sharing
+weights saves model duplication and allows batched matrix products, but computation
+still grows with the number of drones and model size. Larger/two-layer models can
+materially reduce PPO throughput. Actual slowdown requires a warmed-up simulator/PPO
+benchmark on the intended GPU and environment count; it has not been measured here.
 
 ## IO and geometry
 
@@ -176,6 +195,15 @@ Single PPO finetuning defaults to `--sim_to_real=residual`; multi training uses
 `--multi_sim_to_real=residual`. Both accept `--sim_to_real_weights_path=/path/to/residual.npz`.
 Raw single PPO training still defaults to `none`. Setting `none` selects ordinary course
 simulation. No residual or PPO training was launched during this implementation.
+
+## Independent weights
+
+Place the selected `residual.npz` in this module's own `weights/` directory. Model arrays,
+normalization and the number of LSTM layers are contained in that file. Loading and
+inference use only this stack's local code and weight path; there is no cross-directory
+import, shared checkpoint path, symlink or automatic synchronization. Newly saved
+checkpoints use schema v2; v1 one-layer weights remain loadable. Each drone has independent
+memory for every LSTM layer.
 
 ## Historical replay
 
