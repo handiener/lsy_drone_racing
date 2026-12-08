@@ -13,6 +13,9 @@ entries (the scripted racers of ``pid.py`` / ``mpc.py`` with a per-episode cruis
 [LOW, HIGH] m/s), frozen for the whole run.
 Each episode draws one in proportion to ``--opponent_weights`` (uniform by default).
 
+``--start_run`` may also be a multi run (for league rounds, see ``league.py``): then its
+``multi_final`` checkpoint and opponent-feature statistics are continued as they are.
+
 Usage::
 
     python -m lsy_drone_racing.control.rl_race.train_multi --run_name=multi_s1 --seed=1 \
@@ -87,6 +90,16 @@ def widen_params(params: Any, feature_mean: np.ndarray, feature_std: np.ndarray)
         return {**network, "params": layers}
 
     return jax.tree.map(jnp.asarray, (normalizer, widen(policy), widen(value)))
+
+
+def solo_root(run_dir: Path) -> Path:
+    """The solo run a (possibly chained) multi run started from."""
+    while not (run_dir / "race_config.json").exists():
+        meta = run_dir / f"{STAGE}_config.json"
+        if not meta.exists():
+            raise FileNotFoundError(f"{run_dir} is neither a solo nor a multi run")
+        run_dir = Path(json.loads(meta.read_text())["start"]["run"])
+    return run_dir
 
 
 def make_env_config(start: dict, max_episode_steps: int, **multi_reward: float) -> MultiEnvConfig:
@@ -227,7 +240,10 @@ def train(
     if isinstance(opponents, str):
         opponents = (opponents,)
     start_dir = Path(start_run).expanduser().resolve()
-    start = json.loads((start_dir / "race_config.json").read_text())
+    multi_start = (start_dir / f"{STAGE}_config.json").exists()
+    if multi_start and start_checkpoint == "race_final":
+        start_checkpoint = f"{STAGE}_final"
+    start = json.loads((solo_root(start_dir) / "race_config.json").read_text())
     network = start["network"]
     cfg = make_env_config(start, max_episode_steps, lead=lead, win=win, collision=collision)
     network_config = NetworkConfig(
@@ -252,14 +268,20 @@ def train(
     env = make_env(num_envs, seed)
     eval_env = make_env(num_eval_envs, seed + 10_000)
 
-    # Start parameters: the solo checkpoint, widened with the opponent features' statistics.
-    solo = load_params(start_dir / "checkpoints" / f"{start_checkpoint}.pkl")
-    probe = widen_params(solo, np.zeros(OPPONENT_SIZE), np.ones(OPPONENT_SIZE))
-    _, observations = rollout(eval_env, probe, seed + 20_000, stats_steps)
-    extra = observations[:, -OPPONENT_SIZE:]
-    feature_mean = extra.mean(axis=0)
-    feature_std = np.maximum(extra.std(axis=0), MIN_FEATURE_STD)
-    params = widen_params(solo, feature_mean, feature_std)
+    if multi_start:
+        # Continue a multi run (e.g. a league round): its parameters already see the opponent.
+        params = load_params(start_dir / "checkpoints" / f"{start_checkpoint}.pkl")
+        stats = json.loads((start_dir / f"{STAGE}_config.json").read_text())["feature_stats"]
+        feature_mean, feature_std = np.asarray(stats["mean"]), np.asarray(stats["std"])
+    else:
+        # Start parameters: the solo checkpoint, widened with the opponent features' statistics.
+        solo = load_params(start_dir / "checkpoints" / f"{start_checkpoint}.pkl")
+        probe = widen_params(solo, np.zeros(OPPONENT_SIZE), np.ones(OPPONENT_SIZE))
+        _, observations = rollout(eval_env, probe, seed + 20_000, stats_steps)
+        extra = observations[:, -OPPONENT_SIZE:]
+        feature_mean = extra.mean(axis=0)
+        feature_std = np.maximum(extra.std(axis=0), MIN_FEATURE_STD)
+        params = widen_params(solo, feature_mean, feature_std)
     save_params(params, run_dir / "checkpoints" / f"{STAGE}_start.pkl")
 
     (run_dir / f"{STAGE}_config.json").write_text(
