@@ -53,7 +53,7 @@ Boolean/list examples: `--continue_race=True`, `--policy_layers='(256,256)'`.
 | `--thrust_max_fraction` | `1.0` | Upper fraction of the official thrust range, between 0 and 1. |
 | `--n_gates` | `2` | Upcoming gates encoded in the observation: 2 gives 49D; 3 gives 56D. |
 | `--official_start_prob` | `0.5` | Official-start probability; remaining starts are sampled along the path. |
-| `--max_episode_steps` | `750` | Maximum control steps per episode (50 Hz). |
+| `--max_episode_steps` | `1500` | Maximum control steps per episode (50 Hz). |
 | `--pretrain_max_steps` | `2000000000` | Maximum pretrain environment transitions; may switch earlier. |
 | `--pretrain_crash` | `20.0` | Pretrain crash penalty. |
 | `--pretrain_time` | `0.2` | Pretrain time penalty per control step. |

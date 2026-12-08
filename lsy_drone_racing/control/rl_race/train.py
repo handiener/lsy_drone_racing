@@ -138,7 +138,7 @@ def train(
     thrust_max_fraction: float = 1.0,
     n_gates: int = 2,
     official_start_prob: float = 0.5,
-    max_episode_steps: int = 750,
+    max_episode_steps: int = 1500,
     # Schedule.
     pretrain_max_steps: int = 2_000_000_000,
     pretrain_crash: float | None = 20.0,

@@ -67,7 +67,7 @@ METRICS = (
 class EnvConfig:
     """Everything that defines the training problem besides the track config file."""
 
-    max_episode_steps: int = 750
+    max_episode_steps: int = 1500
     # End episodes at the config's [env.track.safety_limits] (the real arena) instead of the
     # simulator's fixed +-3 m box. Off by default to keep earlier runs reproducible.
     track_bounds: bool = False
