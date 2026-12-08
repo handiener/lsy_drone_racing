@@ -21,6 +21,18 @@ from lsy_drone_racing.control.rl_race.network import NetworkConfig, reset_policy
     "reference,stage,tilt", [("hermite", "anneal", 80), ("dynamic", "race", 85)]
 )
 @pytest.mark.parametrize("from_file", [False, True])
+@pytest.mark.parametrize(
+    "rule_options",
+    [
+        {},
+        dict(
+            sim_to_real_max_tilt_deg=85,
+            sim_to_real_motor_free_fraction=0.9,
+            sim_to_real_motor_penalty=0.1,
+            race_ang_vel=0.01,
+        ),
+    ],
+)
 def test_selected_model_keeps_problem_and_final_stage(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -28,6 +40,7 @@ def test_selected_model_keeps_problem_and_final_stage(
     stage: str,
     tilt: int,
     from_file: bool,
+    rule_options: dict,
 ):
     source = tmp_path / "selected_model_s2"
     (source / "checkpoints").mkdir(parents=True)
@@ -62,7 +75,7 @@ def test_selected_model_keeps_problem_and_final_stage(
     monkeypatch.setattr(finetune, "train", fake_train)
     monkeypatch.setattr(finetune, "evaluate", lambda *a, **kw: evaluations.append(kw))
     monkeypatch.setattr(finetune, "export", lambda *a, **kw: exports.append(kw))
-    finetune.run(str(checkpoint if from_file else source))
+    finetune.run(str(checkpoint if from_file else source), **rule_options)
     options = calls[0]
     assert options["start_params"] == str(checkpoint)
     assert options["start_stage"] == "race" and options["continue_race"]
@@ -74,10 +87,19 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["discounting"] == 0.9975 and options["gae_lambda"] == 0.98
     assert options["policy_layers"] == (256, 256, 256)
     assert options["sim_to_real"] == "residual"
-    assert options["sim_to_real_nominal_prob"] == 0.0
-    assert options["sim_to_real_nominal_decay_fraction"] == 0.75
-    assert options["sim_to_real_nominal_final_prob"] == 0.0
-    assert options["sim_to_real_inference_delay_ms"] is None  # inherit the residual checkpoint IO
+    assert options["sim_to_real_nominal_prob"] == 0.2
+    assert options["sim_to_real_nominal_decay_fraction"] == 0.0
+    assert options["sim_to_real_nominal_final_prob"] == 0.2
+    assert options["sim_to_real_inference_delay_ms"] is None  # runtime defaults to zero
+    assert options["sim_to_real_min_height_m"] == 0.1
+    assert options["sim_to_real_max_tilt_deg"] == rule_options.get("sim_to_real_max_tilt_deg", 80)
+    assert options["sim_to_real_motor_free_fraction"] == rule_options.get(
+        "sim_to_real_motor_free_fraction", 0.8
+    )
+    assert options["sim_to_real_motor_penalty"] == rule_options.get(
+        "sim_to_real_motor_penalty", 0.05
+    )
+    assert options["race_ang_vel"] == rule_options.get("race_ang_vel", 0.005)
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["sim_to_real_gate_margin"] == 0.015

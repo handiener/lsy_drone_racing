@@ -19,9 +19,9 @@ def run(
     source: str,
     source_stage: str | None = None,
     sim_to_real: str = "residual",
-    sim_to_real_nominal_prob: float = 0.0,
-    sim_to_real_nominal_decay_fraction: float = 0.75,
-    sim_to_real_nominal_final_prob: float = 0.0,
+    sim_to_real_nominal_prob: float | None = None,
+    sim_to_real_nominal_decay_fraction: float = 0.0,
+    sim_to_real_nominal_final_prob: float | None = None,
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_boundary_margin_x: float = 0.10,
     sim_to_real_boundary_margin_y: float = 0.08,
@@ -46,6 +46,12 @@ def run(
     initial_std: float | None = 0.25,
     sim_to_real_gate_margin: float = 0.015,
     sim_to_real_weights_path: str | None = None,
+    sim_to_real_min_height_m: float = 0.10,
+    sim_to_real_max_tilt_deg: float = 80.0,
+    sim_to_real_takeoff_grace_s: float = 1.0,
+    sim_to_real_motor_free_fraction: float = 0.80,
+    sim_to_real_motor_penalty: float = 0.05,
+    race_ang_vel: float | None = None,
 ) -> str:
     """Continue one selected model, keeping its problem and architecture settings.
 
@@ -61,7 +67,7 @@ def run(
 
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
         raise ValueError("sim_to_real_nominal_decay_fraction must lie in [0, 1]")
-    SimToRealConfig(
+    profile = SimToRealConfig(
         sim_to_real,
         sim_to_real_nominal_prob,
         sim_to_real_inference_delay_ms,
@@ -69,6 +75,11 @@ def run(
         nominal_final_prob=sim_to_real_nominal_final_prob,
         gate_margin=sim_to_real_gate_margin,
         weights_path=sim_to_real_weights_path,
+        min_height_m=sim_to_real_min_height_m,
+        max_tilt_deg=sim_to_real_max_tilt_deg,
+        takeoff_grace_s=sim_to_real_takeoff_grace_s,
+        motor_free_fraction=sim_to_real_motor_free_fraction,
+        motor_penalty=sim_to_real_motor_penalty,
     )
     if sim_to_real == "none":
         raise ValueError("Fine-tuning needs a non-nominal sim-to-real preset")
@@ -131,6 +142,9 @@ def run(
             )
         }
     )
+    options["race_ang_vel"] = (
+        env["reward"].get("ang_vel", 0.005) if race_ang_vel is None else race_ang_vel
+    )
     options.update(
         {
             f"race_{k}": env["reward"][k]
@@ -161,14 +175,19 @@ def run(
         race_steps=steps,
         anneal_steps=0,
         sim_to_real=sim_to_real,
-        sim_to_real_nominal_prob=sim_to_real_nominal_prob,
+        sim_to_real_nominal_prob=profile.nominal_prob,
         sim_to_real_nominal_decay_fraction=sim_to_real_nominal_decay_fraction,
-        sim_to_real_nominal_final_prob=sim_to_real_nominal_final_prob,
+        sim_to_real_nominal_final_prob=profile.nominal_final_prob,
         sim_to_real_inference_delay_ms=sim_to_real_inference_delay_ms,
         sim_to_real_boundary_margin_x=sim_to_real_boundary_margin_x,
         sim_to_real_boundary_margin_y=sim_to_real_boundary_margin_y,
         sim_to_real_gate_margin=sim_to_real_gate_margin,
         sim_to_real_weights_path=sim_to_real_weights_path,
+        sim_to_real_min_height_m=sim_to_real_min_height_m,
+        sim_to_real_max_tilt_deg=sim_to_real_max_tilt_deg,
+        sim_to_real_takeoff_grace_s=sim_to_real_takeoff_grace_s,
+        sim_to_real_motor_free_fraction=sim_to_real_motor_free_fraction,
+        sim_to_real_motor_penalty=sim_to_real_motor_penalty,
         num_envs=num_envs,
         batch_size=batch_size,
         num_minibatches=num_minibatches,
@@ -195,7 +214,7 @@ def run(
     print(
         f"Fine-tune {checkpoint}\n"
         f"reference={options['reference_path']}, profile={sim_to_real}, "
-        f"nominal_prob={sim_to_real_nominal_prob}; "
+        f"nominal_prob={profile.nominal_prob}; "
         f"{steps // transitions} requested PPO iterations ({steps:,} transitions)",
         flush=True,
     )

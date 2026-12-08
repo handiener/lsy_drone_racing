@@ -131,9 +131,9 @@ def train(
     max_episode_steps: int = 1250,
     reference_path: str = "hermite",
     sim_to_real: str = "none",
-    sim_to_real_nominal_prob: float = 0.0,
+    sim_to_real_nominal_prob: float | None = None,
     sim_to_real_nominal_decay_fraction: float = 0.0,
-    sim_to_real_nominal_final_prob: float = 0.0,
+    sim_to_real_nominal_final_prob: float | None = None,
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_boundary_margin_x: float = 0.10,
     sim_to_real_boundary_margin_y: float = 0.08,
@@ -195,6 +195,12 @@ def train(
     initial_std: float | None = None,
     sim_to_real_gate_margin: float = 0.015,
     sim_to_real_weights_path: str | None = None,
+    sim_to_real_min_height_m: float = 0.10,
+    sim_to_real_max_tilt_deg: float = 80.0,
+    sim_to_real_takeoff_grace_s: float = 1.0,
+    sim_to_real_motor_free_fraction: float = 0.80,
+    sim_to_real_motor_penalty: float = 0.05,
+    race_ang_vel: float | None = None,
 ) -> str:
     """Run the staged training and return the run directory."""
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
@@ -207,7 +213,14 @@ def train(
         nominal_final_prob=sim_to_real_nominal_final_prob,
         gate_margin=sim_to_real_gate_margin if sim_to_real != "none" else 0.0,
         weights_path=sim_to_real_weights_path,
+        min_height_m=sim_to_real_min_height_m,
+        max_tilt_deg=sim_to_real_max_tilt_deg,
+        takeoff_grace_s=sim_to_real_takeoff_grace_s,
+        motor_free_fraction=sim_to_real_motor_free_fraction,
+        motor_penalty=sim_to_real_motor_penalty,
     )
+    sim_to_real_nominal_prob = s2r_config.nominal_prob
+    sim_to_real_nominal_final_prob = s2r_config.nominal_final_prob
     if eval_every_steps <= 0:
         raise ValueError("eval_every_steps must be positive")
     if reference_path not in {"hermite", "dynamic"}:
@@ -277,6 +290,7 @@ def train(
             "lap": race_lap,
             "lap_bonus": race_lap_bonus,
             "lap_ref": race_lap_ref,
+            "ang_vel": race_ang_vel,
         }.items()
         if value is not None
     }

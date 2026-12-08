@@ -42,6 +42,9 @@ MULTI_METRICS = (
     "outcome_done",
     "unresolved",
     "r_timeout",
+    "opponent_low_height_failure",
+    "opponent_tilt_failure",
+    "opponent_takeoff_failure",
 )
 
 
@@ -86,7 +89,7 @@ class MultiRaceEnv(RaceEnv):
     ):
         """Construct both drones with the same profile distribution and independent samples."""
         if cfg.sim_to_real is None:
-            cfg = replace(cfg, sim_to_real=SimToRealConfig("residual", nominal_prob=0.0))
+            cfg = replace(cfg, sim_to_real=SimToRealConfig("residual"))
         # train() defaults to the residual plant for Multi; preserve explicit
         # profiles here so nominal evaluation can still request clean physics.
         self.cfg, self.n_envs, self.league, self.network = cfg, int(n_envs), league, network
@@ -320,6 +323,31 @@ class MultiRaceEnv(RaceEnv):
             )
         passed = data.n_gates_passed
         before = prev.n_gates_passed
+        motor_penalty = jnp.zeros(self.n_envs)
+        rule_metrics = {
+            name: jnp.zeros(self.n_envs)
+            for name in (
+                "low_height_failure",
+                "tilt_failure",
+                "takeoff_failure",
+                "motor_peak_fraction_sum",
+                "opponent_low_height_failure",
+                "opponent_tilt_failure",
+                "opponent_takeoff_failure",
+            )
+        }
+        active = ~prev.disabled_drones[:, 0] & (before[:, 0] < self.n_seq)
+        if self.cfg.sim_to_real.preset == "residual":
+            failed = self._s2r.rule_failure(data) & ~prev.disabled_drones
+            passed = jnp.where(failed, before, passed)
+            data = data.replace(n_gates_passed=passed)
+            motor_penalty = jnp.where(active, self._s2r.motor_penalty(data)[:, 0], 0.0)
+            for name, value in self._s2r.rule_metrics(data).items():
+                rule_metrics[name] = jnp.where(active, value[:, 0], 0.0)
+                if name != "motor_peak_fraction_sum":
+                    rule_metrics[f"opponent_{name}"] = jnp.where(
+                        ~prev.disabled_drones[:, 1], value[:, 1], 0.0
+                    )
         finished = (passed >= self.n_seq) & (before < self.n_seq)
         crashed = data.disabled_drones & ~(passed >= self.n_seq)
         timeout = data.steps >= self.cfg.max_episode_steps
@@ -362,7 +390,6 @@ class MultiRaceEnv(RaceEnv):
                 positions,
                 delta,
             )
-            active = ~prev.disabled_drones[:, 0] & (before[:, 0] < self.n_seq)
             opponent_active = ~data.disabled_drones[:, 1] & (passed[:, 1] < self.n_seq)
             win_on_finish = finish_times[:, 0] < finish_times[:, 1]
             reward, parts = rewards.multi_compute(
@@ -401,6 +428,8 @@ class MultiRaceEnv(RaceEnv):
                 loss.astype(float),
                 draw.astype(float),
             )
+        parts["motor_speed"] = motor_penalty
+        reward = reward + motor_penalty
         if self._s2r is not None:
             key, perturb_key = jax.random.split(key)
             perturb = self._s2r.update(
@@ -419,6 +448,7 @@ class MultiRaceEnv(RaceEnv):
             official_done=done.astype(float),
             success=finished[:, 0].astype(float),
             lap_time=finished[:, 0] * seconds,
+            **rule_metrics,
             **{f"r_{k}": parts[k] for k in rewards.COMPONENTS},
             r_timeout=parts.get("timeout", jnp.zeros(self.n_envs)),
             win=win.astype(float),

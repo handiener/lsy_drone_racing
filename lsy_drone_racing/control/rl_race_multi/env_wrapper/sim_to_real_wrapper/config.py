@@ -29,11 +29,11 @@ class SimToRealConfig:
     """Configure residual inference and explicit historical replay."""
 
     preset: str = "none"
-    nominal_prob: float = 0.0
+    nominal_prob: float | None = None
     inference_delay_ms: float | None = None
     boundary_margin_xy: tuple[float, float] | None = (0.10, 0.08)
     nominal_decay_steps: int = 0
-    nominal_final_prob: float = 0.0
+    nominal_final_prob: float | None = None
     version: str = VERSION
     gate_margin: float = 0.015
     weights_path: str | None = None
@@ -44,12 +44,23 @@ class SimToRealConfig:
     angular_acceleration_limit: float = 1500.0
     allow_untrained: bool = False
     legacy_record_json: str | None = None
+    min_height_m: float = 0.10
+    max_tilt_deg: float = 80.0
+    takeoff_grace_s: float = 1.0
+    motor_free_fraction: float = 0.80
+    motor_penalty: float = 0.05
 
     def __post_init__(self) -> None:
         """Reject inconsistent clocks, shapes, limits, and backend settings."""
         if self.preset not in PRESETS:
             raise ValueError(
                 f"Unknown preset {self.preset!r}; use residual, none, legacy_v4 or legacy_v7"
+            )
+        if self.nominal_prob is None:
+            object.__setattr__(self, "nominal_prob", 0.2 if self.preset == "residual" else 0.0)
+        if self.nominal_final_prob is None:
+            object.__setattr__(
+                self, "nominal_final_prob", self.nominal_prob if self.preset == "residual" else 0.0
             )
         if self.version != VERSION and not self.preset.startswith("legacy_"):
             raise ValueError("Historical records require from_record or an explicit legacy preset")
@@ -80,6 +91,14 @@ class SimToRealConfig:
             for v in (self.linear_acceleration_limit, self.angular_acceleration_limit)
         ):
             raise ValueError("Residual output limits must be finite and positive")
+        for name in ("min_height_m", "takeoff_grace_s", "motor_penalty"):
+            value = getattr(self, name)
+            if not isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be finite and nonnegative")
+        if not isfinite(self.max_tilt_deg) or not 0 < self.max_tilt_deg <= 180:
+            raise ValueError("max_tilt_deg must be finite in (0, 180]")
+        if not isfinite(self.motor_free_fraction) or not 0 <= self.motor_free_fraction < 1:
+            raise ValueError("motor_free_fraction must be finite in [0, 1)")
 
     @classmethod
     def from_record(cls, record: Any) -> Any:

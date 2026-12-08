@@ -49,6 +49,10 @@ METRICS = (
     "official_done",
     "success",
     "lap_time",
+    "low_height_failure",
+    "tilt_failure",
+    "takeoff_failure",
+    "motor_peak_fraction_sum",
     *(f"r_{name}" for name in rewards.COMPONENTS),
 )
 
@@ -229,6 +233,23 @@ class RaceEnv(Env):
         raw = squeeze_drone_axis(raw)
         terminated, truncated = terminated[:, 0], truncated[:, 0]
         passed = raw["n_gates_passed"].astype(jnp.int32)
+        motor_penalty = None
+        rule_metrics = {
+            name: jnp.zeros(self.n_envs)
+            for name in (
+                "low_height_failure",
+                "tilt_failure",
+                "takeoff_failure",
+                "motor_peak_fraction_sum",
+            )
+        }
+        if self.cfg.sim_to_real is not None and self.cfg.sim_to_real.preset == "residual":
+            failed = self._s2r.rule_failure(data)[:, 0]
+            passed = jnp.where(failed, prev_passed, passed)
+            motor_penalty = self._s2r.motor_penalty(data)[:, 0]
+            rule_metrics = {
+                name: value[:, 0] for name, value in self._s2r.rule_metrics(data).items()
+            }
         event = rewards.events(prev_passed, passed, terminated, self.n_seq)
         progress = path.arc_progress(
             data.gates_pos,
@@ -246,7 +267,12 @@ class RaceEnv(Env):
         seconds = data.steps.astype(jnp.float32) / self.freq
         lap_seconds = jnp.where(official > 0, seconds, self.cfg.reward.lap_ref)
         reward, components = rewards.compute(
-            self.cfg.reward, event, raw["ang_vel"], progress, lap_seconds
+            self.cfg.reward,
+            event,
+            raw["ang_vel"],
+            progress,
+            lap_seconds,
+            motor_penalty=motor_penalty,
         )
 
         done = terminated | truncated | event["finished"]
@@ -262,6 +288,7 @@ class RaceEnv(Env):
             "official_done": donef * official,
             "success": finishedf * official,
             "lap_time": finishedf * official * seconds,
+            **rule_metrics,
             **{f"r_{name}": value for name, value in components.items()},
         }
         episode = state.info["episode_metrics"]

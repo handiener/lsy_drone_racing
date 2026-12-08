@@ -26,8 +26,14 @@ race_steps: 2516582400
 multi_steps: 2684354560
 # Multi-only defaults; Dense/Sparse solo rewards and dynamics are unaffected.
 multi_reward: competitive_sparse
-multi_sim_to_real: realistic_mix
-multi_sim_to_real_nominal_prob: 0.10
+multi_sim_to_real: residual
+# Automatic preset default: fixed 20% nominal for residual (explicit 0 disables mixing).
+multi_sim_to_real_nominal_prob: null
+sim_to_real_min_height_m: 0.10
+sim_to_real_max_tilt_deg: 80.0
+sim_to_real_takeoff_grace_s: 1.0
+sim_to_real_motor_free_fraction: 0.80
+sim_to_real_motor_penalty: 0.05
 opponent_input_ramp_iterations: 512
 # Reset learner exploration once on Multi entry; Solo and frozen opponents are unaffected.
 multi_initial_std: 0.25

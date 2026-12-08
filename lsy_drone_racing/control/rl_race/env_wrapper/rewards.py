@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 import jax.numpy as jnp
 from jax import Array
 
-COMPONENTS = ("gate", "lap", "time", "ang_vel", "crash", "progress", "lap_bonus")
+COMPONENTS = ("gate", "lap", "time", "ang_vel", "crash", "progress", "lap_bonus", "motor_speed")
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,8 @@ def compute(
     ang_vel: Array,
     progress: Array,
     lap_seconds: Array | None = None,
+    *,
+    motor_penalty: Array | None = None,
 ) -> tuple[Array, dict[str, Array]]:
     """Total reward and its components, each (n,).
 
@@ -72,6 +74,7 @@ def compute(
             crash steps.
         lap_seconds: (n,) episode time in seconds, used on the finishing step for the lap bonus;
             ``None`` means no bonus.
+        motor_penalty: Already weighted (n,) cost from the residual PPO wrapper, or zero.
     """
     if lap_seconds is None:
         lap_seconds = jnp.full(event["gates"].shape, cfg.lap_ref, dtype=jnp.float32)
@@ -85,6 +88,9 @@ def compute(
         "lap_bonus": cfg.lap_bonus
         * event["finished"].astype(jnp.float32)
         * (cfg.lap_ref - lap_seconds),
+        "motor_speed": (
+            jnp.zeros_like(ang_vel[..., 0]) if motor_penalty is None else motor_penalty
+        ),
     }
     total = sum(components.values())
     return total.astype(jnp.float32), components

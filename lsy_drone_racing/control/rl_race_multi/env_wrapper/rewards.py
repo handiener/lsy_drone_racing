@@ -33,6 +33,7 @@ COMPONENTS = (
     "proximity",
     "inter_collision",
     "outcome",
+    "motor_speed",
 )
 
 
@@ -81,6 +82,8 @@ def compute(
     ang_vel: Array,
     progress: Array,
     lap_seconds: Array | None = None,
+    *,
+    motor_penalty: Array | None = None,
 ) -> tuple[Array, dict[str, Array]]:
     """Total reward and its components, each (n,).
 
@@ -92,6 +95,7 @@ def compute(
             crash steps.
         lap_seconds: (n,) episode time in seconds, used on the finishing step for the lap bonus;
             ``None`` means no bonus.
+        motor_penalty: Already weighted cost from the residual PPO wrapper, or zero.
     """
     if lap_seconds is None:
         lap_seconds = jnp.full(event["gates"].shape, cfg.lap_ref, dtype=jnp.float32)
@@ -105,6 +109,9 @@ def compute(
         "lap_bonus": cfg.lap_bonus
         * event["finished"].astype(jnp.float32)
         * (cfg.lap_ref - lap_seconds),
+        "motor_speed": (
+            jnp.zeros_like(ang_vel[..., 0]) if motor_penalty is None else motor_penalty
+        ),
     }
     components.update(
         {
@@ -288,6 +295,7 @@ def multi_compute(
         proximity=-proximity,
         outcome=cfg.win_bonus * event["finished"] * win_on_finish,
         lap_bonus=jnp.zeros_like(progress),
+        motor_speed=jnp.zeros_like(progress),
     )
     parts = {k: jnp.where(ordinary, v, 0.0) for k, v in parts.items()}
     parts.update(

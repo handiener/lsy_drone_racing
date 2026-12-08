@@ -15,7 +15,6 @@ from brax.training.acme import running_statistics, specs
 
 from lsy_drone_racing.control.rl_race_multi import checkpoint
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import EnvConfig
-from lsy_drone_racing.control.rl_race_multi.env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from lsy_drone_racing.control.rl_race_multi.evaluation import config_from_record
 from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
 from lsy_drone_racing.control.rl_race_multi.train import _finetune_options, train
@@ -65,10 +64,10 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["start_stage"] == options["end_stage"] == "race"
     assert options["initial_std"] == 0.25
     assert options["sim_to_real"] == "residual" and not options["stop_on_success"]
-    assert options["sim_to_real_nominal_prob"] == 0.0
-    assert options["sim_to_real_nominal_decay_fraction"] == 0.75
-    assert options["sim_to_real_nominal_final_prob"] == 0.0
-    assert options["multi_sim_to_real_nominal_prob"] == 0.0
+    assert options["sim_to_real_nominal_prob"] == 0.2
+    assert options["sim_to_real_nominal_decay_fraction"] == 0.0
+    assert options["sim_to_real_nominal_final_prob"] == 0.2
+    assert options["multi_sim_to_real_nominal_prob"] == 0.2
     assert options["sim_to_real_inference_delay_ms"] is None  # inherit the residual checkpoint IO
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
@@ -172,7 +171,7 @@ def test_solo_defaults_unchanged_multi_defaults_mixed_and_old_records_nominal():
     signature = inspect.signature(train)
     assert signature.parameters["sim_to_real"].default == "none"
     assert signature.parameters["multi_sim_to_real"].default == "residual"
-    assert signature.parameters["multi_sim_to_real_nominal_prob"].default == 0.0
+    assert signature.parameters["multi_sim_to_real_nominal_prob"].default is None
     record = asdict(EnvConfig())
     record.pop("sim_to_real")
     assert config_from_record(record).sim_to_real.preset == "none"
@@ -249,11 +248,11 @@ def test_mixture_is_independent_per_drone_and_fixed_between_resets():
     ):
         np.testing.assert_array_equal(after[name], state[name])
     voltage = np.asarray(state["voltage"])[~nominal]
-    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy.sim_to_real_wrapper_v7_legacy.calibration import (
-        BATTERY_PROFILES,
+    from lsy_drone_racing.control.rl_race_multi.env_wrapper.legacy import (
+        sim_to_real_wrapper_v7_legacy as legacy,
     )
 
-    anchors = np.asarray(BATTERY_PROFILES)
+    anchors = np.asarray(legacy.calibration.BATTERY_PROFILES)
     assert np.all((voltage >= anchors[:, 0].min() - 1e-6) & (voltage <= anchors[:, 0].max() + 1e-6))
 
 

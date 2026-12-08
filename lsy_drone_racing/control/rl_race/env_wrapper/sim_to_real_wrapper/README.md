@@ -73,9 +73,80 @@ residual fitting or automatically alter PPO observations. It compares two measur
 channels, not noise-free physical truth. Absolute pose latency remains unidentified.
 
 Training retains gate inward shrink of 1.5 cm and episode-fixed XY boundary margins
-sampled up to 10 cm / 8 cm. Evaluation restores official geometry. There is no additional
-height-based cutoff in this wrapper. The underlying course environment still performs
-its standard contact and safety checks.
+sampled up to 10 cm / 8 cm. Evaluation restores official geometry. The residual PPO
+profile additionally enforces the flight limits described below. The underlying course
+environment still performs its standard contact and boundary checks.
+
+## PPO flight limits, mixture and motor effort
+
+These rules apply only when the active preset is `residual`, including episodes
+sampled with zero residual. They do not alter residual-model fitting, its dataset,
+the NPZ format, or the original Crazyflow integration/controller functions.
+
+| PPO setting | Default | Meaning |
+| --- | ---: | --- |
+| `sim_to_real_min_height_m` | 0.10 | Fail below this actual world-frame Z after takeoff. |
+| `sim_to_real_takeoff_grace_s` | 1.0 | Ground starts have at most this long to reach the height threshold. Airborne starts are armed immediately; once armed, the exemption never returns. |
+| `sim_to_real_max_tilt_deg` | 80 | Fail when the actual body vertical axis tilts farther from world vertical. Combined roll/pitch is checked; yaw is unrestricted. |
+| `sim_to_real_motor_free_fraction` | 0.80 | Each motor request is unpenalized up to this fraction of the configured maximum RPM. |
+| `sim_to_real_motor_penalty` | 0.05 | Weight of the normalized, squared motor-request excess. This is an initial tunable value, not an identified physical constant. |
+
+Height/tilt are checked before and after each 2 ms integration substep. Excursions
+are latched until the episode resets, so recovery before the 20 ms policy tick does
+not erase the failure. Such a failure takes precedence over a simultaneous final-gate
+crossing and receives the ordinary crash penalty. Actual pose and motor requests are
+never clipped by these rules. Desired-attitude action scaling still comes from the
+source policy; it is not changed to match the actual-tilt threshold.
+
+The default nominal probability is **0.20**, held fixed for the episode. The final
+nominal probability defaults to the same value, and finetuning no longer defaults
+to annealing this fraction away. Explicit zero remains supported. `none` and archived
+legacy presets retain their previous zero nominal default. In a two-drone world each
+drone samples independently, then keeps its selected plant until the world resets.
+Nominal selection disables the residual wrench only, not these flight/reward rules.
+
+Motor cost reads `sim_data.controls.rotor_vel`, the four nonnegative RPM requests
+**after the original motor allocation/limits**, not the lagged actual
+`sim_data.states.rotor_vel`. Direction is already accounted for by the motor model.
+For each physical substep and motor, define
+`e = max(0, (rpm / rpm_max - free_fraction) / (1 - free_fraction))`.
+The PPO reward term is `-motor_penalty * mean(e**2)`, averaged over all four motors
+and the ten 2 ms substeps. A single saturated motor cannot hide behind three low
+requests. With all motors at maximum throughout the control step, the default cost
+is -0.05; with requests at/below 80%, it is zero. No gravity subtraction or additional
+acceleration reward is involved. Residual force/torque still acts normally.
+
+The existing angular-rate term remains `-ang_vel * norm(body_omega)`; its usual
+coefficient is 0.005. Motor effort does not replace that term. Ordinary gate, finish,
+time, crash and optional lap-bonus rewards remain. The component `r_motor_speed` and
+height/tilt/takeoff failure counters are logged separately. `motor_peak_fraction_sum`
+is the sum of per-control-step peak request fractions; divide by episode length for
+the episode's mean of those peaks.
+
+Evaluation restores official gate/XY geometry but retains these rules for residual
+profiles. Selecting `none` bypasses the wrapper entirely. For a nominal-physics
+comparison that keeps the same rules, use a residual profile with nominal probability
+1 and final nominal probability 1. Configurations record all these values explicitly;
+copying a residual NPZ between independent stacks does not copy PPO settings.
+
+Single `train` and `finetune_sim_to_real` expose every setting in the table as a CLI
+flag with the same name. The existing mixture flags are
+`--sim_to_real_nominal_prob=0.2 --sim_to_real_nominal_final_prob=0.2`; use
+`--sim_to_real_nominal_decay_fraction=0` for an explicitly fixed mixture.
+`--race_ang_vel` adjusts the angular-rate coefficient; finetuning otherwise inherits
+that coefficient from the source policy.
+
+For example, after selecting a trained residual checkpoint, finetune using a source
+run that contains its trusted PPO checkpoint (this command has not been launched):
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real \
+  --source=/path/to/source_run \
+  --sim_to_real_weights_path=/path/to/local/residual.npz \
+  --sim_to_real_max_tilt_deg=80 \
+  --sim_to_real_motor_free_fraction=0.80 \
+  --sim_to_real_motor_penalty=0.05
+```
 
 ## Data and recurrent fitting
 

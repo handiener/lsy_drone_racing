@@ -106,16 +106,21 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         warmup_iterations=5,
         lr_decay_to=0.5,
         sim_to_real="residual",
-        sim_to_real_nominal_prob=0.0,
-        sim_to_real_nominal_decay_fraction=0.75,
-        sim_to_real_nominal_final_prob=0.0,
+        sim_to_real_nominal_prob=0.2,
+        sim_to_real_nominal_decay_fraction=0.0,
+        sim_to_real_nominal_final_prob=0.2,
         sim_to_real_inference_delay_ms=None,
         sim_to_real_boundary_margin_x=0.10,
         sim_to_real_boundary_margin_y=0.08,
         sim_to_real_gate_margin=0.015,
+        sim_to_real_min_height_m=0.10,
+        sim_to_real_max_tilt_deg=80.0,
+        sim_to_real_takeoff_grace_s=1.0,
+        sim_to_real_motor_free_fraction=0.80,
+        sim_to_real_motor_penalty=0.05,
         intermediate_eval=False,
         multi_sim_to_real="residual",
-        multi_sim_to_real_nominal_prob=0.0,
+        multi_sim_to_real_nominal_prob=0.2,
         final_eval_episodes=1024,
         final_eval_seeds=(610000, 620000, 630000),
         final_eval_batch_size=256,
@@ -188,10 +193,10 @@ def _train(
     finetune_iterations: int | None = None,
     sim_to_real: str = "none",
     multi_sim_to_real: str = "residual",
-    multi_sim_to_real_nominal_prob: float = 0.0,
-    sim_to_real_nominal_prob: float = 0.0,
+    multi_sim_to_real_nominal_prob: float | None = None,
+    sim_to_real_nominal_prob: float | None = None,
     sim_to_real_nominal_decay_fraction: float = 0.0,
-    sim_to_real_nominal_final_prob: float = 0.0,
+    sim_to_real_nominal_final_prob: float | None = None,
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_boundary_margin_x: float = 0.10,
     sim_to_real_boundary_margin_y: float = 0.08,
@@ -282,6 +287,11 @@ def _train(
     sim_to_real_gate_margin: float = 0.015,
     sim_to_real_weights_path: str | None = None,
     multi_downwash: bool = False,
+    sim_to_real_min_height_m: float = 0.10,
+    sim_to_real_max_tilt_deg: float = 80.0,
+    sim_to_real_takeoff_grace_s: float = 1.0,
+    sim_to_real_motor_free_fraction: float = 0.80,
+    sim_to_real_motor_penalty: float = 0.05,
 ) -> str:
     """Train the selected curriculum stages; unmet success gates never silently advance.
 
@@ -297,7 +307,7 @@ def _train(
         raise ValueError("finetune_steps/iterations require finetune_source")
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
         raise ValueError("sim_to_real_nominal_decay_fraction must lie in [0, 1]")
-    SimToRealConfig(
+    solo_profile = SimToRealConfig(
         sim_to_real,
         sim_to_real_nominal_prob,
         sim_to_real_inference_delay_ms,
@@ -305,13 +315,31 @@ def _train(
         nominal_final_prob=sim_to_real_nominal_final_prob,
         gate_margin=sim_to_real_gate_margin,
         weights_path=sim_to_real_weights_path,
+        min_height_m=sim_to_real_min_height_m,
+        max_tilt_deg=sim_to_real_max_tilt_deg,
+        takeoff_grace_s=sim_to_real_takeoff_grace_s,
+        motor_free_fraction=sim_to_real_motor_free_fraction,
+        motor_penalty=sim_to_real_motor_penalty,
     )
-    SimToRealConfig(
+    multi_profile = SimToRealConfig(
         multi_sim_to_real,
         multi_sim_to_real_nominal_prob,
         sim_to_real_inference_delay_ms,
         weights_path=sim_to_real_weights_path,
         boundary_margin_xy=(sim_to_real_boundary_margin_x, sim_to_real_boundary_margin_y),
+        min_height_m=sim_to_real_min_height_m,
+        max_tilt_deg=sim_to_real_max_tilt_deg,
+        takeoff_grace_s=sim_to_real_takeoff_grace_s,
+        motor_free_fraction=sim_to_real_motor_free_fraction,
+        motor_penalty=sim_to_real_motor_penalty,
+    )
+    sim_to_real_nominal_prob = solo_profile.nominal_prob
+    sim_to_real_nominal_final_prob = solo_profile.nominal_final_prob
+    multi_sim_to_real_nominal_prob = multi_profile.nominal_prob
+    settings.update(
+        sim_to_real_nominal_prob=sim_to_real_nominal_prob,
+        sim_to_real_nominal_final_prob=sim_to_real_nominal_final_prob,
+        multi_sim_to_real_nominal_prob=multi_sim_to_real_nominal_prob,
     )
     competition = rewards.multi_preset(multi_reward, **(multi_reward_overrides or {}))
     if final_eval_opponents not in {"all", "fixed"}:
@@ -520,9 +548,14 @@ def _train(
                         if stage != "multi" and sim_to_real_nominal_decay_fraction
                         else 0
                     ),
-                    nominal_final_prob=0.0 if stage == "multi" else sim_to_real_nominal_final_prob,
+                    nominal_final_prob=None if stage == "multi" else sim_to_real_nominal_final_prob,
                     gate_margin=sim_to_real_gate_margin if profile != "none" else 0.0,
                     weights_path=sim_to_real_weights_path,
+                    min_height_m=sim_to_real_min_height_m,
+                    max_tilt_deg=sim_to_real_max_tilt_deg,
+                    takeoff_grace_s=sim_to_real_takeoff_grace_s,
+                    motor_free_fraction=sim_to_real_motor_free_fraction,
+                    motor_penalty=sim_to_real_motor_penalty,
                 ),
                 multi_reward=competition if stage == "multi" else None,
                 multi_downwash=stage == "multi" and multi_downwash,
