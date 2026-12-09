@@ -171,8 +171,9 @@ limits and network; actor, critic and normalization are restored with a fresh op
 Use a new run name for each comparison group.
 
 The local default residual is selected model **A** (256 hidden units, two layers,
-epoch 96). The first 20 control steps update its LSTM without applying correction;
-each episode then uses a fixed random gain from 0.9–1.1. Residual finetuning samples
+epoch 96). The first 20 control steps update its LSTM while linearly ramping the
+residual weight from 0.05 to 1.0; later steps keep weight 1.0. Each episode also uses
+a fixed random gain from 0.9–1.1. Residual finetuning samples
 the full Multi launch square, x=[0.37, 0.63], y=[-1.13, -0.87] m, preserving height
 and attitude sampling. Continue raw policies directly on the current 23-pass track;
 no separate raw course-adaptation stage is required. Existing std reset is retained.

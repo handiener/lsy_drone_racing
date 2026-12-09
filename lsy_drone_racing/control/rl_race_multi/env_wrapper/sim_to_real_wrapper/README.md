@@ -37,16 +37,19 @@ Both independent stacks now ship a local copy of selected model **A** at
 outputs. See [weights/README.md](weights/README.md) for the checksum and provenance.
 
 At each environment/drone reset, recurrent memory and the control-step counter reset.
-The first **20 control steps (0.4 s at 50 Hz)** run the LSTM and update its memory,
-but apply zero learned correction. Normal commands and Crazyflow physics continue.
-Starting with step 21, the learned correction is applied. This gives empty recurrent
-memory causal flight context; it is not an input delay. There is no additional ramp.
+During the first **20 control steps (0.4 s at 50 Hz)**, the LSTM updates its memory
+normally and the applied residual ramps in linearly: **0.05, 0.10, ..., 0.95, 1.00**.
+The first control step is index 0 and uses 0.05; the twentieth uses 1.0, and later
+steps remain at 1.0. The ramp multiplies the bounded, episode-gain-scaled correction
+(after output clipping), so even a saturated NN output starts gently. This lets
+causal context build without a hard zero-to-full switch. Commands execute normally;
+this is not an input delay. Each reset restarts that episode's ramp independently.
 
 Each drone samples one scalar gain from **Uniform(0.9, 1.1)** on reset and holds it for
 the entire episode. That same scalar multiplies all six residual components before
 output clipping. It never rescales the control command. The existing independent
 **20% nominal episodes** still apply zero correction throughout. Memory continues to
-update in both warmup and nominal episodes; a partial reset leaves other episodes'
+update throughout the ramp and in nominal episodes; a partial reset leaves other episodes'
 memory, counters and gains unchanged.
 
 Residual-mode ground starts use XY offsets uniformly sampled from **[-0.13, 0.13] m**
@@ -61,12 +64,13 @@ The CLI settings in both stacks are:
 
 | Setting | Default |
 | --- | ---: |
-| `--sim_to_real_warmup_steps` | `20` |
+| `--sim_to_real_warmup_steps` (linear ramp length) | `20` |
 | `--sim_to_real_gain_min` | `0.9` |
 | `--sim_to_real_gain_max` | `1.1` |
 | `--sim_to_real_start_xy_half_width_m` | `0.13` |
 
-For fixed-mean diagnostics, set warmup to `0` and both gain bounds to `1.0`.
+For fixed-mean diagnostics, set `--sim_to_real_warmup_steps=0` (full correction
+from the first control step) and both gain bounds to `1.0`.
 Set the start half-width to `None` to use the TOML's original sampling.
 These are PPO/runtime settings; they do not change residual fitting targets or the
 training dataset. Command/observation delay defaults remain zero.

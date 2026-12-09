@@ -34,7 +34,7 @@ sim_to_real_max_tilt_deg: 80.0
 sim_to_real_takeoff_grace_s: 1.0
 sim_to_real_motor_free_fraction: 0.80
 sim_to_real_motor_penalty: 0.05
-# Selected A residual: causal warmup, episode-fixed gain and full shared start square.
+# Selected A residual: 20-step linear ramp, episode-fixed gain and full shared start square.
 sim_to_real_warmup_steps: 20
 sim_to_real_gain_min: 0.9
 sim_to_real_gain_max: 1.1

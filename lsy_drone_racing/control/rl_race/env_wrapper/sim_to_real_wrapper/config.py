@@ -64,7 +64,7 @@ class SimToRealConfig:
     takeoff_grace_s: float = 1.0
     motor_free_fraction: float = 0.80
     motor_penalty: float = 0.05
-    warmup_steps: int = 20
+    warmup_steps: int = 20  # 50 Hz linear ramp: 1/N to 1; zero disables the ramp.
     gain_range: tuple[float, float] = (0.9, 1.1)
     start_xy_half_width_m: float | None = 0.13
 

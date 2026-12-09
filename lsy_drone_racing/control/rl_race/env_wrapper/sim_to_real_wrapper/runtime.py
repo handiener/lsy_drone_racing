@@ -84,11 +84,14 @@ def install(
             )
             memory, correction = model.predict(parameters, mean, scale, x, (p.h, p.c))
             correction = jnp.clip(correction * p.gain[..., None], -limits, limits)
-            # Empty recurrent memory is not a measured flight history. Infer at
-            # every 50 Hz tick during the first 20 steps (0.4 s), but apply no
-            # learned wrench until that causal context has accumulated. Commands
-            # still reach the original controller normally; this is not IO delay.
-            active = p.enabled & (ac.staged_cmd[..., 3] > 0) & (p.control_steps >= warmup_steps)
+            # Empty recurrent memory has little causal context. Infer normally,
+            # but blend in the bounded correction over the first 20 control ticks:
+            # step 1 (index 0) uses 0.05, step 20 uses 1.0, then hold at 1.0.
+            # This avoids a hard zero-to-full switch; it is not an input delay.
+            # Scale AFTER clipping so startup also softens a saturated NN output.
+            ramp = jnp.minimum((p.control_steps + 1) / max(warmup_steps, 1), 1.0)
+            correction = correction * ramp[..., None]
+            active = p.enabled & (ac.staged_cmd[..., 3] > 0)
             correction = jnp.where(active[..., None], correction, 0.0)
             memory = model.select_memory(memory, (p.h, p.c), capture)
             return memory, jnp.where(capture[..., None], correction, p.residual)

@@ -55,8 +55,9 @@ def test_invalid_rollout_options_fail_early(backend: Any, options: dict):
         backend.config.SimToRealConfig("residual", **options)
 
 
-def test_twenty_steps_build_memory_before_applying_the_same_gain_to_all_components(backend: Any):
-    kwargs = dict(
+@pytest.mark.parametrize("warmup_steps", [0, 20])
+def test_residual_ramps_at_50hz_and_holds_during_physics_substeps(backend: Any, warmup_steps: int):
+    sim = Sim(
         n_worlds=2,
         n_drones=1,
         dynamics="first_principles",
@@ -67,12 +68,14 @@ def test_twenty_steps_build_memory_before_applying_the_same_gain_to_all_componen
         attitude_freq=500,
         device="cpu",
     )
-    base, sim = Sim(**kwargs), Sim(**kwargs)
     try:
         cfg = backend.model.ModelConfig(8)
         parameters = backend.model.initialize(cfg, jax.random.PRNGKey(1))
         bias = jnp.array([1.0, -0.5, 0.2, 3.0, -2.0, 1.0])
         parameters["head_bias"] = bias
+        # Small bounds exercise ramping of a saturated correction, as well as
+        # the gain shared by all six acceleration components.
+        limits = jnp.array([0.8, 0.8, 0.3, 2.0, 3.0, 2.0])
         backend.runtime.install(
             sim,
             parameters,
@@ -80,47 +83,67 @@ def test_twenty_steps_build_memory_before_applying_the_same_gain_to_all_componen
             jnp.ones(20),
             cfg,
             0.0,
-            jnp.array([50.0] * 3 + [1500.0] * 3),
-            warmup_steps=20,
+            limits,
+            warmup_steps=warmup_steps,
         )
-
-        def flying(sd: Any) -> Any:
-            return sd.replace(
-                states=sd.states.replace(
-                    pos=jnp.broadcast_to(jnp.array([0.0, 0.0, 1.0]), sd.states.pos.shape),
-                    rotor_vel=jnp.full_like(sd.states.rotor_vel, 14500.0),
-                )
-            )
-
-        a, b = flying(base.data), flying(sim.data)
         gain = jnp.array([[0.9], [1.1]])
-        b = b.replace(
+        sd = sim.data.replace(
+            states=sim.data.states.replace(
+                pos=jnp.broadcast_to(jnp.array([0.0, 0.0, 1.0]), (2, 1, 3)),
+                rotor_vel=jnp.full_like(sim.data.states.rotor_vel, 14500.0),
+            ),
             plugins={
-                **b.plugins,
-                backend.runtime.PLUGIN: b.plugins[backend.runtime.PLUGIN].replace(gain=gain),
-            }
+                **sim.data.plugins,
+                backend.runtime.PLUGIN: sim.data.plugins[backend.runtime.PLUGIN].replace(gain=gain),
+            },
         )
         command = jnp.broadcast_to(jnp.array([0.1, -0.05, 0.2, 0.48]), (2, 1, 4))
-        step_a = jax.jit(base.build_step_fn(), static_argnums=1)
-        step_b = jax.jit(sim.build_step_fn(), static_argnums=1)
-        a = step_a(attitude_control(a, command), 200)
-        b = step_b(attitude_control(b, command), 200)
-        state = b.plugins[backend.runtime.PLUGIN]
-        np.testing.assert_array_equal(state.control_steps, 20)
-        np.testing.assert_array_equal(state.residual, 0)
+        physical_step = sim.build_step_fn()
+
+        @jax.jit
+        def run(sd: Any) -> Any:
+            def advance(sd: Any, _: Any) -> Any:
+                sd = physical_step(attitude_control(sd, command), 1)
+                state = sd.plugins[backend.runtime.PLUGIN]
+                return sd, (state.control_steps, state.residual)
+
+            return jax.lax.scan(advance, sd, None, length=220)
+
+        sd, (counts, corrections) = run(sd)
+        full = np.asarray(jnp.clip(gain[..., None] * bias, -limits, limits))
+        # Every 50 Hz control interval spans exactly ten 500 Hz physical steps.
+        expected_counts = np.repeat(np.arange(1, 23), 10)
+        factors = np.minimum(expected_counts / max(warmup_steps, 1), 1.0)
+        np.testing.assert_array_equal(np.asarray(counts)[:, 0, 0], expected_counts)
+        np.testing.assert_allclose(corrections, factors[:, None, None, None] * full, atol=1e-6)
+        state = sd.plugins[backend.runtime.PLUGIN]
         assert np.any(np.asarray(state.h) != 0)
-        for name in ("pos", "vel", "quat", "ang_vel", "rotor_vel"):
-            np.testing.assert_allclose(getattr(a.states, name), getattr(b.states, name), atol=2e-6)
-        b = step_b(attitude_control(b, command), 1)
-        state = b.plugins[backend.runtime.PLUGIN]
-        np.testing.assert_array_equal(state.control_steps, 21)
-        np.testing.assert_allclose(state.residual, gain[..., None] * bias, atol=1e-6)
-        # Physics substeps hold the correction and do not advance recurrent time.
-        held = step_b(b, 4).plugins[backend.runtime.PLUGIN]
-        np.testing.assert_array_equal(held.control_steps, 21)
-        np.testing.assert_array_equal(held.residual, state.residual)
+        np.testing.assert_array_equal(state.gain, gain)
+
+        # Restart one episode only. Its next step returns to 5%, while the
+        # uninterrupted world's correction stays at full strength.
+        state = state.replace(control_steps=state.control_steps.at[0].set(0))
+        sd = sd.replace(plugins={**sd.plugins, backend.runtime.PLUGIN: state})
+        step = jax.jit(physical_step, static_argnums=1)
+        sd = step(attitude_control(sd, command), 10)
+        restarted = sd.plugins[backend.runtime.PLUGIN]
+        np.testing.assert_allclose(
+            restarted.residual[0], full[0] * (0.05 if warmup_steps else 1.0), atol=1e-6
+        )
+        np.testing.assert_allclose(restarted.residual[1], full[1], atol=1e-6)
+        np.testing.assert_array_equal(restarted.control_steps[:, 0], [1, 23])
+
+        # Nominal episodes and zero-thrust commands still suppress correction.
+        sd = sd.replace(
+            plugins={
+                **sd.plugins,
+                backend.runtime.PLUGIN: restarted.replace(enabled=jnp.array([[False], [True]])),
+            }
+        )
+        stopped = command.at[1, 0, 3].set(0)
+        sd = step(attitude_control(sd, stopped), 10)
+        np.testing.assert_array_equal(sd.plugins[backend.runtime.PLUGIN].residual, 0)
     finally:
-        base.close()
         sim.close()
 
 
