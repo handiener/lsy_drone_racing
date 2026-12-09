@@ -108,6 +108,10 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["sim_to_real_nominal_decay_fraction"] == 0.0
     assert options["sim_to_real_nominal_final_prob"] == 0.2
     assert options["sim_to_real_inference_delay_ms"] is None  # runtime defaults to zero
+    assert options["sim_to_real_warmup_steps"] == 20
+    assert options["sim_to_real_gain_min"] == 0.9
+    assert options["sim_to_real_gain_max"] == 1.1
+    assert options["sim_to_real_start_xy_half_width_m"] == 0.13
     assert options["sim_to_real_min_height_m"] == 0.1
     assert options["sim_to_real_max_tilt_deg"] == rule_options.get("sim_to_real_max_tilt_deg", 80)
     assert options["sim_to_real_motor_free_fraction"] == rule_options.get(

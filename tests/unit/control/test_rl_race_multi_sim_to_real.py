@@ -73,7 +73,11 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["sim_to_real_nominal_decay_fraction"] == 0.0
     assert options["sim_to_real_nominal_final_prob"] == 0.2
     assert options["multi_sim_to_real_nominal_prob"] == 0.2
-    assert options["sim_to_real_inference_delay_ms"] is None  # inherit the residual checkpoint IO
+    assert options["sim_to_real_inference_delay_ms"] is None  # runtime defaults to zero
+    assert options["sim_to_real_warmup_steps"] == 20
+    assert options["sim_to_real_gain_min"] == 0.9
+    assert options["sim_to_real_gain_max"] == 1.1
+    assert options["sim_to_real_start_xy_half_width_m"] == 0.13
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["sim_to_real_gate_margin"] == 0.015

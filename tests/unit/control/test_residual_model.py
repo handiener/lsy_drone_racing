@@ -114,7 +114,14 @@ def test_fitting_and_runtime_apply_the_same_body_acceleration() -> None:
     correction = jnp.array([1.0, -0.7, 0.4, 4.0, -3.0, 2.0])
     p["head_bias"] = correction
     runtime.install(
-        sim, p, jnp.zeros(20), jnp.ones(20), cfg, 0.0, jnp.array([50.0] * 3 + [1500.0] * 3)
+        sim,
+        p,
+        jnp.zeros(20),
+        jnp.ones(20),
+        cfg,
+        0.0,
+        jnp.array([50.0] * 3 + [1500.0] * 3),
+        warmup_steps=0,  # Isolate the learned mean from PPO rollout startup handling.
     )
     u = jnp.array([0.1, -0.05, 0.2, 0.48])
     a = flying(physics.sim.data)
@@ -256,7 +263,11 @@ def test_partial_reset_clears_only_corresponding_residual_memory(
     assert "drone_mass" not in env._core.settings.randomizations
     np.testing.assert_array_equal(sd.params.mass, env._core.sim.default_data.params.mass)
     p = sd.plugins[runtime.PLUGIN]
-    p = p.replace(h=jnp.ones_like(p.h), c=jnp.full_like(p.c, 2.0))
+    p = p.replace(
+        h=jnp.ones_like(p.h),
+        c=jnp.full_like(p.c, 2.0),
+        control_steps=jnp.full_like(p.control_steps, 17),
+    )
     data = state.pipeline_state.replace(
         sim_data=sd.replace(plugins={**sd.plugins, runtime.PLUGIN: p})
     )
@@ -276,6 +287,12 @@ def test_partial_reset_clears_only_corresponding_residual_memory(
     np.testing.assert_array_equal(out.c[0], 0)
     np.testing.assert_array_equal(out.h[1], 1)
     np.testing.assert_array_equal(out.c[1], 2)
+    np.testing.assert_array_equal(out.control_steps[0], 0)
+    np.testing.assert_array_equal(out.control_steps[1], 17)
+    np.testing.assert_array_equal(out.gain[1], p.gain[1])
+    np.testing.assert_array_equal(
+        updated["residual_gain"][1], state.info["sim_to_real"]["residual_gain"][1]
+    )
     env._core.close()
 
 

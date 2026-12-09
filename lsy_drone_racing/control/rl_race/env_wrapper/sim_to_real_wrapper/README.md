@@ -29,6 +29,53 @@ COM, inertia, torque-noise and wake terms are archived rather than composed with
 new residual. Optional multi-drone downwash is off by default. A single-drone residual
 cannot identify interactions with a second drone.
 
+## Selected model A and episode setup
+
+Both independent stacks now ship a local copy of selected model **A** at
+`weights/residual.npz`: run `evg0kgo8_h256_l2_grow1to25_lr1e4`, best epoch 96,
+256 hidden units, two LSTM layers. Other sweep candidates are left in the sweep
+outputs. See [weights/README.md](weights/README.md) for the checksum and provenance.
+
+At each environment/drone reset, recurrent memory and the control-step counter reset.
+The first **20 control steps (0.4 s at 50 Hz)** run the LSTM and update its memory,
+but apply zero learned correction. Normal commands and Crazyflow physics continue.
+Starting with step 21, the learned correction is applied. This gives empty recurrent
+memory causal flight context; it is not an input delay. There is no additional ramp.
+
+Each drone samples one scalar gain from **Uniform(0.9, 1.1)** on reset and holds it for
+the entire episode. That same scalar multiplies all six residual components before
+output clipping. It never rescales the control command. The existing independent
+**20% nominal episodes** still apply zero correction throughout. Memory continues to
+update in both warmup and nominal episodes; a partial reset leaves other episodes'
+memory, counters and gains unchanged.
+
+Residual-mode ground starts use XY offsets uniformly sampled from **[-0.13, 0.13] m**
+around the configured start. For the current Solo and Multi start `(0.5, -1.0)`, this
+covers the same full square: **x=[0.37, 0.63], y=[-1.13, -0.87] m**. The square covers
+both drones' possible start positions; Solo does not impose Multi's pair-separation
+conditioning. Existing height/attitude sampling is preserved. This wrapper override
+also applies to the nominal episodes within residual training. Raw `none` training,
+legacy profiles and the source TOMLs keep their original sampling.
+
+The CLI settings in both stacks are:
+
+| Setting | Default |
+| --- | ---: |
+| `--sim_to_real_warmup_steps` | `20` |
+| `--sim_to_real_gain_min` | `0.9` |
+| `--sim_to_real_gain_max` | `1.1` |
+| `--sim_to_real_start_xy_half_width_m` | `0.13` |
+
+For fixed-mean diagnostics, set warmup to `0` and both gain bounds to `1.0`.
+Set the start half-width to `None` to use the TOML's original sampling.
+These are PPO/runtime settings; they do not change residual fitting targets or the
+training dataset. Command/observation delay defaults remain zero.
+
+Finetuning continues directly from the selected raw policy on the current **23-pass**
+course (last gate `-2`) with the existing policy-std reset. No intervening nominal/raw
+course-adaptation training stage is introduced. Existing three-profile sequencing
+and budgets are retained; all profiles use A and the above episode setup by default.
+
 ## Batched inference and PPO cost
 
 NPZ is only the on-disk checkpoint format. A vectorized wrapper loads its local file
@@ -399,8 +446,9 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.env_wrapper.sim_to_re
   --output lsy_drone_racing/control/rl_race/env_wrapper/sim_to_real_wrapper/weights/residual.npz
 ```
 
-There are currently **no trained weights**. `weights/STATUS` records that state. Enabling
-`residual` requires a valid trained `.npz`; missing/untrained weights raise an error.
+Selected trained model **A** is installed in this module's `weights/residual.npz`.
+`weights/STATUS` and [weights/README.md](weights/README.md) record its provenance.
+Enabling `residual` requires a valid trained `.npz`; missing/untrained weights raise an error.
 There is no silent fallback to randomly initialized or zero residual weights.
 The NPZ includes parameters, normalization, model schema, command units, IO metadata and
 fitting provenance. After fitting in single, copy that NPZ into the multi stack's

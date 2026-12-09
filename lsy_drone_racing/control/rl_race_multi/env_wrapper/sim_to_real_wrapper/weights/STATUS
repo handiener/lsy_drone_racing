@@ -1,3 +1,5 @@
-UNTRAINED
-No residual weights have been fitted or installed.
-Training is explicit; PPO residual mode requires a trained residual.npz checkpoint.
+TRAINED_SELECTED_A
+Sweep us3tgsy9; run evg0kgo8; epoch 96 (best validation checkpoint).
+LSTM hidden_size=256, num_layers=2; grow horizon 1 to 25; learning_rate=0.0001.
+SHA256 40a35f98f2ffd92d397b6b2c062ad8f537c99817384342aad26c021b4aed9d20
+This is a local independent copy. No cross-stack path is required.

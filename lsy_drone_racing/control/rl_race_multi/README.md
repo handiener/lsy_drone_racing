@@ -179,6 +179,13 @@ overrides remain available. Actor and critic are restored; optimizer and recurre
 Each child saves numbered checkpoints, final mixed/nominal/perturbed evaluation
 reports and an `exported/` actor.
 
+The local default residual is selected model **A** (256 hidden units, two layers,
+epoch 96). The first 20 control steps update its LSTM without applying correction;
+each episode then uses a fixed random gain from 0.9–1.1. Residual finetuning samples
+the full Multi launch square, x=[0.37, 0.63], y=[-1.13, -0.87] m, preserving height
+and attitude sampling. Continue raw policies directly on the current 23-pass track;
+no separate raw course-adaptation stage is required. Existing std reset is retained.
+
 The finetune entrypoint now runs `aggressive → default → conservative`, each starting
 from the same frozen source and residual. Actual-tilt thresholds are 90/80/70 degrees,
 motor weights 0/0.05/0.10, and time costs source/half-source/zero; discount and

@@ -113,6 +113,12 @@ def run_profiles(
             takeoff_grace_s=options.get("sim_to_real_takeoff_grace_s", 1),
             motor_free_fraction=options.get("sim_to_real_motor_free_fraction", 0.8),
             motor_penalty=options.get("sim_to_real_motor_penalty", 0.05),
+            warmup_steps=options.get("sim_to_real_warmup_steps", 20),
+            gain_range=(
+                options.get("sim_to_real_gain_min", 0.9),
+                options.get("sim_to_real_gain_max", 1.1),
+            ),
+            start_xy_half_width_m=options.get("sim_to_real_start_xy_half_width_m", 0.13),
         )
         child_name = f"{name}_{selected}"
         options.update(

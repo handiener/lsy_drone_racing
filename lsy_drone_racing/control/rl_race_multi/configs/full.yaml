@@ -34,6 +34,11 @@ sim_to_real_max_tilt_deg: 80.0
 sim_to_real_takeoff_grace_s: 1.0
 sim_to_real_motor_free_fraction: 0.80
 sim_to_real_motor_penalty: 0.05
+# Selected A residual: causal warmup, episode-fixed gain and full shared start square.
+sim_to_real_warmup_steps: 20
+sim_to_real_gain_min: 0.9
+sim_to_real_gain_max: 1.1
+sim_to_real_start_xy_half_width_m: 0.13
 opponent_input_ramp_iterations: 512
 # Reset learner exploration once on Multi entry; Solo and frozen opponents are unaffected.
 multi_initial_std: 0.25

@@ -119,6 +119,10 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         sim_to_real_takeoff_grace_s=1.0,
         sim_to_real_motor_free_fraction=0.80,
         sim_to_real_motor_penalty=0.05,
+        sim_to_real_warmup_steps=20,
+        sim_to_real_gain_min=0.9,
+        sim_to_real_gain_max=1.1,
+        sim_to_real_start_xy_half_width_m=0.13,
         solo_config=str(SOLO_DEFAULT_CONFIG),
         multi_config=str(MULTI_DEFAULT_CONFIG),
         intermediate_eval=False,
@@ -295,6 +299,10 @@ def _train(
     sim_to_real_takeoff_grace_s: float = 1.0,
     sim_to_real_motor_free_fraction: float = 0.80,
     sim_to_real_motor_penalty: float = 0.05,
+    sim_to_real_warmup_steps: int = 20,
+    sim_to_real_gain_min: float = 0.9,
+    sim_to_real_gain_max: float = 1.1,
+    sim_to_real_start_xy_half_width_m: float | None = 0.13,
     upload_checkpoint: bool = True,
 ) -> str:
     """Train the selected curriculum stages; unmet success gates never silently advance.
@@ -326,6 +334,9 @@ def _train(
         takeoff_grace_s=sim_to_real_takeoff_grace_s,
         motor_free_fraction=sim_to_real_motor_free_fraction,
         motor_penalty=sim_to_real_motor_penalty,
+        warmup_steps=sim_to_real_warmup_steps,
+        gain_range=(sim_to_real_gain_min, sim_to_real_gain_max),
+        start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
     )
     multi_profile = SimToRealConfig(
         multi_sim_to_real,
@@ -338,6 +349,9 @@ def _train(
         takeoff_grace_s=sim_to_real_takeoff_grace_s,
         motor_free_fraction=sim_to_real_motor_free_fraction,
         motor_penalty=sim_to_real_motor_penalty,
+        warmup_steps=sim_to_real_warmup_steps,
+        gain_range=(sim_to_real_gain_min, sim_to_real_gain_max),
+        start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
     )
     sim_to_real_nominal_prob = solo_profile.nominal_prob
     sim_to_real_nominal_final_prob = solo_profile.nominal_final_prob
@@ -559,6 +573,9 @@ def _train(
                     takeoff_grace_s=sim_to_real_takeoff_grace_s,
                     motor_free_fraction=sim_to_real_motor_free_fraction,
                     motor_penalty=sim_to_real_motor_penalty,
+                    warmup_steps=sim_to_real_warmup_steps,
+                    gain_range=(sim_to_real_gain_min, sim_to_real_gain_max),
+                    start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
                 ),
                 multi_reward=competition if stage == "multi" else None,
                 multi_downwash=stage == "multi" and multi_downwash,

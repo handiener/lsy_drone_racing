@@ -53,6 +53,10 @@ def run(
     sim_to_real_takeoff_grace_s: float = 1.0,
     sim_to_real_motor_free_fraction: float = 0.80,
     sim_to_real_motor_penalty: float = 0.05,
+    sim_to_real_warmup_steps: int = 20,
+    sim_to_real_gain_min: float = 0.9,
+    sim_to_real_gain_max: float = 1.1,
+    sim_to_real_start_xy_half_width_m: float | None = 0.13,
     race_ang_vel: float | None = None,
     profiles: str = "all",
     dry_run: bool = False,
@@ -86,6 +90,9 @@ def run(
         takeoff_grace_s=sim_to_real_takeoff_grace_s,
         motor_free_fraction=sim_to_real_motor_free_fraction,
         motor_penalty=sim_to_real_motor_penalty,
+        warmup_steps=sim_to_real_warmup_steps,
+        gain_range=(sim_to_real_gain_min, sim_to_real_gain_max),
+        start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
     )
     if sim_to_real == "none":
         raise ValueError("Fine-tuning needs a non-nominal sim-to-real preset")
@@ -195,6 +202,10 @@ def run(
         sim_to_real_takeoff_grace_s=sim_to_real_takeoff_grace_s,
         sim_to_real_motor_free_fraction=sim_to_real_motor_free_fraction,
         sim_to_real_motor_penalty=sim_to_real_motor_penalty,
+        sim_to_real_warmup_steps=sim_to_real_warmup_steps,
+        sim_to_real_gain_min=sim_to_real_gain_min,
+        sim_to_real_gain_max=sim_to_real_gain_max,
+        sim_to_real_start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
         num_envs=num_envs,
         batch_size=batch_size,
         num_minibatches=num_minibatches,

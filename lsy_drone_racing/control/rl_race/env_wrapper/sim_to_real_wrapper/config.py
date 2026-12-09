@@ -21,6 +21,21 @@ def environment_options(profile: Any, env: Any) -> dict:
             for key, value in (randomizations or {}).items()
             if key not in ("drone_mass", "drone_inertia")
         }
+        if profile.start_xy_half_width_m is not None:
+            position = randomizations.get("drone_pos", {})
+            if position.get("fn", "uniform") != "uniform":
+                raise ValueError("Residual start coverage requires uniform drone_pos sampling")
+            kwargs = dict(position.get("kwargs", {}))
+            low = list(kwargs.get("minval", (0.0, 0.0, 0.0)))
+            high = list(kwargs.get("maxval", (0.0, 0.0, 0.02)))
+            # Share the Multi start square without changing the official TOML or
+            # its height/attitude distribution. Copy containers so raw training
+            # and later environment instances do not inherit this override.
+            low[:2] = [-profile.start_xy_half_width_m] * 2
+            high[:2] = [profile.start_xy_half_width_m] * 2
+            randomizations["drone_pos"] = dict(
+                fn="uniform", kwargs={**kwargs, "minval": low, "maxval": high}
+            )
     return dict(disturbances=disturbances, randomizations=randomizations)
 
 
@@ -49,6 +64,9 @@ class SimToRealConfig:
     takeoff_grace_s: float = 1.0
     motor_free_fraction: float = 0.80
     motor_penalty: float = 0.05
+    warmup_steps: int = 20
+    gain_range: tuple[float, float] = (0.9, 1.1)
+    start_xy_half_width_m: float | None = 0.13
 
     def __post_init__(self) -> None:
         """Reject inconsistent clocks, shapes, limits, and backend settings."""
@@ -68,6 +86,23 @@ class SimToRealConfig:
             raise ValueError("Nominal probabilities must be in [0, 1]")
         if not isinstance(self.nominal_decay_steps, int) or self.nominal_decay_steps < 0:
             raise ValueError("nominal_decay_steps must be a nonnegative integer")
+        if (
+            not isinstance(self.warmup_steps, int)
+            or isinstance(self.warmup_steps, bool)
+            or self.warmup_steps < 0
+        ):
+            raise ValueError("warmup_steps must be a nonnegative integer")
+        if (
+            not isinstance(self.gain_range, (tuple, list))
+            or len(self.gain_range) != 2
+            or any(not isfinite(v) or v < 0 for v in self.gain_range)
+            or self.gain_range[0] > self.gain_range[1]
+        ):
+            raise ValueError("gain_range must contain finite ordered nonnegative bounds")
+        if self.start_xy_half_width_m is not None and (
+            not isfinite(self.start_xy_half_width_m) or self.start_xy_half_width_m < 0
+        ):
+            raise ValueError("start_xy_half_width_m must be finite and nonnegative or None")
         for name in (
             "inference_delay_ms",
             "observation_delay_ms",

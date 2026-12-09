@@ -202,6 +202,10 @@ def train(
     sim_to_real_takeoff_grace_s: float = 1.0,
     sim_to_real_motor_free_fraction: float = 0.80,
     sim_to_real_motor_penalty: float = 0.05,
+    sim_to_real_warmup_steps: int = 20,
+    sim_to_real_gain_min: float = 0.9,
+    sim_to_real_gain_max: float = 1.1,
+    sim_to_real_start_xy_half_width_m: float | None = 0.13,
     race_ang_vel: float | None = None,
     track_config: str | None = None,
     upload_checkpoint: bool = True,
@@ -222,6 +226,9 @@ def train(
         takeoff_grace_s=sim_to_real_takeoff_grace_s,
         motor_free_fraction=sim_to_real_motor_free_fraction,
         motor_penalty=sim_to_real_motor_penalty,
+        warmup_steps=sim_to_real_warmup_steps,
+        gain_range=(sim_to_real_gain_min, sim_to_real_gain_max),
+        start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
     )
     sim_to_real_nominal_prob = s2r_config.nominal_prob
     sim_to_real_nominal_final_prob = s2r_config.nominal_final_prob

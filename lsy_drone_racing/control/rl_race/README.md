@@ -170,6 +170,13 @@ the final race/anneal stage. Each continuation keeps that model's reference, rew
 limits and network; actor, critic and normalization are restored with a fresh optimizer.
 Use a new run name for each comparison group.
 
+The local default residual is selected model **A** (256 hidden units, two layers,
+epoch 96). The first 20 control steps update its LSTM without applying correction;
+each episode then uses a fixed random gain from 0.9–1.1. Residual finetuning samples
+the full Multi launch square, x=[0.37, 0.63], y=[-1.13, -0.87] m, preserving height
+and attitude sampling. Continue raw policies directly on the current 23-pass track;
+no separate raw course-adaptation stage is required. Existing std reset is retained.
+
 Finetuning now runs `aggressive`, `default`, and `conservative` sequentially from the
 same frozen source/residual snapshots. The middle `default` halves the source time
 cost; the three actual-tilt thresholds are 90/80/70 degrees and motor weights are

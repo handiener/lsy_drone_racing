@@ -24,6 +24,8 @@ class ResidualState:
     c: object = field(metadata={CORE_NDIM_KEY: 2})
     residual: object = field(metadata={CORE_NDIM_KEY: 1})
     enabled: object = field(metadata={CORE_NDIM_KEY: 0})
+    control_steps: object = field(metadata={CORE_NDIM_KEY: 0})
+    gain: object = field(metadata={CORE_NDIM_KEY: 0})
     queue: object = field(metadata={CORE_NDIM_KEY: 2})
     due: object = field(metadata={CORE_NDIM_KEY: 1})
     applied: object = field(metadata={CORE_NDIM_KEY: 1})
@@ -39,6 +41,8 @@ def install(
     network_config: Any,
     inference_delay_ms: Any,
     limits: Any,
+    *,
+    warmup_steps: int = 20,
 ) -> Any:
     """Retain every upstream stage, adding/removing a wrench around original integration."""
     if sim.data.core.freq != 500:
@@ -55,6 +59,8 @@ def install(
             c=c,
             residual=jnp.zeros((*shape, 6)),
             enabled=jnp.ones(shape, bool),
+            control_steps=jnp.zeros(shape, jnp.int32),
+            gain=jnp.ones(shape),
             queue=jnp.zeros((*shape, 2, 4)),
             due=jnp.full((*shape, 2), -100, jnp.int32),
             applied=jnp.zeros((*shape, 4)),
@@ -77,8 +83,12 @@ def install(
                 sd.states.pos, sd.states.quat, sd.states.vel, sd.states.ang_vel, ac.staged_cmd
             )
             memory, correction = model.predict(parameters, mean, scale, x, (p.h, p.c))
-            correction = jnp.clip(correction, -limits, limits)
-            active = p.enabled & (ac.staged_cmd[..., 3] > 0)
+            correction = jnp.clip(correction * p.gain[..., None], -limits, limits)
+            # Empty recurrent memory is not a measured flight history. Infer at
+            # every 50 Hz tick during the first 20 steps (0.4 s), but apply no
+            # learned wrench until that causal context has accumulated. Commands
+            # still reach the original controller normally; this is not IO delay.
+            active = p.enabled & (ac.staged_cmd[..., 3] > 0) & (p.control_steps >= warmup_steps)
             correction = jnp.where(active[..., None], correction, 0.0)
             memory = model.select_memory(memory, (p.h, p.c), capture)
             return memory, jnp.where(capture[..., None], correction, p.residual)
@@ -97,7 +107,15 @@ def install(
         index = jnp.argmax(jnp.where(eligible, due, -100000), -1)
         selected = jnp.take_along_axis(queue, index[..., None, None], -2)[..., 0, :]
         applied = jnp.where(jnp.any(eligible, -1)[..., None], selected, p.applied)
-        p = p.replace(h=h, c=c, residual=correction, queue=queue, due=due, applied=applied)
+        p = p.replace(
+            h=h,
+            c=c,
+            residual=correction,
+            queue=queue,
+            due=due,
+            applied=applied,
+            control_steps=p.control_steps + capture.astype(jnp.int32),
+        )
         return sd.replace(
             plugins=dict(sd.plugins, **{PLUGIN: p}),
             controls=sd.controls.replace(attitude=ac.replace(staged_cmd=applied)),
@@ -167,7 +185,16 @@ class ResidualWrapper:
             [config.linear_acceleration_limit] * 3 + [config.angular_acceleration_limit] * 3
         )
         core.sim.data = core.data.sim_data
-        install(core.sim, parameters, mean, scale, network, self.delay_ms, limits)
+        install(
+            core.sim,
+            parameters,
+            mean,
+            scale,
+            network,
+            self.delay_ms,
+            limits,
+            warmup_steps=self.config.warmup_steps,
+        )
         rules.install(core.sim, self.config)
         core.data = core.data.replace(sim_data=core.sim.data)
         core._reset = core.build_reset_fn()
@@ -195,12 +222,21 @@ class ResidualWrapper:
         margin = jax.random.uniform(jax.random.fold_in(key, 1), (*shape, 3)) * maximum
         if old is not None:
             margin = jnp.where(mask[..., None], margin, old["margin"])
+        # One scalar for all six correction components, independent per world /
+        # drone. Hold it for the entire episode: resampling every control step
+        # would introduce artificial high-frequency dynamics noise.
+        gain = jax.random.uniform(
+            jax.random.fold_in(key, 2), shape, minval=cfg.gain_range[0], maxval=cfg.gain_range[1]
+        )
+        if old is not None:
+            gain = jnp.where(mask, gain, old["residual_gain"])
         result = dict(
             enabled=enabled,
             curriculum_steps=clock,
             nominal_probability=probability,
             margin=margin,
             reset_mask=mask,
+            residual_gain=gain,
             inference_ticks=jnp.full(shape, int(round(self.delay_ms / 2)), jnp.int32),
             tau=jnp.full(shape, cfg.rate_filter_tau_ms / 1000),
         )
@@ -252,6 +288,8 @@ class ResidualWrapper:
             c=reset(p.c),
             residual=reset(p.residual),
             enabled=enabled,
+            control_steps=jnp.where(mask, 0, p.control_steps),
+            gain=state["residual_gain"][:, None] if self.single else state["residual_gain"],
             queue=reset(p.queue),
             due=jnp.where(mask[..., None], -100, p.due),
             applied=reset(p.applied),
