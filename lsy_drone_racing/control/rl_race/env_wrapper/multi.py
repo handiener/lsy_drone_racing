@@ -12,7 +12,8 @@ ones (no path starts); worlds whose drones start closer than ``min_start_distanc
 again, and ``swap_starts`` swaps the two drones' starts in half of the worlds.
 
 Arena bounds, the 5 cm crash margin and the thrust curve apply to both drones; with the thrust
-curve every drone gets its own pack per episode.
+curve every drone gets its own pack per episode. ``max_speed`` > 0 disables the learner (a crash)
+whenever it flies faster, to train deliberately slower opponents.
 """
 
 from __future__ import annotations
@@ -74,6 +75,7 @@ class MultiEnvConfig(EnvConfig):
     multi_reward: rewards.MultiRewardConfig = field(default_factory=rewards.MultiRewardConfig)
     min_start_distance: float = 0.22  # m, horizontal; the cf21B frame diagonal is about 0.2 m
     swap_starts: bool = True
+    max_speed: float = 0.0  # m/s; > 0: the learner is disabled (a crash) when it flies faster
 
 
 class MultiRaceEnv(Env):
@@ -350,6 +352,7 @@ class MultiRaceEnv(Env):
         pair_mask = masks[:, LEARNER] & masks[:, OPPONENT]
         gate_ids, obstacle_ids = core.mocap_ids
         bounds, grace = self._bounds, self.cfg.floor_grace_s * self.freq
+        max_speed = self.cfg.max_speed
 
         @jax.jit
         def physics(data: Any, commands: Array) -> tuple[Any, Array]:
@@ -370,6 +373,10 @@ class MultiRaceEnv(Env):
             if bounds is not None:
                 margin = near_bounds(bounds, data.sim_data.states.pos, data.steps, grace)
                 data = data.replace(disabled_drones=data.disabled_drones | margin)
+            if max_speed > 0:
+                speed = jnp.linalg.norm(data.sim_data.states.vel[:, LEARNER], axis=-1)
+                too_fast = data.disabled_drones.at[:, LEARNER].set(speed > max_speed)
+                data = data.replace(disabled_drones=data.disabled_drones | too_fast)
             data = rc._warp_disabled_drones(data)
             data = rc._update_visited_objects(data)
             data = rc._update_target_gates(data)

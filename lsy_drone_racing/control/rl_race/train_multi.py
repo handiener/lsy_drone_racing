@@ -102,13 +102,16 @@ def solo_root(run_dir: Path) -> Path:
     return run_dir
 
 
-def make_env_config(start: dict, max_episode_steps: int, **multi_reward: float) -> MultiEnvConfig:
+def make_env_config(
+    start: dict, max_episode_steps: int, max_speed: float = 0.0, **multi_reward: float
+) -> MultiEnvConfig:
     """Multi env config with the start run's action limits, race reward and thrust model."""
     env = start["env"]
     if env["obs"].get("opponent"):
         raise ValueError("The start run must be a solo run")
     return MultiEnvConfig(
         max_episode_steps=max_episode_steps,
+        max_speed=max_speed,
         track_bounds=True,
         action=ActionConfig(**env["action"]),
         obs=ObsConfig(**{**env["obs"], "opponent": True}),
@@ -210,6 +213,7 @@ def train(
     lead: float = 5.0,
     win: float = 50.0,
     collision: float = 20.0,
+    max_speed: float = 0.0,
     steps: int = 2_000_000_000,
     critic_only_iterations: int = 10,
     learning_rate: float = 3e-4,
@@ -245,7 +249,9 @@ def train(
         start_checkpoint = f"{STAGE}_final"
     start = json.loads((solo_root(start_dir) / "race_config.json").read_text())
     network = start["network"]
-    cfg = make_env_config(start, max_episode_steps, lead=lead, win=win, collision=collision)
+    cfg = make_env_config(
+        start, max_episode_steps, max_speed, lead=lead, win=win, collision=collision
+    )
     network_config = NetworkConfig(
         tuple(network["policy_layers"]), tuple(network["value_layers"]), network["activation"]
     )
