@@ -12,6 +12,7 @@ video frame rate, tints each drone in its own colour with a one-second trail, an
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import json
 import os
@@ -50,9 +51,14 @@ def _cameras() -> list[mujoco.MjvCamera]:
     return cams
 
 
-def race(config_name: str, labels: list[str], seed: int, output: Path, fps: float = 30.0,
-         height: int = 720) -> dict:
-    """Run one race with ``seed`` and write ``output``; return the race statistics."""
+def race(config_name: str, labels: list[str], seed: int, output: Path | None, fps: float = 30.0,
+         height: int = 720, hold: tuple[int, float] | None = None) -> dict | None:
+    """Run one race with ``seed`` and write ``output``; return the race statistics.
+
+    ``hold = (rank, seconds)`` keeps that drone on the ground (zero command, controller not
+    called) for the first ``seconds``: a head start for the other drone. ``output = None``
+    races without rendering.
+    """
     config = load_config(REPO_ROOT / "config" / config_name)
     config.env.seed = seed
     config.sim.render = False
@@ -109,8 +115,14 @@ def race(config_name: str, labels: list[str], seed: int, output: Path, fps: floa
     end = np.full(n_drones, np.nan)  # time a drone was disabled (crash) or finished
     actions = np.zeros((n_drones, env.action_space.shape[1]), np.float32)
     done = np.zeros(n_drones, bool)
-    output.unlink(missing_ok=True)
-    writer = VideoWriter(output, fps, width_main + height, height)
+    held = np.zeros(n_drones, bool)
+    hold_rank, hold_s = hold if hold is not None else (-1, 0.0)
+    t_pass = np.full((n_drones, n_seq), np.nan)  # time each drone passed each gate
+    passed_prev = np.zeros(n_drones, int)
+    if output is not None:
+        output.unlink(missing_ok=True)
+    writer = (VideoWriter(output, fps, width_main + height, height) if output is not None
+              else contextlib.nullcontext())
     i, next_frame = 0, 0.0
     min_gap = [np.inf, np.nan]  # closest approach of the two flying drones after 1 s, and when
     with writer:
@@ -119,7 +131,13 @@ def race(config_name: str, labels: list[str], seed: int, output: Path, fps: floa
             disabled = np.asarray(core.data.disabled_drones[0])
             infos = [info | {"rank": r} for r in range(n_drones)]
             mask = (i % periods) == 0
+            held[:] = False
+            if hold_rank >= 0 and t < hold_s:
+                held[hold_rank] = True
             for r, ctrl in enumerate(controllers):
+                if held[r]:
+                    actions[r] = 0.0  # zero attitude and minimum thrust: stays on the ground
+                    continue
                 if disabled[r]:
                     done[r] = True
                     if np.isnan(end[r]):
@@ -131,8 +149,11 @@ def race(config_name: str, labels: list[str], seed: int, output: Path, fps: floa
             passed = np.asarray(obs["n_gates_passed"])
             new = (passed == n_seq) & np.isnan(finish)
             finish[new] = t
+            for r in range(n_drones):
+                t_pass[r, passed_prev[r]:passed[r]] = t
+            passed_prev = passed.astype(int).copy()
             for r, ctrl in enumerate(controllers):
-                if not disabled[r] and mask[r]:
+                if not disabled[r] and mask[r] and not held[r]:
                     done[r] = ctrl.step_callback(actions[r], obs, reward, terminated, truncated,
                                                  infos[r])
             pos = np.asarray(obs["pos"]).reshape(n_drones, 3)
@@ -144,10 +165,11 @@ def race(config_name: str, labels: list[str], seed: int, output: Path, fps: floa
             for r in range(n_drones):
                 if not disabled[r]:
                     trails[r].append(pos[r].copy())
-            if t + 1e-9 >= next_frame:
+            if output is not None and t + 1e-9 >= next_frame:
                 next_frame += 1.0 / fps
                 _render_frame(core, sim, model, data, renderers, cams, bodies, trails, disabled, writer,
-                              t, labels, passed, n_seq, finish, end, font, small, base_freq)
+                              t, labels, passed, n_seq, finish, end, font, small, base_freq,
+                              hold_rank, hold_s)
             i += 1
             if terminated | truncated | done.all():
                 break
@@ -156,6 +178,15 @@ def race(config_name: str, labels: list[str], seed: int, output: Path, fps: floa
         if np.isnan(end[r]) and not np.isnan(finish[r]):
             end[r] = finish[r]
     passed = np.asarray(obs["n_gates_passed"])
+    # Leader at every gate both drones passed (gate order is path independent); a change of
+    # leader between consecutive gates is an overtake.
+    lead_changes = []
+    if n_drones == 2:
+        both = np.flatnonzero(~np.isnan(t_pass).any(axis=0))
+        leader = [int(np.argmin(t_pass[:, k])) for k in both]
+        lead_changes = [{"gate": int(both[j]) + 1, "leader": labels[leader[j]],
+                         "time": round(float(t_pass[leader[j], both[j]]), 2)}
+                        for j in range(1, len(both)) if leader[j] != leader[j - 1]]
     return {
         "seed": seed,
         "labels": labels,
@@ -166,11 +197,14 @@ def race(config_name: str, labels: list[str], seed: int, output: Path, fps: floa
         "duration": round(i / base_freq, 2),
         "min_gap": round(float(min_gap[0]), 3),
         "min_gap_time": round(float(min_gap[1]), 2),
+        "hold": None if hold is None else {"drone": labels[hold_rank], "seconds": round(hold_s, 2)},
+        "lead_changes": lead_changes,
     }
 
 
 def _render_frame(core, sim, model, data, renderers, cams, bodies, trails, disabled, writer, t, labels,
-                  passed, n_seq, finish, end, font, small, base_freq) -> None:
+                  passed, n_seq, finish, end, font, small, base_freq, hold_rank=-1,
+                  hold_s=0.0) -> None:
     sim.data = core.data.sim_data  # the env steps its own copy of the sim data
     if not sim.data.core.mjx_synced:
         sim.data, sim.mjx_data = sync_sim2mjx(sim.data, sim.mjx_data, sim.mjx_model)
@@ -213,6 +247,8 @@ def _render_frame(core, sim, model, data, renderers, cams, bodies, trails, disab
             status = f"finished {finish[r]:.2f} s"
         elif disabled[r]:
             status = "crashed"
+        elif r == hold_rank and t < hold_s:
+            status = f"starts in {hold_s - t:.1f} s"
         else:
             status = ""
         rgb = tuple(int(255 * c) for c in COLORS[r % len(COLORS)])
@@ -232,20 +268,27 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     parser.add_argument("--no_video_after", type=int, default=None,
                         help="Only write videos for the first N seeds (the rest: stats only)")
+    parser.add_argument("--hold_drone", type=int, default=None,
+                        help="Drone (rank) that waits on the ground: a head start for the other")
+    parser.add_argument("--hold_range", type=float, nargs=2, default=(0.0, 0.0),
+                        help="Its waiting time in s, uniform per seed (seeded by the race seed)")
     args = parser.parse_args()
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     results = []
     seed = args.first_seed
     while len(results) < args.races:
-        video = out / f"seed{seed}.mp4"
-        result = race(args.config, args.labels, seed, video)
+        render = args.no_video_after is None or len(results) < args.no_video_after
+        video = out / f"seed{seed}.mp4" if render else None
+        hold = None
+        if args.hold_drone is not None:
+            low, high = args.hold_range
+            hold = (args.hold_drone, float(np.random.default_rng(seed).uniform(low, high)))
+        result = race(args.config, args.labels, seed, video, hold=hold)
         seed += 1
         if result is None:
             print(f"seed {seed - 1}: drones start closer than {MIN_START_GAP} m, skipped")
             continue
-        if args.no_video_after is not None and len(results) >= args.no_video_after:
-            video.unlink(missing_ok=True)
         results.append(result)
         print(json.dumps(result), flush=True)
         (out / "results.json").write_text(json.dumps(results, indent=2) + "\n")

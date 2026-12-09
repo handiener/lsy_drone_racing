@@ -103,7 +103,11 @@ def solo_root(run_dir: Path) -> Path:
 
 
 def make_env_config(
-    start: dict, max_episode_steps: int, max_speed: float = 0.0, **multi_reward: float
+    start: dict,
+    max_episode_steps: int,
+    max_speed: float = 0.0,
+    opponent_hold: tuple[float, ...] = (),
+    **multi_reward: float,
 ) -> MultiEnvConfig:
     """Multi env config with the start run's action limits, race reward and thrust model."""
     env = start["env"]
@@ -112,6 +116,7 @@ def make_env_config(
     return MultiEnvConfig(
         max_episode_steps=max_episode_steps,
         max_speed=max_speed,
+        opponent_hold=tuple(float(h) for h in opponent_hold),
         track_bounds=True,
         action=ActionConfig(**env["action"]),
         obs=ObsConfig(**{**env["obs"], "opponent": True}),
@@ -168,6 +173,7 @@ def summarize(first: dict) -> dict[str, float]:
         "loss_rate": float(first["loss"].sum()) / n,
         "tie_rate": float(first["tie"].sum()) / n,
         "collision_rate": float(first["collision"].sum()) / n,
+        "overtakes": float(first["overtake"].sum()) / n,
         "crash_rate": float(first["crashed"].sum()) / n,
         "gates": float(first["gates"].sum()) / n,
         "lap_time": float(first["lap_time"].sum()) / finished if finished else float("nan"),
@@ -194,6 +200,7 @@ def eval_summary(values: dict[str, float]) -> dict[str, float]:
         "eval/finish_rate": finished / episodes,
         "eval/win_rate": values.get("eval/episode_win", 0.0) / episodes,
         "eval/collision_rate": values.get("eval/episode_collision", 0.0) / episodes,
+        "eval/overtakes": values.get("eval/episode_overtake", 0.0) / episodes,
         "eval/lap_time": lap / finished if finished > 0 else float("nan"),
         "eval/gates_passed": values.get("eval/episode_gates", 0.0),
     }
@@ -214,6 +221,7 @@ def train(
     win: float = 50.0,
     collision: float = 20.0,
     max_speed: float = 0.0,
+    opponent_hold: tuple[float, ...] | None = None,
     steps: int = 2_000_000_000,
     critic_only_iterations: int = 10,
     learning_rate: float = 3e-4,
@@ -250,7 +258,13 @@ def train(
     start = json.loads((solo_root(start_dir) / "race_config.json").read_text())
     network = start["network"]
     cfg = make_env_config(
-        start, max_episode_steps, max_speed, lead=lead, win=win, collision=collision
+        start,
+        max_episode_steps,
+        max_speed,
+        tuple(opponent_hold or ()),
+        lead=lead,
+        win=win,
+        collision=collision,
     )
     network_config = NetworkConfig(
         tuple(network["policy_layers"]), tuple(network["value_layers"]), network["activation"]
@@ -362,6 +376,7 @@ def train(
                 f"[{STAGE}] step {step:>13,d} | win {values['eval/win_rate']:5.1%} | "
                 f"finish {values['eval/finish_rate']:5.1%} | "
                 f"collision {values['eval/collision_rate']:5.1%} | "
+                f"overtakes {values['eval/overtakes']:4.2f} | "
                 f"lap {values['eval/lap_time']:5.2f}s | {(time.time() - started) / 60:6.1f} min",
                 flush=True,
             )

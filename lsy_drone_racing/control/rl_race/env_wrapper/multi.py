@@ -13,7 +13,10 @@ again, and ``swap_starts`` swaps the two drones' starts in half of the worlds.
 
 Arena bounds, the 5 cm crash margin and the thrust curve apply to both drones; with the thrust
 curve every drone gets its own pack per episode. ``max_speed`` > 0 disables the learner (a crash)
-whenever it flies faster, to train deliberately slower opponents.
+whenever it flies faster, to train deliberately slower opponents. ``opponent_hold`` gives the
+opponent a head start: per pool entry the longest time (s) the learner waits on the ground,
+drawn uniformly per episode, so that the learner has to overtake. ``overtake`` counts gates the
+learner reaches first after having reached the previous gate second.
 """
 
 from __future__ import annotations
@@ -59,6 +62,7 @@ MULTI_METRICS = (
     "collision",
     "opponent_finished",
     "opponent_crashed",
+    "overtake",
 )
 
 
@@ -76,6 +80,7 @@ class MultiEnvConfig(EnvConfig):
     min_start_distance: float = 0.22  # m, horizontal; the cf21B frame diagonal is about 0.2 m
     swap_starts: bool = True
     max_speed: float = 0.0  # m/s; > 0: the learner is disabled (a crash) when it flies faster
+    opponent_hold: tuple[float, ...] = ()  # s per opponent; longest learner wait (head start)
 
 
 class MultiRaceEnv(Env):
@@ -140,6 +145,11 @@ class MultiRaceEnv(Env):
         self.opponents = OpponentPool(
             opponents, self.freq, opponent_weights, mass, jnp.asarray(low), jnp.asarray(high)
         )
+        hold = tuple(self.cfg.opponent_hold) or (0.0,) * len(self.opponents.opponents)
+        if len(hold) != len(self.opponents.opponents):
+            raise ValueError(f"opponent_hold needs one entry per opponent ({len(hold)} given)")
+        self._hold_max = jnp.asarray(hold, jnp.float32) * self.freq  # steps
+        self._hold_command = jnp.asarray([0.0, 0.0, 0.0, low[3]], jnp.float32)
         needs_battery = self.cfg.obs.battery or self.opponents.needs_battery
         if needs_battery and not self.cfg.thrust_curve.enabled:
             raise ValueError("A battery observation needs the thrust curve (rest voltage)")
@@ -184,8 +194,11 @@ class MultiRaceEnv(Env):
             pid_key, index, select_drone(self._race_core.obs(data), OPPONENT)
         )
         metrics = {name: zeros for name in MULTI_METRICS}
+        key, hold_key = jax.random.split(key)
         info = {
             "rng": key,
+            "hold_steps": self._sample_hold(hold_key, index),
+            "learner_ahead": -jnp.ones(self.n_envs, jnp.float32),
             "previous_action": previous[:, LEARNER],
             "opponent_previous_action": previous[:, OPPONENT],
             "opponent_index": index,
@@ -228,8 +241,12 @@ class MultiRaceEnv(Env):
             self._battery(tc, OPPONENT),
             info["opponent_state"],
         )
-        commands = jnp.stack([to_command(action, self.action_cfg), opp_command], axis=1)
-        data, contact = self._physics(data, commands)
+        held = data.steps < info["hold_steps"]
+        learner_command = jnp.where(
+            held[:, None], self._hold_command, to_command(action, self.action_cfg)
+        )
+        commands = jnp.stack([learner_command, opp_command], axis=1)
+        data, contact = self._physics(data, commands, info["hold_steps"])
         # Two disabled drones are both parked at (-1, -1, -1): only contacts in flight count.
         pair_contact = contact & jnp.all(~disabled_before, axis=1)
 
@@ -272,6 +289,14 @@ class MultiRaceEnv(Env):
         loss = done & opponent_done & ~tie
         f32 = lambda x: x.astype(jnp.float32)  # noqa: E731
         finished = f32(event["finished"])
+        # Gate order: on a learner gate, was the (still racing) opponent not there yet?
+        learner_gate = (event["gates"] > 0) & racing_before[:, OPPONENT]
+        first = passed_before[:, OPPONENT] < passed[:, LEARNER]
+        overtake = learner_gate & first & (info["learner_ahead"] == 0)
+        opponent_gate = (passed[:, OPPONENT] > passed_before[:, OPPONENT]) & racing_before[:, LEARNER]
+        opponent_first = passed_before[:, LEARNER] < passed[:, OPPONENT]
+        ahead = jnp.where(learner_gate, f32(first), info["learner_ahead"])
+        ahead = jnp.where(opponent_gate & opponent_first & ~learner_gate, 0.0, ahead)
         metrics = {
             "gates": f32(event["gates"]),
             "finished": finished,
@@ -288,6 +313,7 @@ class MultiRaceEnv(Env):
             "collision": f32(pair_contact),
             "opponent_finished": f32(opp_finished),
             "opponent_crashed": f32(opp_crashed),
+            "overtake": f32(overtake),
         }
         keep = 1.0 - info["episode_done"]
         episode = {name: value * keep for name, value in info["episode_metrics"].items()}
@@ -306,12 +332,14 @@ class MultiRaceEnv(Env):
             tc = thrust_curve.resample(tc, fresh, done)
             data = thrust_curve.inject(data, tc)
         index = jnp.where(done, self.opponents.sample(opp_key, self.n_envs), info["opponent_index"])
+        key, hold_key = jax.random.split(key)
+        hold_steps = jnp.where(done, self._sample_hold(hold_key, index), info["hold_steps"])
         if opp_state:
             fresh = self.opponents.init_state(
                 pid_key, index, select_drone(self._race_core.obs(data), OPPONENT)
             )
             opp_state = self.opponents.reset_state(opp_state, fresh, done)
-        previous = jnp.where(done[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
+        previous = jnp.where((done | held)[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
         opp_previous = jnp.where(done[:, None], 0.0, jnp.clip(opp_action, -1.0, 1.0))
         next_info = {
             **info,
@@ -320,6 +348,8 @@ class MultiRaceEnv(Env):
             "opponent_previous_action": opp_previous,
             "opponent_index": index,
             "opponent_state": opp_state,
+            "hold_steps": hold_steps,
+            "learner_ahead": jnp.where(done, -1.0, ahead),
             "truncation": f32(timeout),
             "steps": steps_taken,
             "episode_done": f32(done),
@@ -338,6 +368,10 @@ class MultiRaceEnv(Env):
 
     # Helpers ------------------------------------------------------------------------------------
 
+    def _sample_hold(self, key: Array, index: Array) -> Array:
+        """(n,) learner waiting steps, uniform up to the drawn opponent's ``opponent_hold``."""
+        return jnp.floor(jax.random.uniform(key, (self.n_envs,)) * self._hold_max[index])
+
     def _build_physics(self) -> Any:
         """The official step (no autoreset) that also reports drone-drone contact per world.
 
@@ -355,7 +389,7 @@ class MultiRaceEnv(Env):
         max_speed = self.cfg.max_speed
 
         @jax.jit
-        def physics(data: Any, commands: Array) -> tuple[Any, Array]:
+        def physics(data: Any, commands: Array, hold_steps: Array) -> tuple[Any, Array]:
             data = apply_action(commands, data)
             n_steps = data.sim_data.core.freq // self.freq
             data = data.replace(sim_data=sim_step(data.sim_data, n_steps))
@@ -371,7 +405,9 @@ class MultiRaceEnv(Env):
             pair = jnp.any(touching & pair_mask, axis=-1)
             data = rc._update_disabled_drones(data, per_drone)
             if bounds is not None:
-                margin = near_bounds(bounds, data.sim_data.states.pos, data.steps, grace)
+                # A held learner sits on the floor: its floor grace starts when it may fly.
+                drone_grace = grace + jnp.stack([hold_steps, jnp.zeros_like(hold_steps)], axis=1)
+                margin = near_bounds(bounds, data.sim_data.states.pos, data.steps, drone_grace)
                 data = data.replace(disabled_drones=data.disabled_drones | margin)
             if max_speed > 0:
                 speed = jnp.linalg.norm(data.sim_data.states.vel[:, LEARNER], axis=-1)
