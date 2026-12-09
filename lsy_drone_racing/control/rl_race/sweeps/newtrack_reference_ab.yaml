@@ -130,4 +130,3 @@ parameters:
   final_eval_batch_size: {value: 256}
   upload_checkpoint: {value: true}
   sweep_trial_count: {value: 64}
-  cloud_checkpoint_budget_gb: {value: 50}

@@ -102,5 +102,3 @@ parameters:
     value: true
   sweep_trial_count:
     value: 2
-  cloud_checkpoint_budget_gb:
-    value: 50

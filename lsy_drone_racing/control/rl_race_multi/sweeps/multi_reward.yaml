@@ -15,8 +15,8 @@ parameters:
   # Use the initial Solo's pool copy to count that opponent exactly once.
   start_params: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/foz8qdfb_s1_real.pkl}
   solo_checkpoint: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/foz8qdfb_s1_real.pkl}
-  solo_config: {value: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/foz8qdfb_s1_stronger_s22_rerun_20261202_1450/solo_track.toml}
-  multi_config: {value: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/foz8qdfb_s1_stronger_s22_rerun_20261202_1450/multi_track.toml}
+  solo_config: {value: config/level2_LSTM_solo.toml}
+  multi_config: {value: config/multi_level2_RL.toml}
   league_weights: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights}
   hidden_size: {value: 512}
   policy_layers: {value: [512, 512]}
@@ -65,23 +65,23 @@ parameters:
       - name: dynamic_sparse
         start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
         solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_config: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_rerun_20261202_1450/solo_track.toml
-        multi_config: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_rerun_20261202_1450/multi_track.toml
+        solo_config: config/level2_LSTM_solo.toml
+        multi_config: config/multi_level2_RL.toml
         reference_path: dynamic
         multi_reward: competitive_sparse
       - name: dynamic_stronger_lead
         start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
         solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_config: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_rerun_20261202_1450/solo_track.toml
-        multi_config: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_rerun_20261202_1450/multi_track.toml
+        solo_config: config/level2_LSTM_solo.toml
+        multi_config: config/multi_level2_RL.toml
         reference_path: dynamic
         multi_reward: competitive_sparse
         multi_reward_overrides: {lead_bonus: 10}
       - name: dynamic_progress_safe
         start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
         solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_config: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_rerun_20261202_1450/solo_track.toml
-        multi_config: lsy_drone_racing/control/rl_race_multi/outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune/bb0hobql_s2_stronger_s22_rerun_20261202_1450/multi_track.toml
+        solo_config: config/level2_LSTM_solo.toml
+        multi_config: config/multi_level2_RL.toml
         reference_path: dynamic
         multi_reward: safe_progress
   upload_checkpoint: {value: true}

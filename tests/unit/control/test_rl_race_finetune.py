@@ -60,7 +60,11 @@ def test_selected_model_keeps_problem_and_final_stage(
                 network=NetworkConfig().metadata(),
                 freq=50,
                 settings=dict(
-                    discounting=0.9975, gae_lambda=0.98, run_name="old", output_root="/old"
+                    discounting=0.9975,
+                    gae_lambda=0.98,
+                    run_name="old",
+                    output_root="/old",
+                    track_config="/missing/old/track.toml",
                 ),
             )
         )
@@ -70,19 +74,32 @@ def test_selected_model_keeps_problem_and_final_stage(
     @wraps(training.train)
     def fake_train(**kwargs: Any) -> str:
         calls.append(kwargs)
-        return str(tmp_path / "fine_tuned")
+        directory = Path(kwargs["output_root"]) / kwargs["run_name"]
+        directory.mkdir()
+        return str(directory)
 
     monkeypatch.setattr(finetune, "train", fake_train)
     monkeypatch.setattr(finetune, "evaluate", lambda *a, **kw: evaluations.append(kw))
     monkeypatch.setattr(finetune, "export", lambda *a, **kw: exports.append(kw))
-    finetune.run(str(checkpoint if from_file else source), **rule_options)
+    weights = tmp_path / "residual.npz"
+    weights.write_bytes(b"mock residual snapshot")
+    finetune.run(
+        str(checkpoint if from_file else source),
+        **rule_options,
+        profiles="default",
+        output_root=str(tmp_path / "outputs"),
+        sim_to_real_weights_path=str(weights),
+    )
     options = calls[0]
-    assert options["start_params"] == str(checkpoint)
+    assert Path(options["start_params"]).name == "source_checkpoint.pkl"
+    assert Path(options["start_params"]).read_bytes() == checkpoint.read_bytes()
     assert options["start_stage"] == "race" and options["continue_race"]
     assert options["initial_std"] == 0.25
     assert options["reference_path"] == reference
+    assert Path(options["track_config"]).read_bytes() == training.DEFAULT_CONFIG.read_bytes()
+    assert Path(options["track_config"]).parent == Path(options["output_root"])
     assert options["roll_limit_deg"] == options["pitch_limit_deg"] == tilt
-    assert options["race_time"] == 0.025
+    assert options["race_time"] == 0.0125
     assert options["official_start_prob"] == 0.75
     assert options["discounting"] == 0.9975 and options["gae_lambda"] == 0.98
     assert options["policy_layers"] == (256, 256, 256)
@@ -103,8 +120,8 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["sim_to_real_boundary_margin_x"] == 0.10
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["sim_to_real_gate_margin"] == 0.015
-    assert options["run_name"] == "selected_model_s2_stronger_s22"
-    assert Path(options["output_root"]).name == "stronger sim to real finetune"
+    assert options["run_name"] == "selected_model_s2_stronger_s22_default"
+    assert Path(options["output_root"]).parent == tmp_path / "outputs"
     assert options["anneal_steps"] == 0
     assert options["race_steps"] == 768 * 4_194_304
     assert options["eval_every_steps"] == 128 * 4_194_304
@@ -116,7 +133,65 @@ def test_selected_model_keeps_problem_and_final_stage(
     assert options["final_eval"] and options["save_step_checkpoints"]
     assert evaluations[0]["sim_to_real"] == "none"
     assert evaluations[0]["report_name"] == "nominal"
-    assert exports[0]["destination"] == str(tmp_path / "fine_tuned/exported")
+    assert exports[0]["destination"] == str(
+        Path(options["output_root"]) / options["run_name"] / "exported"
+    )
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_default_entrypoint_plans_or_runs_three_independent_variants(
+    tmp_path: Path, monkeypatch: Any, dry_run: bool
+) -> None:
+    source = tmp_path / "policy"
+    (source / "checkpoints").mkdir(parents=True)
+    (source / "checkpoints/race_final.pkl").write_bytes(b"mock policy")
+    cfg = training.env_config("race", 80, 80, 70, 0.5, 1250, race_reward={"ang_vel": 0.007})
+    (source / "race_config.json").write_text(
+        json.dumps(
+            dict(
+                env=asdict(cfg),
+                network=NetworkConfig().metadata(),
+                freq=50,
+                settings=dict(discounting=0.9975, gae_lambda=0.98),
+            )
+        )
+    )
+    weights = tmp_path / "residual.npz"
+    weights.write_bytes(b"mock residual")
+    calls, events = [], []
+
+    @wraps(training.train)
+    def fake_train(**kwargs: Any) -> str:
+        assert not dry_run
+        calls.append(kwargs)
+        events.append("train")
+        directory = Path(kwargs["output_root"]) / kwargs["run_name"]
+        directory.mkdir()
+        return str(directory)
+
+    monkeypatch.setattr(finetune, "train", fake_train)
+    monkeypatch.setattr(finetune, "evaluate", lambda *args, **kwargs: events.append("evaluate"))
+    monkeypatch.setattr(finetune, "export", lambda *args, **kwargs: events.append("export"))
+    monkeypatch.setattr(jax, "clear_caches", lambda: None)
+    group = Path(
+        finetune.run(
+            str(source),
+            output_root=str(tmp_path / "outputs"),
+            sim_to_real_weights_path=str(weights),
+            dry_run=dry_run,
+        )
+    )
+    if dry_run:
+        assert not group.exists() and not calls and not events
+    else:
+        assert events == ["train", "evaluate", "export"] * 3
+        assert [c["sim_to_real_max_tilt_deg"] for c in calls] == [90, 80, 70]
+        assert [c["sim_to_real_motor_penalty"] for c in calls] == [0, 0.05, 0.1]
+        assert [c["race_time"] for c in calls] == [0.05, 0.025, 0]
+        assert all(c["discounting"] == 0.9975 and c["race_ang_vel"] == 0.007 for c in calls)
+        assert len({c["start_params"] for c in calls}) == 1
+        assert len({c["sim_to_real_weights_path"] for c in calls}) == 1
+        assert (group / "profiles.json").is_file()
 
 
 def test_initial_std_preserves_mlp_mean_with_scaled_distribution():

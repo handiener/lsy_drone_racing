@@ -51,8 +51,17 @@ the existing bounds and collision checks in the current scene.
 The bundled dynamic route is the simplified model's estimate (0.8 N, 80-degree tilt,
 8 rad/s thrust-direction rate), which has known simulator geometry contacts. Like the original
 Hermite curve, it is a soft guide, not a collision-free trajectory or an optimality certificate.
-The offline [reference generator](env_wrapper/reference_generator/README.md) reproduces the
-bundled JSON using the original 80-degree settings.
+The cached optimizer artifact describes the original 20-pass course. For the current
+23-pass course, the loader preserves those first 20 legs and reuses matching directed
+legs for the final three, joining their endpoints smoothly. This is path reuse, not a
+new minimum-time solution. See the [reference generator](env_wrapper/reference_generator/README.md).
+
+The current Level 2 course has 23 signed gate passes and finishes at `-2`. Gate and
+obstacle poses follow `config/level2.toml`. New training saves `track.toml` in its run;
+evaluation reads that snapshot. Finetuning defaults to the current master TOML,
+including when its source checkpoint recorded an older course. Pass
+`--track_config=/path/to/track.toml` to select an explicit course for training,
+finetuning or evaluation. Existing raw weights do not need a format conversion.
 
 Pretrain **always evaluates** because evaluation success determines when to switch to race.
 Intermediate evaluation during race/anneal is **on by default**.
@@ -159,7 +168,16 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real 
 `--source` accepts a run folder or its `checkpoints/*.pkl` file. A folder automatically selects
 the final race/anneal stage. Each continuation keeps that model's reference, reward, action
 limits and network; actor, critic and normalization are restored with a fresh optimizer.
-Use a new run name for each continuation. Results go to `outputs/sim2real_training/RUN/`.
+Use a new run name for each comparison group.
+
+Finetuning now runs `aggressive`, `default`, and `conservative` sequentially from the
+same frozen source/residual snapshots. The middle `default` halves the source time
+cost; the three actual-tilt thresholds are 90/80/70 degrees and motor weights are
+0/0.05/0.10. Discount and angular-rate cost stay unchanged. Results go under
+`outputs/sim_to_real_finetune/RUN/RUN_<profile>/`, with a group `profiles.json`.
+Use `--profiles=default` for a single continuation or `--dry_run=True` to inspect the
+plan. The `--steps` budget applies to **each** profile. See the
+[profile guide](env_wrapper/sim_to_real_wrapper/README.md#sequential-ppo-finetune-profiles).
 
 The current default is `--sim_to_real=residual`: original Crazyflow plus a recurrent mean
 correction, command timing, observation-channel filtering and geometric clearance margins.
@@ -241,7 +259,7 @@ pretrain / 1.68B race transitions. Final evaluation uses three seeds × 1024 epi
 `final/balanced_score` ranks completion rates ≥80% by lap time. Compare both training seeds
 for each recipe. To use it, replace the `--create` path above with this YAML.
 
-`L2_sweep.yaml` and `example.yaml` use `config/level2.toml` (the new 20-pass track),
+`L2_sweep.yaml` and `example.yaml` use `config/level2.toml` (the current 23-pass track),
 25-second episodes and `race_time=0.05`. Intermediate evaluation is enabled: about every 80M transitions during
 pretrain and 1.6B during race/anneal (20× pretrain). Edit the YAML to override these intervals.
 
@@ -265,7 +283,11 @@ The adapter expands the selected experiment into training arguments, records its
 | `tilt_limit_deg` | None | Set roll and pitch limits together; cannot combine with separate roll/pitch limits. |
 | `upload_checkpoint` | True | Include the final checkpoint in the model artifact. |
 | `sweep_trial_count` | 1 | Total planned trials for estimating cloud weight storage. |
-| `cloud_checkpoint_budget_gb` | 50 | Skip weight uploads if checkpoint bytes × trial count exceed this many GB. |
+| `cloud_checkpoint_budget_gb` | None (unlimited) | Optional explicit storage cap; skip weight uploads only when the estimated sweep storage exceeds this cap. |
+
+All supplied sweep YAMLs enable checkpoint uploads. Standalone training with
+`--wandb_project` also uploads each completed stage's weights and replay configuration
+before final evaluation. Pass `--upload_checkpoint=False` to explicitly disable it.
 
 Changing a local YAML does **not** update an existing cloud sweep: create a new sweep.
 An interrupted trial keeps its saved checkpoints but does not automatically resume.

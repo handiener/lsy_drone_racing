@@ -17,7 +17,12 @@ from lsy_drone_racing.control.rl_race_multi import checkpoint
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.env import EnvConfig
 from lsy_drone_racing.control.rl_race_multi.evaluation import config_from_record
 from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
-from lsy_drone_racing.control.rl_race_multi.train import _finetune_options, train
+from lsy_drone_racing.control.rl_race_multi.train import (
+    MULTI_DEFAULT_CONFIG,
+    SOLO_DEFAULT_CONFIG,
+    _finetune_options,
+    train,
+)
 
 
 @pytest.fixture
@@ -73,9 +78,9 @@ def test_finetune_inherits_contract_and_scales_update_budget(source: Path, large
     assert options["sim_to_real_boundary_margin_y"] == 0.08
     assert options["sim_to_real_gate_margin"] == 0.015
     assert options["run_name"] == "selected_stronger_s22"
-    assert Path(options["output_root"]).name == "stronger sim to real finetune"
-    assert options["solo_config"] == str(source / "solo_track.toml")
-    assert options["multi_config"] == str(source / "multi_track.toml")
+    assert Path(options["output_root"]).name == "sim_to_real_finetune"
+    assert options["solo_config"] == str(SOLO_DEFAULT_CONFIG)
+    assert options["multi_config"] == str(MULTI_DEFAULT_CONFIG)
     assert options["race_steps"] == (1610612736 if large else 805306368)
     size = options["batch_size"] * options["num_minibatches"] * options["unroll_length"]
     assert options["race_steps"] // size == 6144
@@ -104,8 +109,9 @@ def test_finetune_recomputes_iteration_count_when_minibatches_change(source: Pat
 
 
 @pytest.mark.parametrize("cli", [False, True])
+@pytest.mark.parametrize("selection", [None, "default"])
 def test_explicit_python_defaults_override_finetune_source(
-    source: Path, monkeypatch: pytest.MonkeyPatch, cli: bool
+    source: Path, monkeypatch: pytest.MonkeyPatch, cli: bool, selection: str | None
 ):
     from lsy_drone_racing.control.rl_race_multi import export as exporting
     from lsy_drone_racing.control.rl_race_multi import train as training
@@ -115,12 +121,18 @@ def test_explicit_python_defaults_override_finetune_source(
     @wraps(training._train)
     def capture(**kwargs: Any) -> str:
         calls.append(kwargs)
-        return str(source / "continued")
+        directory = Path(kwargs["output_root"]) / kwargs["run_name"]
+        directory.mkdir()
+        return str(directory)
 
     monkeypatch.setattr(training, "_train", capture)
     monkeypatch.setattr(exporting, "export", lambda *args, **kwargs: None)
+    weights = source / "residual.npz"
+    weights.write_bytes(b"mock residual snapshot")
     options = dict(
         finetune_source=str(source),
+        sim_to_real_weights_path=str(weights),
+        output_root=str(source / "outputs"),
         unroll_length=32,
         batch_size=4096,
         num_envs=16384,
@@ -129,12 +141,18 @@ def test_explicit_python_defaults_override_finetune_source(
         policy_lr_after_switch=1e-4,
         finetune_iterations=4,
     )
+    if selection is not None:
+        options["finetune_profiles"] = selection
     if cli:
         import fire
 
         fire.Fire(training.train, command=[f"--{k}={v}" for k, v in options.items()])
     else:
         training.train(**options)
+    assert len(calls) == (3 if selection is None else 1)
+    assert [c["race_time"] for c in calls] == ([0.05, 0.025, 0] if selection is None else [0.025])
+    assert len({c["start_params"] for c in calls}) == 1
+    assert len({c["sim_to_real_weights_path"] for c in calls}) == 1
     options = calls[0]
     assert options["unroll_length"] == 32 and options["num_envs"] == 16384
     assert options["batch_size"] == 4096 and options["warmup_iterations"] == 0
@@ -319,3 +337,9 @@ def test_nominal_curriculum_survives_episode_resets_and_disables_in_evaluation(
         assert evaluation.nominal_final_prob == 0
         assert evaluation.boundary_margin_xy == (0, 0)
     assert Config.from_record(asdict(config)) == config
+
+
+def test_finetune_accepts_explicit_current_track_overrides(source: Path):
+    custom = dict(solo_config="custom_solo.toml", multi_config="custom_multi.toml")
+    options = _finetune_options(str(source), custom)
+    assert all(options[key] == value for key, value in custom.items())

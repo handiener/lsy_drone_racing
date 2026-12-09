@@ -38,7 +38,7 @@ from ..network import zeros as recurrent_zeros
 from .sim_to_real_wrapper import SimToReal, SimToRealConfig
 from .sim_to_real_wrapper.config import environment_options
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2.toml"
+DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2_LSTM_solo.toml"
 
 # Per-step metrics; Brax sums them over an episode (training logs and evaluation).
 METRICS = (

@@ -44,10 +44,18 @@ class WandbSummary(dict):
         super().update(values)
 
 
-@pytest.mark.parametrize("budget,uploaded", [(50, True), (1e-12, False)])
+@pytest.mark.parametrize(
+    "budget,enabled,uploaded",
+    [(None, True, True), (50, True, True), (1e-12, True, False), (None, False, False)],
+)
 @pytest.mark.parametrize("grouped", [False, True])
 def test_trial_forwards_config_and_publishes_final_files(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, budget: float, uploaded: bool, grouped: bool
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    budget: float | None,
+    enabled: bool,
+    uploaded: bool,
+    grouped: bool,
 ):
     calls = {}
     checkpoint = tmp_path / "race_final.pkl"
@@ -99,6 +107,11 @@ def test_trial_forwards_config_and_publishes_final_files(
         log_artifact=lambda x: None,
         finish=lambda exit_code: finished.append(exit_code),
     )
+    if budget is None:
+        run.config.pop("cloud_checkpoint_budget_gb")
+        run.config["sweep_trial_count"] = 20_000_000_000  # 80 GB; no implicit upload cap.
+    if not enabled:
+        run.config["upload_checkpoint"] = False
     if grouped:
         run.config["experiment"] = {
             "name": "tilt75",
@@ -123,7 +136,9 @@ def test_trial_forwards_config_and_publishes_final_files(
     assert len(attachments) == (4 if uploaded else 3)
     assert run.summary["checkpoint_uploaded"] == uploaded
     assert run.summary["checkpoint_bytes"] == len(b"test")
-    assert run.summary["estimated_sweep_checkpoint_gb"] == len(b"test") / 1e9
+    assert run.summary["estimated_sweep_checkpoint_gb"] == (
+        len(b"test") * run.config.get("sweep_trial_count", 1) / 1e9
+    )
     assert run.summary["training_complete"] and finished == [0]
 
 

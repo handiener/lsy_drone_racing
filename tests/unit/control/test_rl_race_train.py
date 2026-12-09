@@ -81,6 +81,10 @@ def test_stage_evaluation_and_reward_switch(
     for stage in ("pretrain", "race", "anneal"):
         config = json.loads((Path(run) / f"{stage}_config.json").read_text())
         assert config["env"]["reference_path"] == reference_path
+        assert config["config_path"] == str(Path(run) / "track.toml")
+        assert len(config["track_gate_order"]) == 23
+        assert config["track_gate_order"][-1] == -2
+    assert (Path(run) / "track.toml").read_bytes() == training.DEFAULT_CONFIG.read_bytes()
 
 
 @pytest.mark.parametrize("name", ["pretrain_eval_every_steps", "race_eval_every_steps"])
@@ -89,3 +93,72 @@ def test_invalid_stage_interval_does_not_create_run(tmp_path: Path, name: str, v
     with pytest.raises(ValueError, match=name):
         training.train(output_root=str(tmp_path), run_name="invalid", **{name: value})
     assert not (tmp_path / "invalid").exists()
+
+
+@pytest.mark.parametrize("upload", [None, False])
+def test_standalone_backs_up_weights_before_final_evaluation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, upload: bool | None
+) -> None:
+    """A failed evaluation must not lose a completed stage's default cloud backup."""
+    attachments, artifacts, finished = [], [], []
+    run = SimpleNamespace(
+        id="standalone",
+        summary={},
+        log=lambda *a, **kw: None,
+        log_artifact=artifacts.append,
+        finish=lambda exit_code: finished.append(exit_code),
+    )
+    monkeypatch.setattr(wandb, "run", None)
+    monkeypatch.setattr(wandb, "init", lambda **kw: run)
+    monkeypatch.setattr(
+        wandb,
+        "Artifact",
+        lambda *a, **kw: SimpleNamespace(add_file=lambda p: attachments.append(Path(p))),
+    )
+    monkeypatch.setattr(
+        training,
+        "RaceEnv",
+        lambda *a, **kw: SimpleNamespace(
+            freq=50, action_cfg=SimpleNamespace(thrust_min=0.1, thrust_max=0.8)
+        ),
+    )
+
+    def ppo(**kwargs: Any) -> tuple:
+        kwargs["policy_params_fn"](4, None, (1, 2, 3))
+        return None, (1, 2, 3), {}
+
+    def evaluate(*args: Any, **kwargs: Any) -> dict:
+        if upload is None:
+            assert len(artifacts) == 1
+            assert run.summary["checkpoint_uploaded"]
+        raise RuntimeError("final evaluation failed")
+
+    monkeypatch.setattr(training.ppo, "train", ppo)
+    monkeypatch.setattr(evaluation, "evaluate", evaluate)
+    source = tmp_path / "source.pkl"
+    training.save_params((1, 2, 3), source)
+    with pytest.raises(RuntimeError, match="final evaluation failed"):
+        training.train(
+            output_root=str(tmp_path),
+            run_name="backup",
+            start_stage="race",
+            start_params=str(source),
+            continue_race=True,
+            race_steps=4,
+            num_envs=2,
+            batch_size=2,
+            num_minibatches=1,
+            unroll_length=2,
+            wandb_project="offline-test",
+            **({} if upload is None else dict(upload_checkpoint=upload)),
+        )
+    assert finished == [1]
+    assert len(artifacts) == (1 if upload is None else 0)
+    if upload is None:
+        assert {p.name for p in attachments} >= {
+            "race_final.pkl",
+            "race_config.json",
+            "stages.json",
+            "track.toml",
+        }
+        assert all(p.is_file() for p in attachments)

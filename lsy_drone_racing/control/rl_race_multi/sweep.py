@@ -47,8 +47,9 @@ def run_trial() -> None:
             args = {**configured, **args}
         upload_checkpoint = args.pop("upload_checkpoint", True)
         trial_count = int(args.pop("sweep_trial_count", 1))
-        cloud_budget = float(args.pop("cloud_checkpoint_budget_gb", 50))
-        if trial_count < 1 or cloud_budget <= 0:
+        budget = args.pop("cloud_checkpoint_budget_gb", None)
+        cloud_budget = float(budget) if budget is not None else None
+        if trial_count < 1 or (cloud_budget is not None and cloud_budget <= 0):
             raise ValueError("Sweep trial count and cloud budget must be positive")
         unknown = set(args) - set(inspect.signature(train).parameters)
         if unknown:
@@ -102,7 +103,7 @@ def run_trial() -> None:
             {"checkpoint_bytes": checkpoint_bytes, "estimated_sweep_checkpoint_gb": estimated_gb}
         )
         artifact = wandb.Artifact(f"final-{run.id}", type="model")
-        included = upload_checkpoint and estimated_gb <= cloud_budget
+        included = upload_checkpoint and (cloud_budget is None or estimated_gb <= cloud_budget)
         if included:
             artifact.add_file(report["checkpoint"])
         run.summary["checkpoint_uploaded"] = included

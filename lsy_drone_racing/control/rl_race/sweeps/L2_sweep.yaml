@@ -1,6 +1,6 @@
 # One cloud sweep; each experiment below is one grid point.
 # YAML merges (<<) expand before W&B receives the configuration.
-# New 20-pass track from config/level2.toml; rewards/time limit match smalltrial.
+# Current 23-pass track from config/level2.toml; rewards/time limit match smalltrial.
 # Fixed four-action architecture; includes the successful smalltrial sampling recipe.
 name: newtrack_L2_sweep
 program: lsy_drone_racing/control/rl_race/sweep.py
@@ -161,4 +161,3 @@ parameters:
   final_eval_batch_size: {value: 256}
   upload_checkpoint: {value: true}
   sweep_trial_count: {value: 25}
-  cloud_checkpoint_budget_gb: {value: 50}

@@ -40,6 +40,7 @@ def evaluate(
     report_name: str = "final",
     sim_to_real: str | None = None,
     checkpoint: str = "final",
+    track_config: str | None = None,
 ) -> dict:
     """Evaluate `episodes` official-start episodes per seed; write JSON and episode rows."""
     if episodes < 1 or batch_size < 1 or not seeds:
@@ -69,7 +70,9 @@ def evaluate(
         ),
     )
     count = min(batch_size, episodes)
-    env = RaceEnv(count, cfg, device=device)
+    saved_track = run / "track.toml"
+    selected_track = track_config or (str(saved_track) if saved_track.is_file() else None)
+    env = RaceEnv(count, cfg, config_path=selected_track, device=device)
 
     @jax.jit
     def batch(key: jax.Array) -> tuple:

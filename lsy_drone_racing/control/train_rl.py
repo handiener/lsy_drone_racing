@@ -752,6 +752,11 @@ def train_ppo(
     if model_path is not None:
         torch.save(agent.state_dict(), model_path)
         print(f"model saved to {model_path}")
+        if wandb_enabled and wandb.run is not None:
+            artifact = wandb.Artifact(f"final-{wandb.run.id}", type="model")
+            artifact.add_file(str(model_path))
+            wandb.run.log_artifact(artifact)
+            wandb.run.summary.update({"checkpoint": str(model_path), "checkpoint_uploaded": True})
     envs.close()
 
     return sum_rewards_hist

@@ -3,6 +3,7 @@
 import json
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
@@ -477,8 +478,9 @@ def test_critic_reset_preserves_actor_and_normalizer():
 
 
 @pytest.mark.parametrize("failure_stage", ["pretrain", "race"])
+@pytest.mark.parametrize("wandb_enabled", [False, True])
 def test_unmet_solo_threshold_never_advances(
-    tmp_path, monkeypatch, failure_stage, capsys: pytest.CaptureFixture[str]
+    tmp_path, monkeypatch, failure_stage, wandb_enabled, capsys: pytest.CaptureFixture[str]
 ):
     import wandb
 
@@ -497,6 +499,18 @@ def test_unmet_solo_threshold_never_advances(
 
     monkeypatch.setattr(training, "RaceEnv", FakeEnvironment)
     monkeypatch.setattr(wandb, "run", None)
+    uploads = []
+    run = SimpleNamespace(
+        id="solo",
+        summary={},
+        log=lambda *a, **kw: None,
+        log_artifact=uploads.append,
+        finish=lambda **kw: None,
+    )
+    monkeypatch.setattr(wandb, "init", lambda **kw: run)
+    monkeypatch.setattr(
+        wandb, "Artifact", lambda *a, **kw: SimpleNamespace(add_file=lambda p: None)
+    )
 
     def ppo(**kwargs):
         stage = "pretrain" if not calls else "race"
@@ -536,6 +550,7 @@ def test_unmet_solo_threshold_never_advances(
             multi_steps=4,
             eval_every_steps=4,
             intermediate_eval=False,
+            wandb_project="offline-test" if wandb_enabled else None,
         )
     )
     stages = json.loads((output / "stages.json").read_text())
@@ -543,6 +558,10 @@ def test_unmet_solo_threshold_never_advances(
     assert stages[-1]["reason"] == "success_threshold_not_reached"
     assert not stages[-1]["switched_on_success"]
     assert evaluations == [failure_stage]
+    assert len(uploads) == (len(stages) if wandb_enabled else 0)
+    if wandb_enabled:
+        assert run.summary["checkpoint_uploaded"]
+        assert Path(run.summary["checkpoint"]).is_file()
     assert calls == (["pretrain"] if failure_stage == "pretrain" else ["pretrain", "race"])
     assert (output / "checkpoints" / f"{failure_stage}_final.pkl").exists()
     terminal = capsys.readouterr().out

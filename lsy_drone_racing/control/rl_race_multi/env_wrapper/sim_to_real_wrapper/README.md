@@ -143,6 +143,77 @@ its existing separate override, for example
 `--multi_reward_overrides='{"ang_vel": 0.005}'`. Motor effort uses the same wrapper
 flags in every stage. All code and weight paths remain local to this stack.
 
+## Sequential PPO finetune profiles
+
+The finetune entrypoint now defaults to three **independent** PPO continuations,
+run sequentially in this order. The middle recipe is named `default`.
+
+| Profile / folder suffix | Actual tilt failure threshold | Motor free fraction | Motor weight | Time cost |
+| --- | ---: | ---: | ---: | --- |
+| `aggressive` | 90 degrees | 0.80 (inactive cost) | 0 | Source time cost |
+| `default` | 80 degrees | 0.80 | 0.05 | Half the source time cost |
+| `conservative` | 70 degrees | 0.80 | 0.10 | 0 |
+
+For the common source time cost 0.05, these are 0.05 / 0.025 / 0. A source with
+0.025 instead gives 0.025 / 0.0125 / 0. The comparison always uses the same original
+source value; the second run is not initialized from the first or halved twice.
+Source discount factor, GAE, angular-rate coefficient, network, action mapping,
+normalization, seed and per-run budget are otherwise retained across the variants.
+The 10 cm floor, finite takeoff grace, fixed 20% nominal mixture and existing gate/XY
+margins remain common unless explicitly changed using their existing flags.
+
+The initial source PPO checkpoint, residual NPZ and selected current track TOML(s)
+are copied once, with SHA-256 hashes, into the new group folder before any variant starts. Every variant reads
+these same snapshots even if the original files subsequently change. The two policy
+stacks each contain their own local orchestration implementation. A residual model
+is not trained by this command.
+
+The group also contains `solo_config.toml` and `multi_config.toml` (from the current Solo/Multi master configs).
+These use the current 23-pass course, ending at `-2`, even when the source policy
+was trained on an older course. Old source snapshots are preserved for provenance.
+
+Each variant gets the **full** requested PPO budget: three variants take three times
+one variant's requested transitions. Optimizers and recurrent episode state restart
+independently, and compilation caches are released between variants. Child checkpoints,
+evaluations and exported actors stay inside their own suffixed folder. For example:
+
+```text
+outputs/sim_to_real_finetune/cf2_profiles_s22/
+  profiles.json
+  source_checkpoint.pkl
+  residual_snapshot.npz
+  cf2_profiles_s22_aggressive/
+  cf2_profiles_s22_default/
+  cf2_profiles_s22_conservative/
+```
+
+`profiles.json` stores the complete plan, track gate orders, frozen-input hashes and each child's job
+status. A failed/interrupted child stops the sequence and records the error; completed
+children are retained. Existing group directories are never overwritten: choose a new
+`run_name` for another attempt. Job completion does not imply flight success.
+
+The base motor-weight flag applies to `default`; `conservative` doubles that value
+and starts penalizing at 80% RPM. `aggressive` always disables motor cost. The base
+actual-tilt flag customizes the middle recipe; the outer recipes keep 90/70 degrees.
+These are PPO finetune recipes; low-level raw-policy training and residual fitting
+keep their existing entrypoints.
+
+From the repository root, launch the same three-run comparison through the existing
+sparse-LSTM finetune interface:
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.train \
+  --finetune_source=/path/to/source_run \
+  --sim_to_real_weights_path=/path/to/local/residual.npz \
+  --run_name=cf2_profiles_s22
+```
+
+Use `--finetune_profiles=default` for only the new default, or another profile name/a
+comma-separated subset. Add `--finetune_dry_run=True` to inspect the plan without
+creating folders or starting training. `--output_root=/path/to/results` changes the
+parent of the group folder. `--finetune_iterations` or `--finetune_steps` specifies the
+budget **per variant**. The existing sparse-race source/checkpoint requirement remains.
+
 ## Data and recurrent fitting
 
 `single_residual_data/`, next to `runs/`, contains reviewed CF2 sequences, provenance and

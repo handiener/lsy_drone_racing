@@ -97,11 +97,23 @@ values equal to Python defaults. Unknown keys fail.
 Use `pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.train --help`
 for all options.
 
-Training uses `config/level2.toml` and `config/multi_new_level2.toml`, pinned into
-each run. Control is 50 Hz and the default episode limit is 25 seconds. New Multi
+Training uses `config/level2_LSTM_solo.toml` and `config/multi_level2_RL.toml`, pinned into
+each run. The current course has 23 signed passes, ending at `-2`; gate and obstacle geometry
+is shared with the single-policy track. The dynamic reference reuses cached directed
+legs to cover this finish. Existing model architectures and weights remain loadable.
+Evaluation defaults to each run's pinned course; pass `--track_config` to evaluate an
+old raw policy explicitly on the current course.
+Control is 50 Hz and the default episode limit is 25 seconds. New Multi
 training continues after an opponent crashes or finishes; it resets at the learner's
 own crash, finish or deadline. A win requires completion. Evaluation waits for both
 drones to end, or the deadline; an unresolved training crash is logged separately.
+
+`multi_level2_RL.toml` is the shared current Multi configuration for PPO training,
+simulation and deployment. Its default controllers are the retained Solo LSTM and
+MLP actors. PPO constructs its learner and league opponents independently of the
+TOML's controller entries, so sharing this file does not change policy selection
+during training. The original `multi_level2.toml` remains the old default course
+for generic environment examples/tests.
 
 Multi training and evaluation enable [Crazyflow downwash](https://learnsyslab.github.io/crazyflow/examples/plugins/#downwash)
 with first-principles dynamics. Pass `--multi_downwash=False` for an evaluation
@@ -161,11 +173,22 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.train \
 
 `--finetune_source` accepts a run directory or a trusted race `.pkl`. It inherits
 the network, normalization, reference, reward, action limits, batch settings and
-pinned TOMLs. Actor and critic are restored; optimizer and recurrent carry restart.
-Results go to `outputs/sim2real_training/RUN/`, with numbered checkpoints, final
-mixed/nominal/perturbed evaluation reports and an `exported/` actor.
+other policy settings. Finetuning selects the current master Solo/Multi TOMLs rather
+than the source run's old course snapshots; explicit `--solo_config`/`--multi_config`
+overrides remain available. Actor and critic are restored; optimizer and recurrent carry restart.
+Each child saves numbered checkpoints, final mixed/nominal/perturbed evaluation
+reports and an `exported/` actor.
 
-The default budget targets 65,536 optimizer updates: 4,096 PPO iterations with
+The finetune entrypoint now runs `aggressive → default → conservative`, each starting
+from the same frozen source and residual. Actual-tilt thresholds are 90/80/70 degrees,
+motor weights 0/0.05/0.10, and time costs source/half-source/zero; discount and
+angular-rate cost are retained. Results use
+`outputs/sim_to_real_finetune/RUN/RUN_<profile>/` plus a group `profiles.json`.
+Use `--finetune_profiles=default` for one run or `--finetune_dry_run=True` to inspect
+the plan. Iteration/step budgets below apply **per profile**. See the
+[profile guide](env_wrapper/sim_to_real_wrapper/README.md#sequential-ppo-finetune-profiles).
+
+The default per-profile budget targets 98,304 optimizer updates: 6,144 PPO iterations with
 four minibatches and four epochs. Each iteration collects
 `batch_size × num_minibatches × unroll_length` transitions. Override the budget
 with `--finetune_iterations=4096` or `--finetune_steps=536870912` (whole rollouts).
@@ -289,7 +312,11 @@ reconnect with `tmux attach -t lstm`. Tmux survives SSH disconnects, not
 shutdowns; partial trials do not resume automatically.
 
 Trial outputs: `outputs/sweeps/SWEEP_ID/runs/RUN_ID_sSEED/`. W&B receives final metrics,
-metadata and checkpoint artifacts, subject to the configured upload budget.
+metadata and checkpoint artifacts, including league opponent weights. Uploads default
+to enabled with no implicit storage cap. Set `upload_checkpoint: false` to opt out,
+or explicitly set `cloud_checkpoint_budget_gb` to impose a sweep storage limit.
+Standalone training with `--wandb_project` backs up each completed stage's weights
+and track/configuration before final evaluation; `--upload_checkpoint=False` opts out.
 
 For Multi reward comparisons, [sweeps/multi_reward.yaml](sweeps/multi_reward.yaml)
 contains 18 trials: two finetuned LSTM512 starts (Hermite/Dynamic), three rewards

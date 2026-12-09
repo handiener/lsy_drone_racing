@@ -67,6 +67,7 @@ def evaluate(
     checkpoint_label: str = "final",
     opponents: str = "all",
     multi_downwash: bool | None = None,
+    track_config: str | None = None,
 ) -> dict:
     """Evaluate a selected checkpoint with its saved profile or an explicit override."""
     if min(episodes, batch_size) < 1 or not seeds:
@@ -92,7 +93,9 @@ def evaluate(
     params = jax.tree.map(jnp.asarray, checkpoint.inference_params(model))
     policy = make_inference_fn(nets)(params, deterministic=True)
     local_track = run / ("multi_track.toml" if stage == "multi" else "solo_track.toml")
-    track_path = str(local_track) if local_track.exists() else record["config_path"]
+    track_path = track_config or (
+        str(local_track) if local_track.exists() else record.get("config_path")
+    )
     count = min(batch_size, episodes)
     rows = []
     pool = None

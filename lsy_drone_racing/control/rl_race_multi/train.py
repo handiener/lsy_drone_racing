@@ -18,10 +18,13 @@ from . import brax_ppo_train as ppo
 from . import checkpoint
 from .env_wrapper import rewards
 from .env_wrapper.actions import ActionConfig
+from .env_wrapper.env import DEFAULT_CONFIG as SOLO_DEFAULT_CONFIG
 from .env_wrapper.env import EnvConfig, RaceEnv
+from .env_wrapper.multi import DEFAULT_CONFIG as MULTI_DEFAULT_CONFIG
 from .env_wrapper.multi import MultiRaceEnv
 from .env_wrapper.observations import ObsConfig
 from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
+from .env_wrapper.sim_to_real_wrapper.finetune_profiles import run_profiles
 from .env_wrapper.starts import StartConfig
 from .league import League
 from .network import NetworkConfig, OpponentInputSchedule, reset_policy_std
@@ -97,9 +100,7 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         initial_std=0.25,
         run_name=f"{source_run.name}_stronger_s22",
         seed=22,
-        output_root=str(
-            RL_DIR / "outputs/best_candidates_stronger_sim_to_real/stronger sim to real finetune"
-        ),
+        output_root=str(RL_DIR / "outputs/sim_to_real_finetune"),
         learning_rate=1e-4,
         policy_lr_after_switch=2e-5,
         entropy_cost=0.001,
@@ -118,6 +119,8 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         sim_to_real_takeoff_grace_s=1.0,
         sim_to_real_motor_free_fraction=0.80,
         sim_to_real_motor_penalty=0.05,
+        solo_config=str(SOLO_DEFAULT_CONFIG),
+        multi_config=str(MULTI_DEFAULT_CONFIG),
         intermediate_eval=False,
         multi_sim_to_real="residual",
         multi_sim_to_real_nominal_prob=0.2,
@@ -129,10 +132,8 @@ def _finetune_options(source: str, overrides: dict) -> dict:
         wandb_entity=None,
         wandb_group=None,
     )
-    for kind in ("solo", "multi"):
-        local = source_run / f"{kind}_track.toml"
-        if local.is_file():
-            options[f"{kind}_config"] = str(local)
+    # Fine-tuning migrates weights to the current course. Historical source snapshots
+    # remain untouched and can still be selected explicitly through overrides.
     options.update(overrides)
     if "run_name" not in overrides:
         options["run_name"] = f"{source_run.name}_stronger_s{options['seed']}"
@@ -191,6 +192,8 @@ def _train(
     finetune_source: str | None = None,
     finetune_steps: int | None = None,
     finetune_iterations: int | None = None,
+    finetune_profiles: str = "all",
+    finetune_dry_run: bool = False,
     sim_to_real: str = "none",
     multi_sim_to_real: str = "residual",
     multi_sim_to_real_nominal_prob: float | None = None,
@@ -292,6 +295,7 @@ def _train(
     sim_to_real_takeoff_grace_s: float = 1.0,
     sim_to_real_motor_free_fraction: float = 0.80,
     sim_to_real_motor_penalty: float = 0.05,
+    upload_checkpoint: bool = True,
 ) -> str:
     """Train the selected curriculum stages; unmet success gates never silently advance.
 
@@ -305,6 +309,8 @@ def _train(
     settings = {k: v for k, v in locals().copy().items()}
     if finetune_steps is not None or finetune_iterations is not None:
         raise ValueError("finetune_steps/iterations require finetune_source")
+    if finetune_dry_run:
+        raise ValueError("finetune_dry_run requires finetune_source")
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
         raise ValueError("sim_to_real_nominal_decay_fraction must lie in [0, 1]")
     solo_profile = SimToRealConfig(
@@ -437,12 +443,9 @@ def _train(
     # Pin both track definitions for stage changes, evaluation and reproducibility.
     import shutil
 
-    from .env_wrapper.env import DEFAULT_CONFIG as solo_default
-    from .env_wrapper.multi import DEFAULT_CONFIG as multi_default
-
     for name, path in [
-        ("solo_track.toml", solo_config or solo_default),
-        ("multi_track.toml", multi_config or multi_default),
+        ("solo_track.toml", solo_config or SOLO_DEFAULT_CONFIG),
+        ("multi_track.toml", multi_config or MULTI_DEFAULT_CONFIG),
     ]:
         shutil.copy2(Path(path).expanduser(), run / name)
     settings.update(
@@ -845,6 +848,19 @@ def _train(
                 offset += end
                 source_stage = stage
                 checkpoint.write_json(run / "stages.json", stage_log)
+                if wandb_run is not None and wandb_project and upload_checkpoint:
+                    artifact = wandb.Artifact(f"final-{wandb_run.id}", type="model")
+                    for file in (
+                        path,
+                        run / f"{stage}_config.json",
+                        run / "settings.json",
+                        run / "stages.json",
+                        run / "solo_track.toml",
+                        run / "multi_track.toml",
+                    ):
+                        artifact.add_file(str(file))
+                    wandb_run.log_artifact(artifact)
+                    wandb_run.summary.update({"checkpoint": str(path), "checkpoint_uploaded": True})
                 print(
                     f"[{stage} end] stage steps {end:,} | total steps {offset:,} | "
                     f"{stage_log[-1]['reason']} | checkpoint {path}",
@@ -922,11 +938,17 @@ def train(*args: Any, **kwargs: Any) -> str:
         return train(**{**configured, **supplied})
     source = supplied.pop("finetune_source", None)
     if source:
-        result = train(**_finetune_options(source, supplied))
+        profiles = supplied.pop("finetune_profiles", "all")
+        dry_run = supplied.pop("finetune_dry_run", False)
+        options = _finetune_options(source, supplied)
         from .export import export
 
-        export(result, stage="race")
-        return result
+        def train_variant(selected: dict) -> str:
+            result = train(**selected)
+            export(result, stage="race")
+            return result
+
+        return run_profiles(options, train_variant, profiles=profiles, dry_run=dry_run)
     return _train(**supplied)
 
 

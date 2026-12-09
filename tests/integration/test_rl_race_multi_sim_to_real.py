@@ -122,6 +122,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
     run = Path(
         train(
             finetune_source=str(source),
+            finetune_profiles="default",
             run_name="mixed",
             output_root=str(tmp_path),
             device="cpu",
@@ -133,6 +134,9 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
             final_eval_batch_size=2,
             sim_to_real="legacy_v7",
             sim_to_real_nominal_prob=0.5,
+            sim_to_real_nominal_decay_fraction=0.75,
+            sim_to_real_nominal_final_prob=0.10,
+            sim_to_real_inference_delay_ms=18.0,
             num_eval_envs=2,
         )
     )
@@ -150,7 +154,7 @@ def test_selected_solo_mixed_continuation_and_both_multi_drones(tmp_path: Path):
             gate_margin=0.015,
         )
     )
-    assert model["env"]["reward"] == asdict(cfg.reward)
+    assert model["env"]["reward"] == asdict(replace(cfg.reward, time=0.5 * cfg.reward.time))
     assert model["metadata"]["settings"]["reset_critic"] is False
     assert (run / "checkpoints/race_step_000000000004.pkl").is_file()
     assert (run / "checkpoints/race_step_000000000008.pkl").is_file()

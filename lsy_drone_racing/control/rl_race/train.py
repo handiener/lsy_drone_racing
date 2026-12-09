@@ -21,8 +21,10 @@ from __future__ import annotations
 import json
 import math
 import pickle
+import shutil
 import sys
 import time
+import tomllib
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
@@ -35,7 +37,7 @@ import numpy as np
 from lsy_drone_racing.control.rl_race import brax_ppo_train as ppo
 from lsy_drone_racing.control.rl_race.env_wrapper import rewards
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
-from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
+from lsy_drone_racing.control.rl_race.env_wrapper.env import DEFAULT_CONFIG, EnvConfig, RaceEnv
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig
@@ -201,6 +203,8 @@ def train(
     sim_to_real_motor_free_fraction: float = 0.80,
     sim_to_real_motor_penalty: float = 0.05,
     race_ang_vel: float | None = None,
+    track_config: str | None = None,
+    upload_checkpoint: bool = True,
 ) -> str:
     """Run the staged training and return the run directory."""
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
@@ -247,11 +251,19 @@ def train(
     if (batch_size * num_minibatches) % num_envs:
         raise ValueError("batch_size * num_minibatches must be a multiple of num_envs")
 
+    source_track = Path(track_config or DEFAULT_CONFIG).expanduser().resolve()
+    track_record = tomllib.loads(source_track.read_text())["env"]["track"]
     run_name = run_name or datetime.now().strftime("race_%Y%m%d_%H%M%S")
     root = Path(output_root).expanduser().resolve() if output_root else RL_DIR / "outputs"
     run_dir = root / run_name
     run_dir.mkdir(parents=True, exist_ok=False)
-    settings = {key: value for key, value in locals().copy().items() if key != "s2r_config"}
+    shutil.copy2(source_track, run_dir / "track.toml")
+    track_config = str(run_dir / "track.toml")
+    settings = {
+        key: value
+        for key, value in locals().copy().items()
+        if key not in ("s2r_config", "source_track", "track_record")
+    }
     settings["policy_layers"], settings["value_layers"] = list(policy_layers), list(value_layers)
     network_config = NetworkConfig(
         tuple(policy_layers), tuple(value_layers), activation, noise_scale
@@ -348,8 +360,10 @@ def train(
             )
             cfg = replace(cfg, sim_to_real=profile)
             eval_cfg = replace(eval_cfg, sim_to_real=profile.for_evaluation())
-            env = RaceEnv(num_envs, cfg, device=device, seed=seed)
-            eval_env = RaceEnv(num_eval_envs, eval_cfg, device=device, seed=seed + 10_000)
+            env = RaceEnv(num_envs, cfg, config_path=track_config, device=device, seed=seed)
+            eval_env = RaceEnv(
+                num_eval_envs, eval_cfg, config_path=track_config, device=device, seed=seed + 10_000
+            )
             steps = {"pretrain": pretrain_max_steps, "race": race_steps, "anneal": anneal_steps}[
                 stage
             ]
@@ -360,6 +374,8 @@ def train(
                         "env": asdict(cfg),
                         "network": network,
                         "freq": env.freq,
+                        "config_path": track_config,
+                        "track_gate_order": track_record["gate_order"],
                         "thrust_min": env.action_cfg.thrust_min,
                         "thrust_max": env.action_cfg.thrust_max,
                         "settings": {
@@ -523,7 +539,8 @@ def train(
             except _SwitchReward:
                 switched = True
                 params, end_step = latest["params"], latest["step"]
-            save_params(params, run_dir / "checkpoints" / f"{stage}_final.pkl")
+            path = run_dir / "checkpoints" / f"{stage}_final.pkl"
+            save_params(params, path)
             stage_log.append(
                 {
                     "stage": stage,
@@ -534,6 +551,18 @@ def train(
                 }
             )
             step_offset += end_step
+            if wandb_run is not None and wandb_project and upload_checkpoint:
+                (run_dir / "stages.json").write_text(json.dumps(stage_log, indent=2) + "\n")
+                artifact = wandb.Artifact(f"final-{wandb_run.id}", type="model")
+                for file in (
+                    path,
+                    run_dir / f"{stage}_config.json",
+                    run_dir / "stages.json",
+                    run_dir / "track.toml",
+                ):
+                    artifact.add_file(str(file))
+                wandb_run.log_artifact(artifact)
+                wandb_run.summary.update({"checkpoint": str(path), "checkpoint_uploaded": True})
             if stage == "pretrain" and not switched:
                 print(
                     f"Pre-training did not reach {switch_success:.0%} success within "

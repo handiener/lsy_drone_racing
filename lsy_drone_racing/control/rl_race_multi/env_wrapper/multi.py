@@ -27,7 +27,7 @@ from .observations import encode
 from .sim_to_real_wrapper import SimToReal, SimToRealConfig
 from .sim_to_real_wrapper.config import environment_options
 
-DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config/multi_new_level2.toml"
+DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config/multi_level2_RL.toml"
 MIN_START_DISTANCE_M = 0.22  # Horizontal center separation; cf21B box diagonal is about 0.20 m.
 MULTI_METRICS = (
     "win",

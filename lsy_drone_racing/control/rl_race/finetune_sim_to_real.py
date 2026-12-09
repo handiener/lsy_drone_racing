@@ -8,6 +8,8 @@ from pathlib import Path
 
 import fire
 
+from .env_wrapper.env import DEFAULT_CONFIG
+from .env_wrapper.sim_to_real_wrapper.finetune_profiles import run_profiles
 from .evaluation import evaluate
 from .export import export
 from .train import train
@@ -52,6 +54,9 @@ def run(
     sim_to_real_motor_free_fraction: float = 0.80,
     sim_to_real_motor_penalty: float = 0.05,
     race_ang_vel: float | None = None,
+    profiles: str = "all",
+    dry_run: bool = False,
+    track_config: str | None = None,
 ) -> str:
     """Continue one selected model, keeping its problem and architecture settings.
 
@@ -59,7 +64,8 @@ def run(
     A directory uses its final evaluation's stage, or the latest available final stage.
     The action means, critic and normalizer are restored, with fresh optimizer state
     and exploration std initialized to ``initial_std``.
-    Defaults use the learned residual backend and 768 PPO iterations.
+    Defaults run aggressive/default/conservative independently, 768 PPO iterations each.
+    Select profiles="default" for only the new default, whose time cost is half the source.
     Final evaluation measures both the training mixture and ordinary simulation.
     The exported actor is stored inside the new run, leaving deployed weights untouched.
     """
@@ -145,6 +151,7 @@ def run(
     options["race_ang_vel"] = (
         env["reward"].get("ang_vel", 0.005) if race_ang_vel is None else race_ang_vel
     )
+    options.setdefault("discounting", allowed["discounting"].default)
     options.update(
         {
             f"race_{k}": env["reward"][k]
@@ -154,8 +161,7 @@ def run(
     interval = min(checkpoint_every_iterations, steps // transitions) * transitions
     options.update(
         run_name=run_name or f"{source_run.name}_stronger_s{seed}",
-        output_root=output_root
-        or str(RL_DIR / "outputs/sweeps/i09qw29r/league pool single/stronger sim to real finetune"),
+        output_root=output_root or str(RL_DIR / "outputs/sim_to_real_finetune"),
         seed=seed,
         device=device,
         reference_path=env.get("reference_path", "hermite"),
@@ -183,6 +189,7 @@ def run(
         sim_to_real_boundary_margin_y=sim_to_real_boundary_margin_y,
         sim_to_real_gate_margin=sim_to_real_gate_margin,
         sim_to_real_weights_path=sim_to_real_weights_path,
+        track_config=str(Path(track_config or DEFAULT_CONFIG).expanduser().resolve()),
         sim_to_real_min_height_m=sim_to_real_min_height_m,
         sim_to_real_max_tilt_deg=sim_to_real_max_tilt_deg,
         sim_to_real_takeoff_grace_s=sim_to_real_takeoff_grace_s,
@@ -218,20 +225,24 @@ def run(
         f"{steps // transitions} requested PPO iterations ({steps:,} transitions)",
         flush=True,
     )
-    run_dir = train(**options)
-    if final_eval:
-        evaluate(
-            run_dir,
-            stage="race",
-            episodes=final_eval_episodes,
-            seeds=final_eval_seeds,
-            batch_size=final_eval_batch_size,
-            device=device,
-            sim_to_real="none",
-            report_name="nominal",
-        )
-    export(run_dir, stage="race", destination=str(Path(run_dir) / "exported"))
-    return run_dir
+
+    def train_variant(selected: dict) -> str:
+        run_dir = train(**selected)
+        if final_eval:
+            evaluate(
+                run_dir,
+                stage="race",
+                episodes=final_eval_episodes,
+                seeds=final_eval_seeds,
+                batch_size=final_eval_batch_size,
+                device=device,
+                sim_to_real="none",
+                report_name="nominal",
+            )
+        export(run_dir, stage="race", destination=str(Path(run_dir) / "exported"))
+        return run_dir
+
+    return run_profiles(options, train_variant, profiles=profiles, dry_run=dry_run)
 
 
 if __name__ == "__main__":

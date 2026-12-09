@@ -24,9 +24,36 @@ N_SEGMENTS = 32  # Polyline resolution for arc length and projection.
 def build_dynamic_polyline(track: Any) -> Callable:
     """Load the offline dynamic guide and adapt its endpoints to randomized gates."""
     asset = json.loads(Path(__file__).with_name("dynamic_reference.json").read_text())
-    if list(track.gate_order) != asset["gate_order"]:
-        raise ValueError("The dynamic reference is for the new Level 2 gate sequence")
-    nodes = jnp.asarray(asset["points"], dtype=jnp.float32)
+    source_order = asset["gate_order"]
+    target_order = list(track.gate_order)
+    transitions = {
+        (source_order[k - 1] if k else None, gate): k for k, gate in enumerate(source_order)
+    }
+    selected = []
+    original_prefix = []
+    for k, gate in enumerate(target_order):
+        transition = (target_order[k - 1] if k else None, gate)
+        same_prefix = k < len(source_order) and source_order[: k + 1] == target_order[: k + 1]
+        original_prefix.append(same_prefix)
+        if same_prefix:
+            selected.append(k)
+        elif transition in transitions:
+            selected.append(transitions[transition])
+        else:
+            raise ValueError(
+                f"No cached dynamic guide for transition {transition}; "
+                "use Hermite or generate a new guide"
+            )
+    # Reuse known directed leg geometries for the updated finish. Preserve the cached
+    # optimizer artifact and its source timing; do not claim a new minimum-time solve.
+    nodes = jnp.asarray(asset["points"], dtype=jnp.float32)[jnp.asarray(selected, jnp.int32)]
+    node_s = jnp.linspace(0.0, 1.0, nodes.shape[1])[:, None]
+    blend = 1 - node_s**2 * (3 - 2 * node_s)
+    for k in range(1, len(selected)):
+        if not original_prefix[k]:
+            # Repeated gate crossings may use different lateral points. Blend the
+            # reused leg's start to the preceding endpoint, retaining its end.
+            nodes = nodes.at[k].add(blend * (nodes[k - 1, -1] - nodes[k, 0]))
     nominal_pos = jnp.asarray(asset["gates_pos"], dtype=jnp.float32)
     nominal_quat = jnp.asarray(asset["gates_quat"], dtype=jnp.float32)
     nominal_start = jnp.asarray(asset["start_pos"], dtype=jnp.float32)
