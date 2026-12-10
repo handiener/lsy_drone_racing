@@ -324,8 +324,9 @@ def test_multi_rules_fail_each_drone_independently_and_charge_learner_only(
         action=asdict(action),
         hidden_size=8,
         capacity=2,
+        prepare_controllers=lambda track: None,
         packed=lambda: dict(solo=jnp.array([True, True])),
-        predict=lambda pool, index, obs, carry, key, deterministic: (
+        predict=lambda pool, index, obs, carry, key, deterministic, **kwargs: (
             carry,
             jnp.zeros((2, 4)),
             jnp.zeros((2, 4)),

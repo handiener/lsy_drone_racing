@@ -155,6 +155,11 @@ def evaluate(
                                 opponent_solo=bool(pool.entries[opponent]["solo"])
                                 if pool
                                 else True,
+                                opponent_controller=bool(
+                                    pool.entries[opponent].get("controller", False)
+                                )
+                                if pool
+                                else False,
                                 **{
                                     k: float(v[i])
                                     for k, v in result.items()
@@ -194,12 +199,16 @@ def evaluate(
         report["multi_downwash"] = cfg.multi_downwash
         for key in ["win", "loss", "draw", "collision", "unresolved"]:
             report[f"{key}_rate"] = float(np.mean([r[key] for r in rows]))
-        for label in ["frozen_solo", "fixed", "historical"]:
+        for label in ["frozen_solo", "fixed", "historical", "controllers", "neural_fixed"]:
             group = [
                 r
                 for r in rows
                 if (
-                    r["opponent"] == 0
+                    r["opponent_controller"]
+                    if label == "controllers"
+                    else r["opponent_fixed"] and not r["opponent_controller"]
+                    if label == "neural_fixed"
+                    else r["opponent"] == 0
                     if label == "frozen_solo"
                     else r["opponent_fixed"]
                     if label == "fixed"

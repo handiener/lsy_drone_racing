@@ -1,88 +1,77 @@
-# 2 finetuned starts x 3 rewards x 3 input ramps = 18 runs in one shared sweep.
-# Historical plant configuration: use its original Git revision. New residual runs
-# must explicitly select residual and supply a trained sim_to_real_weights_path.
-# 6,144 PPO iterations/run; 98,304 optimizer updates, including 80 critic-only PPO.
-name: recurrent-multi-reward-input
+# Compatibility filename for the current six-trial sweep.
+# Historical recipe is archived under sweeps/legacy/.
+# Two reward recipes x three aggressiveness levels. Single seed exploratory comparison.
+# Conservative retains time=.01 because positive ranking requires time > ranking/2.
+name: multi-residual-A-league-pd-safe-progress-six
 program: lsy_drone_racing/control/rl_race_multi/sweep.py
 method: grid
-run_cap: 18
-metric: {name: final/competitive_score, goal: minimize}
-command: ["${env}", pixi, run, -e, gpu, python, -m, lsy_drone_racing.control.rl_race_multi.sweep]
+run_cap: 6
+metric:
+  name: final/competitive_score
+  goal: minimize
+command:
+- ${env}
+- pixi
+- run
+- -e
+- gpu
+- python
+- -m
+- lsy_drone_racing.control.rl_race_multi.sweep
 parameters:
-  config_file: {value: lsy_drone_racing/control/rl_race_multi/configs/full.yaml}
-  start_stage: {value: multi}
-  end_stage: {value: multi}
-  # Use the initial Solo's pool copy to count that opponent exactly once.
-  start_params: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/foz8qdfb_s1_real.pkl}
-  solo_checkpoint: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/foz8qdfb_s1_real.pkl}
-  solo_config: {value: config/level2_LSTM_solo.toml}
-  multi_config: {value: config/multi_level2_RL.toml}
-  league_weights: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights}
-  hidden_size: {value: 512}
-  policy_layers: {value: [512, 512]}
-  value_layers: {value: [512, 512]}
-  activation: {value: leaky_relu}
-  reference_path: {value: hermite}
-  multi_sim_to_real: {value: realistic_mix}
-  multi_sim_to_real_nominal_prob: {value: 0.10}
-  num_envs: {value: 2048}
-  batch_size: {value: 1024}
-  unroll_length: {value: 64}
-  num_minibatches: {value: 4}
-  num_updates_per_batch: {value: 4}
-  # 262,144 transitions/PPO. Preserve PPO counts when changing collection size.
-  multi_steps: {value: 1610612736}
-  eval_every_steps: {value: 268435456}  # 1,024 PPO iterations
-  snapshot_interval: {value: 128}
-  league_capacity: {value: 64}  # 16 fixed + 48 snapshots over the full budget.
-  fixed_opponent_fraction: {value: 0.25}
-  critic_only_iterations: {value: 80}
-  reset_critic: {value: true}
-  opponent_input_ramp_iterations: {values: [128, 512, 1536]}
-  learning_rate: {value: 0.0003}
-  policy_lr_after_switch: {value: 0.00005}
-  entropy_cost: {value: 0.001}
-  multi_initial_std: {value: 0.25}
-  discounting: {value: 0.99}
-  warmup_iterations: {value: 0}
-  lr_decay_to: {value: 1.0}
-  intermediate_eval: {value: true}
-  num_eval_envs: {value: 64}
-  final_eval_opponents: {value: fixed}
-  final_eval_episodes: {value: 128}
-  final_eval_seeds: {value: [810000, 820000]}
-  final_eval_batch_size: {value: 64}
-  seed: {value: 1}
+  config_file:
+    value: lsy_drone_racing/control/rl_race_multi/configs/multi_residual_league.yaml
+  upload_checkpoint:
+    value: true
+  sweep_trial_count:
+    value: 6
   experiment:
     values:
-      - name: hermite_sparse
-        multi_reward: competitive_sparse
-      - name: hermite_stronger_lead
-        multi_reward: competitive_sparse
-        multi_reward_overrides: {lead_bonus: 10}
-      - name: hermite_progress_safe
-        multi_reward: safe_progress
-      - name: dynamic_sparse
-        start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_config: config/level2_LSTM_solo.toml
-        multi_config: config/multi_level2_RL.toml
-        reference_path: dynamic
-        multi_reward: competitive_sparse
-      - name: dynamic_stronger_lead
-        start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_config: config/level2_LSTM_solo.toml
-        multi_config: config/multi_level2_RL.toml
-        reference_path: dynamic
-        multi_reward: competitive_sparse
-        multi_reward_overrides: {lead_bonus: 10}
-      - name: dynamic_progress_safe
-        start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/real/bb0hobql_s2_real.pkl
-        solo_config: config/level2_LSTM_solo.toml
-        multi_config: config/multi_level2_RL.toml
-        reference_path: dynamic
-        multi_reward: safe_progress
-  upload_checkpoint: {value: true}
-  sweep_trial_count: {value: 18}
+    - name: safe_progress_aggressive
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 0.0
+        time: 0.04
+      sim_to_real_max_tilt_deg: 90.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.0
+    - name: safe_progress_default
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 0.0
+        time: 0.02
+      sim_to_real_max_tilt_deg: 80.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.05
+    - name: safe_progress_conservative
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 0.0
+        time: 0.01
+      sim_to_real_max_tilt_deg: 70.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.1
+    - name: safe_progress_gate_aggressive
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 2.0
+        time: 0.04
+      sim_to_real_max_tilt_deg: 90.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.0
+    - name: safe_progress_gate_default
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 2.0
+        time: 0.02
+      sim_to_real_max_tilt_deg: 80.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.05
+    - name: safe_progress_gate_conservative
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 2.0
+        time: 0.01
+      sim_to_real_max_tilt_deg: 70.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.1

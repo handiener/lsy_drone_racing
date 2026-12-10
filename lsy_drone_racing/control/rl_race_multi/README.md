@@ -9,6 +9,57 @@ The default actor and critic each use LSTM(256) → MLP(512,512). Observations h
 opponent features zero; LSTM state persists across rollout segments and resets
 at episode boundaries.
 
+## Current six-trial Multi experiment
+
+Use `configs/multi_residual_league.yaml` with the curated residual-A pool and the
+`outputs/finetuned_starting/` Solo LSTM. See [the pool guide](league_pool/README.md)
+for the 12 MLP / 9 LSTM selection and independent 25% slow-PID sampling.
+
+`sweeps/multi_residual_league.yaml` contains exactly **2 reward recipes × 3 profiles**:
+
+| Profile | Actual tilt failure | Motor free fraction | Motor weight | Time cost |
+| --- | ---: | ---: | ---: | ---: |
+| aggressive | 90° | 0.80 | 0.00 | 0.04 |
+| default | 80° | 0.80 | 0.05 | 0.02 |
+| conservative | 70° | 0.80 | 0.10 | 0.01 |
+
+Both recipes use `safe_progress`; the second adds `gate=2` (the first has `gate=0`).
+Other coefficients stay equal: progress=1, ranking=0.01, proximity=0.02,
+crash=20, inter-collision=40, timeout=20, win=50, lap=10, angular-rate=0.005.
+Conservative retains time=0.01 because positive ranking requires time > ranking/2;
+zero time with positive ranking would permit a stationary reward exploit.
+This is a small single-seed comparison, based on the user's prior safe-progress
+finding; no old Multi sweep leaderboard was present in this checkout to re-rank.
+
+All six use residual A with fixed 20% disabled-correction episodes, 20-step linear
+ramp and episode gain 0.9–1.1. Gate/boundary shrink, 10 cm floor and takeoff grace
+remain enabled during training. Both physical drones obey each trial's rules.
+Discount stays 0.99. Each trial has 4096 PPO iterations (536870912 transitions),
+512 worlds, batch512, unroll64, 4 minibatches and 4 PPO epochs. These execution
+sizes follow the earlier 5080 recipe; the new heterogeneous pool has not been GPU
+memory-benchmarked. Do not treat them as a measured fit for every 5080.
+
+Create once, then join from machines with the existing isolated W&B launcher:
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.sweep \
+  --machine=MACHINE --create=lsy_drone_racing/control/rl_race_multi/sweeps/multi_residual_league.yaml
+
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.sweep \
+  --machine=MACHINE --sweep=ENTITY/PROJECT/SWEEP_ID --count=1
+```
+
+For one local default trial without a W&B sweep:
+
+```bash
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.train \
+  --config_file=lsy_drone_racing/control/rl_race_multi/configs/multi_residual_league.yaml
+```
+
+The old `multi_reward.yaml` / `multi_reward_5080.yaml` filenames now select the same
+six-trial grid. Their original historical grids are retained under `sweeps/legacy/`.
+No training was started while preparing these files.
+
 ## Setup
 
 Run commands from the repository root, using the GPU Pixi environment.

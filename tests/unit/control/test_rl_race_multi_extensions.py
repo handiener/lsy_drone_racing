@@ -541,8 +541,14 @@ def test_shared_recipe_keeps_python_defaults_and_sweeps_in_sync():
         assert (tuple(value) if isinstance(default, tuple) else value) == default, key
     for path in (RL_DIR / "sweeps").glob("*.yaml"):
         config = yaml.safe_load(path.read_text())
+        base = (
+            "multi_residual_league.yaml"
+            if path.name
+            in {"multi_residual_league.yaml", "multi_reward.yaml", "multi_reward_5080.yaml"}
+            else "full.yaml"
+        )
         assert config["parameters"]["config_file"]["value"] == str(
-            RL_DIR / "configs/full.yaml"
+            RL_DIR / "configs" / base
         ).removeprefix(str(RL_DIR.parents[2]) + "/")
 
 

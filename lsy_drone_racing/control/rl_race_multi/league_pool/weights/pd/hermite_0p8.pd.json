@@ -1,0 +1,8 @@
+{
+  "reference": "hermite",
+  "speed": 0.8,
+  "lookahead": 0.24,
+  "kp": 8.0,
+  "kd": 4.0,
+  "ki": 2.0
+}

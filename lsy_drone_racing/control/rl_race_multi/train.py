@@ -207,7 +207,7 @@ def _train(
     sim_to_real_inference_delay_ms: float | None = None,
     sim_to_real_boundary_margin_x: float = 0.10,
     sim_to_real_boundary_margin_y: float = 0.08,
-    multi_reward: str = "competitive_sparse",
+    multi_reward: str = "safe_progress",
     multi_reward_overrides: dict | None = None,
     opponent_input_ramp_iterations: int = 512,
     multi_initial_std: float | None = 0.25,
@@ -235,6 +235,7 @@ def _train(
     league_manifest: str | None = None,
     league_weights: str | None = None,
     fixed_opponent_fraction: float = 0.25,
+    controller_opponent_fraction: float = 0.25,
     solo_config: str | None = None,
     multi_config: str | None = None,
     pretrain_crash: float = 20.0,
@@ -393,6 +394,8 @@ def _train(
                 )
     if reference_path not in {"hermite", "dynamic"}:
         raise ValueError("reference_path must be hermite or dynamic")
+    if not 0 <= controller_opponent_fraction <= 1:
+        raise ValueError("controller_opponent_fraction must be in [0, 1]")
     if not 0 <= fixed_opponent_fraction <= 1:
         raise ValueError("fixed_opponent_fraction must be in [0, 1]")
     if start_stage != "pretrain" and not start_params:
@@ -602,6 +605,7 @@ def _train(
                     league_manifest,
                     weights_dir=league_weights,
                     fixed_fraction=fixed_opponent_fraction,
+                    controller_fraction=controller_opponent_fraction,
                 )
                 env = MultiRaceEnv(
                     num_envs,

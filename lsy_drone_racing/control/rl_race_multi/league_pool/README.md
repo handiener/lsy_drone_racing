@@ -1,5 +1,73 @@
 # Frozen opponent league pool
 
+The active pool now contains **12 residual-A-finetuned MLPs**, **9 residual-A-finetuned
+Solo LSTMs**, and **4 slow PID reference followers**. The full neural selection,
+evaluation reports and SHA-256 checksums are in [selection.json](selection.json).
+MLP profiles are 6 conservative / 3 default / 3 aggressive. LSTM profiles are
+5 conservative / 2 default / 2 aggressive (nearest integer split to 50/25/25).
+The three zero-completion `bb0hobql_s2` finetunes are excluded. The old pool was
+copied to `outputs/league_pool_legacy_20261210/` before replacing active weights.
+
+The local starting policy is `outputs/finetuned_starting/checkpoints/race_final.pkl`,
+a byte-identical copy of `foz8qdfb_s1_A_ramp20_s22_default`. It has 99.67% mixed
+completion / 16.71 s and 99.58% residual-only completion / 16.86 s in the existing
+3072-episode evaluations. Starting provenance is saved next to it. Its copy in
+the curated pool is deduplicated against the initial frozen Solo entry, leaving
+exactly **21 neural + 4 analytic active fixed entries**, not two copies of that actor.
+
+## Episode sampling with reference followers
+
+`controller_opponent_fraction=0.25` reserves **25% of episode starts** for the four
+PID variants, uniform within that category. This share stays fixed when history
+snapshots appear. The other **75%** uses the existing neural selection:
+
+* Before history exists: all of that 75% goes to the frozen neural pool.
+* With history: `fixed_opponent_fraction=0.25` splits the neural mass into 18.75%
+  overall fixed neural and 56.25% overall history, with the old chronological
+  `rank**sampling_exponent` weighting inside history.
+
+An opponent and its controller state remain fixed until that world resets.
+Controller cursor, last-leg index and limited integral occupy that opponent's own
+carry and reset with it. Neural inference contracts and per-actor action mappings
+are unchanged. Old manifests without controllers preserve their previous sampling.
+
+## Slow reference controllers
+
+The four tracked `weights/pd/*.pd.json` specifications combine two references
+(collision-aware polyline / checked Hermite smoothing) and two requested cursor
+speeds (0.55 / 0.8 m/s). Their actual speed is lower: a distance-gated cursor slows
+at turns and whenever tracking error grows. PID uses velocity damping, a bounded
+integral, bounded acceleration and the original attitude/thrust control channel.
+It runs once per 50 Hz control step and uses the same Crazyflow/residual physics
+as its opponent. It does not teleport or bypass collision/termination rules.
+
+`pd_reference.py` plans 23 directed gate legs on this stack's own track with
+inflated collision geometry and obstacle clearance. Gate approach/exit segments
+force correct direction; corners may be smoothed only after a clearance check.
+These are new slow guides, not the old minimum-time dynamic asset. No code or
+assets are imported from another worktree. Actual sampled gate positions/orientations
+adapt the reference endpoints. This is not a guarantee under arbitrary randomization
+or collisions caused by another drone; use physical rollout diagnostics.
+
+These are deliberately very slow opponents. A full-course diagnostic uses an extended
+deadline; normal Multi training retains its 25 s deadline. Their purpose during
+training is overtaking/avoidance exposure, not strong race-time competition.
+Validation reports live in `outputs/pd_validation/`: 64/64 extended-deadline
+full-course flights finished without detected contact (32 original plant + 32
+residual A), plus 32 normal 25 s flights at gain endpoints 0.9/1.1 with no contact.
+The latter all advanced at least one gate; they are not full-course completions.
+Full courses took approximately 154–219 s. These tests use one active follower,
+not a racing learner, so they do not establish collision-free competitive interaction. Final evaluation reports also
+separate `*_vs_controllers` and `*_vs_neural_fixed` metrics so easy slow-opponent wins
+are visible instead of hidden in the combined score. Fixed-pool evaluation is uniform
+per opponent, rather than sampled with the training 25/75 category weights.
+
+Neural `.pkl`/sidecar files and `outputs/finetuned_starting/` retain the project's
+existing Git-ignore policy; synchronize these artifacts to each training machine.
+The selection manifest and PID JSON specifications are tracked.
+
+## Other supported frozen opponents
+
 Drop trusted local opponents into the matching category under `weights/`, or set
 `--league_weights=OTHER_FOLDER`. All `*.pkl` files are scanned recursively, once
 when a fresh Multi stage starts. Existing files directly under `weights/` also work.
@@ -24,7 +92,7 @@ Weight files in `weights/` are ignored by Git. Each training run saves self-cont
 `RUN/league/manifest.json`. Resume and evaluation use that recorded pool; later folder changes
 do not silently alter it. Passing an explicit folder alongside a manifest extends the pool.
 
-With manual opponents, `fixed_opponent_fraction=0.25` reserves 25% of episodes for the fixed
+Without analytic controllers, `fixed_opponent_fraction=0.25` reserves 25% of episodes for the fixed
 set (uniform among the original solo and manual opponents), and 75% for historical Multi
 snapshots (`rank**sampling_exponent`). Before history exists all episodes use the fixed set.
 Manual files never get replaced. `league_capacity` includes the original solo, manual files

@@ -25,7 +25,7 @@ pretrain_max_steps: 2013265920
 race_steps: 2516582400
 multi_steps: 2684354560
 # Multi-only defaults; Dense/Sparse solo rewards and dynamics are unaffected.
-multi_reward: competitive_sparse
+multi_reward: safe_progress
 multi_sim_to_real: residual
 # Automatic preset default: fixed 20% nominal for residual (explicit 0 disables mixing).
 multi_sim_to_real_nominal_prob: null
@@ -43,6 +43,8 @@ opponent_input_ramp_iterations: 512
 # Reset learner exploration once on Multi entry; Solo and frozen opponents are unaffected.
 multi_initial_std: 0.25
 fixed_opponent_fraction: 0.25
+# Independent 25% of episode starts for slow reference-following controllers.
+controller_opponent_fraction: 0.25
 switch_success: 0.3
 sparse_switch_success: 0.7
 eval_every_steps: 167772160

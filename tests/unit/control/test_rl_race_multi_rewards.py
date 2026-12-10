@@ -179,7 +179,7 @@ def test_multi_presets_are_saved_separately_from_solo_rewards_and_reject_camping
 
 
 def test_reward_sweep_budget_and_all_trial_arguments_are_valid():
-    sweep = yaml.safe_load((RL_DIR / "sweeps/multi_reward.yaml").read_text())
+    sweep = yaml.safe_load((RL_DIR / "sweeps/legacy/multi_reward.yaml").read_text())
     plan = sweep["parameters"]
     base = {k: v["value"] for k, v in plan.items() if "value" in v}
     ramps = plan["opponent_input_ramp_iterations"]["values"]

@@ -96,6 +96,7 @@ class MultiRaceEnv(RaceEnv):
         self.seed = seed
         self.config_path = Path(config_path or DEFAULT_CONFIG).resolve()
         config = load_track(self.config_path, 2)
+        self.league.prepare_controllers(config.env.track)
         if cfg.multi_downwash and config.sim.dynamics != "first_principles":
             raise ValueError("Multi downwash requires first_principles dynamics")
         self.freq = int(config.env.kwargs[0]["freq"])
@@ -306,6 +307,7 @@ class MultiRaceEnv(RaceEnv):
             info["opponent_carry"],
             opp_key,
             self.deterministic_opponent,
+            data=state.pipeline_state,
         )
         opponent_carry, opponent_action, opponent_command = jax.tree.map(
             jax.lax.stop_gradient, (opponent_carry, opponent_action, opponent_command)

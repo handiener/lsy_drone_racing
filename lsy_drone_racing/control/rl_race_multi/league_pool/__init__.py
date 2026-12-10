@@ -13,13 +13,17 @@ import numpy as np
 from .. import checkpoint
 from ..env_wrapper.actions import ActionConfig
 from ..network import network_from_metadata
-from . import brax_mlp
+from . import brax_mlp, pd
 
 
 def load(path: str | Path, network: dict | None = None, action: dict | None = None) -> dict:
     """Load trusted local weights, requiring metadata for a bare single-racer pickle."""
     path = Path(path).expanduser().resolve()
+    if path.name.endswith(".pd.json"):
+        return pd.load(json.loads(path.read_text()))
     payload = pickle.loads(path.read_bytes())
+    if isinstance(payload, dict) and payload.get("format_version") == "reference_pd_v1":
+        return pd.load(payload["network"])
     if isinstance(payload, dict) and payload.get("format_version") == 3:
         model = checkpoint.validate(payload, network, action)
         ActionConfig(**model["env"]["action"])

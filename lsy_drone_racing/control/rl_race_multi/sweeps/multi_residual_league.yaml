@@ -1,0 +1,75 @@
+# Two reward recipes x three aggressiveness levels. Single seed exploratory comparison.
+# Conservative retains time=.01 because positive ranking requires time > ranking/2.
+name: multi-residual-A-league-pd-safe-progress-six
+program: lsy_drone_racing/control/rl_race_multi/sweep.py
+method: grid
+run_cap: 6
+metric:
+  name: final/competitive_score
+  goal: minimize
+command:
+- ${env}
+- pixi
+- run
+- -e
+- gpu
+- python
+- -m
+- lsy_drone_racing.control.rl_race_multi.sweep
+parameters:
+  config_file:
+    value: lsy_drone_racing/control/rl_race_multi/configs/multi_residual_league.yaml
+  upload_checkpoint:
+    value: true
+  sweep_trial_count:
+    value: 6
+  experiment:
+    values:
+    - name: safe_progress_aggressive
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 0.0
+        time: 0.04
+      sim_to_real_max_tilt_deg: 90.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.0
+    - name: safe_progress_default
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 0.0
+        time: 0.02
+      sim_to_real_max_tilt_deg: 80.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.05
+    - name: safe_progress_conservative
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 0.0
+        time: 0.01
+      sim_to_real_max_tilt_deg: 70.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.1
+    - name: safe_progress_gate_aggressive
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 2.0
+        time: 0.04
+      sim_to_real_max_tilt_deg: 90.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.0
+    - name: safe_progress_gate_default
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 2.0
+        time: 0.02
+      sim_to_real_max_tilt_deg: 80.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.05
+    - name: safe_progress_gate_conservative
+      multi_reward: safe_progress
+      multi_reward_overrides:
+        gate: 2.0
+        time: 0.01
+      sim_to_real_max_tilt_deg: 70.0
+      sim_to_real_motor_free_fraction: 0.8
+      sim_to_real_motor_penalty: 0.1
