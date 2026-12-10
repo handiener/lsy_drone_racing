@@ -11,31 +11,31 @@ PRESETS = ("none", "residual", "legacy_v4", "legacy_v7")
 
 
 def environment_options(profile: Any, env: Any) -> dict:
-    """Use the fitted nominal plant while retaining track and initial-state sampling."""
-    randomizations = env.get("randomizations")
+    """Residual: fitted nominal plant. Every preset: the shared Multi start square."""
+    randomizations = dict(env.get("randomizations") or {})
     disturbances = env.get("disturbances")
     if profile.preset == "residual":
         disturbances = None
         randomizations = {
             key: value
-            for key, value in (randomizations or {}).items()
+            for key, value in randomizations.items()
             if key not in ("drone_mass", "drone_inertia")
         }
-        if profile.start_xy_half_width_m is not None:
-            position = randomizations.get("drone_pos", {})
-            if position.get("fn", "uniform") != "uniform":
-                raise ValueError("Residual start coverage requires uniform drone_pos sampling")
-            kwargs = dict(position.get("kwargs", {}))
-            low = list(kwargs.get("minval", (0.0, 0.0, 0.0)))
-            high = list(kwargs.get("maxval", (0.0, 0.0, 0.02)))
-            # Share the Multi start square without changing the official TOML or
-            # its height/attitude distribution. Copy containers so raw training
-            # and later environment instances do not inherit this override.
-            low[:2] = [-profile.start_xy_half_width_m] * 2
-            high[:2] = [profile.start_xy_half_width_m] * 2
-            randomizations["drone_pos"] = dict(
-                fn="uniform", kwargs={**kwargs, "minval": low, "maxval": high}
-            )
+    if profile.start_xy_half_width_m is not None:
+        position = randomizations.get("drone_pos", {})
+        if position.get("fn", "uniform") != "uniform":
+            raise ValueError("Start-square coverage requires uniform drone_pos sampling")
+        kwargs = dict(position.get("kwargs", {}))
+        low = list(kwargs.get("minval", (0.0, 0.0, 0.0)))
+        high = list(kwargs.get("maxval", (0.0, 0.0, 0.02)))
+        # Share the Multi start square without changing the official TOML or
+        # its height/attitude distribution. Copy containers so raw training
+        # and later environment instances do not inherit this override.
+        low[:2] = [-profile.start_xy_half_width_m] * 2
+        high[:2] = [profile.start_xy_half_width_m] * 2
+        randomizations["drone_pos"] = dict(
+            fn="uniform", kwargs={**kwargs, "minval": low, "maxval": high}
+        )
     return dict(disturbances=disturbances, randomizations=randomizations)
 
 
@@ -59,11 +59,6 @@ class SimToRealConfig:
     angular_acceleration_limit: float = 1500.0
     allow_untrained: bool = False
     legacy_record_json: str | None = None
-    min_height_m: float = 0.10
-    max_tilt_deg: float = 80.0
-    takeoff_grace_s: float = 1.0
-    motor_free_fraction: float = 0.80
-    motor_penalty: float = 0.05
     warmup_steps: int = 20  # 50 Hz linear ramp: 1/N to 1; zero disables the ramp.
     gain_range: tuple[float, float] = (0.9, 1.1)
     start_xy_half_width_m: float | None = 0.13
@@ -126,14 +121,6 @@ class SimToRealConfig:
             for v in (self.linear_acceleration_limit, self.angular_acceleration_limit)
         ):
             raise ValueError("Residual output limits must be finite and positive")
-        for name in ("min_height_m", "takeoff_grace_s", "motor_penalty"):
-            value = getattr(self, name)
-            if not isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be finite and nonnegative")
-        if not isfinite(self.max_tilt_deg) or not 0 < self.max_tilt_deg <= 180:
-            raise ValueError("max_tilt_deg must be finite in (0, 180]")
-        if not isfinite(self.motor_free_fraction) or not 0 <= self.motor_free_fraction < 1:
-            raise ValueError("motor_free_fraction must be finite in [0, 1)")
 
     @classmethod
     def from_record(cls, record: Any) -> Any:

@@ -13,27 +13,28 @@ from brax.training.agents.ppo import networks as ppo_networks
 
 from lsy_drone_racing.control.rl_race.controller import load_policy, policy_mean_action
 from lsy_drone_racing.control.rl_race.export import policy_arrays
+from lsy_drone_racing.control.rl_race.network import NetworkConfig
 from lsy_drone_racing.control.rl_race.optim import separate_lr
 
-OBS, ACT = 49, 4
+OBS, ACT, KNOB = 56, 4, 7
 
 
 def _random_params(seed: int = 0) -> tuple:
-    """Brax PPO parameters with a non-trivial normalizer, as saved by train.py."""
-    network = ppo_networks.make_ppo_networks(
-        OBS,
-        ACT,
-        preprocess_observations_fn=running_statistics.normalize,
-        policy_hidden_layer_sizes=(32, 32),
-        value_hidden_layer_sizes=(32,),
-        activation=jax.nn.swish,
-        distribution_type="tanh_normal",
+    """FiLM PPO parameters with a non-trivial normalizer and nonzero FiLM, as saved by train.py."""
+    network = NetworkConfig((32, 32), (32,), "swish", film=True).factory(KNOB)(
+        OBS, ACT, preprocess_observations_fn=running_statistics.normalize
     )
     key = jax.random.PRNGKey(seed)
     normalizer = running_statistics.init_state(jax.ShapeDtypeStruct((OBS,), jnp.float32))
     batch = jax.random.normal(key, (256, OBS)) * 3 + 1
     normalizer = running_statistics.update(normalizer, batch)
     policy = network.policy_network.init(key)
+    # Trained FiLM layers are nonzero; the zero initialization would hide forward mismatches.
+    leaves, tree = jax.tree.flatten(policy)
+    keys = jax.random.split(key, len(leaves))
+    policy = jax.tree.unflatten(
+        tree, [x + 0.3 * jax.random.normal(k, x.shape) for x, k in zip(leaves, keys, strict=True)]
+    )
     value = network.value_network.init(key)
     return network, (normalizer, policy, value)
 
@@ -50,11 +51,12 @@ def test_controller_forward_matches_brax_deterministic_policy(tmp_path: Path):
         serialization.msgpack_serialize(policy_arrays(params))
     )
     (tmp_path / "config.json").write_text(
-        '{"format_version": 2, "action_order": ["roll", "pitch", "yaw", "thrust"], '
-        '"action_dim": 4, "observation_dim": 49}'
+        '{"format_version": 3, "action_order": ["roll", "pitch", "yaw", "thrust"], '
+        '"action_dim": 4, "observation_dim": 56}'
     )
     _, arrays = load_policy(tmp_path)
-    ours = policy_mean_action(jax.tree.map(jnp.asarray, arrays), obs, "swish")
+    assert len(arrays["film"]) == 2
+    ours = policy_mean_action(jax.tree.map(jnp.asarray, arrays), obs, "swish", KNOB)
     np.testing.assert_allclose(np.asarray(ours), np.asarray(expected), atol=1e-5)
 
 
@@ -119,10 +121,10 @@ def test_exported_mlp_selects_own_rank_model_and_holds_50hz_actions(tmp_path, ra
         (directory / "config.json").write_text(
             json.dumps(
                 dict(
-                    format_version=2,
+                    format_version=3,
                     action_order=["roll", "pitch", "yaw", "thrust"],
                     action_dim=4,
-                    observation_dim=49,
+                    observation_dim=56,
                     obs=dict(n_gates=2, n_obstacles=4),
                     action=action,
                     network=dict(activation="swish"),
@@ -145,16 +147,15 @@ def test_exported_mlp_selects_own_rank_model_and_holds_50hz_actions(tmp_path, ra
     )
     config = ConfigDict(
         dict(
-            controller=[dict(model_dir=str(d)) for d in directories],
+            controller=[dict(model_dir=str(d), aggressiveness=0.7) for d in directories],
             env=dict(kwargs=[dict(freq=frequency, control_mode="attitude")] * 2),
         )
     )
     controller = RaceController(raw, dict(rank=rank), config)
     ego = {key: jnp.asarray(value[rank])[None] for key, value in raw.items()}
     _, arrays = load_policy(directories[rank])
-    expected_action = policy_mean_action(
-        jax.tree.map(jnp.asarray, arrays), encode(ego, jnp.zeros((1, 4)), ObsConfig()), "swish"
-    )
+    features = encode(ego, jnp.zeros((1, 4)), jnp.array([0.7]), ObsConfig())
+    expected_action = policy_mean_action(jax.tree.map(jnp.asarray, arrays), features, "swish", KNOB)
     expected = to_command(expected_action, ActionConfig(**action))[0]
     command = controller.compute_control(raw)
     np.testing.assert_allclose(command, expected, atol=1e-6)
@@ -169,12 +170,16 @@ def test_exported_mlp_selects_own_rank_model_and_holds_50hz_actions(tmp_path, ra
     single = {key: value[rank] for key, value in raw.items()}
     solo_config = ConfigDict(
         dict(
-            controller=dict(model_dir=str(directories[rank])),
+            controller=dict(model_dir=str(directories[rank]), aggressiveness=0.7),
             env=dict(freq=50, control_mode="attitude"),
         )
     )
     solo = RaceController(single, {}, solo_config)
     np.testing.assert_allclose(solo.compute_control(single), expected, atol=1e-6)
+    # The knob can change between control steps; the controller then follows the new level.
+    solo.reset()
+    solo.aggressiveness = 0.0
+    assert not np.allclose(solo.compute_control(single), expected, atol=1e-4)
 
 
 @pytest.mark.parametrize("kind", ["mlp", "lstm"])

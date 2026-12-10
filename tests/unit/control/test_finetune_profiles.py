@@ -8,7 +8,8 @@ from typing import Any
 import pytest
 
 
-@pytest.fixture(params=("rl_race", "rl_race_multi"))
+# rl_race replaced the three finetune profiles by the aggressiveness knob.
+@pytest.fixture(params=("rl_race_multi",))
 def runner(request: Any, monkeypatch: Any) -> Any:
     module = importlib.import_module(
         f"lsy_drone_racing.control.{request.param}.env_wrapper.sim_to_real_wrapper.finetune_profiles"

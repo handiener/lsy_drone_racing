@@ -2,7 +2,8 @@
 
 Loads ``deploy_model/`` next to this file (or ``controller.model_dir`` from the level config),
 encodes the official observation exactly as in training, and applies the deterministic action.
-Requires only jax/flax, not Brax.
+The aggressiveness knob comes from ``controller.aggressiveness`` (default 0, most conservative);
+``self.aggressiveness`` may also be changed between control steps. Requires only jax/flax.
 """
 
 from __future__ import annotations
@@ -28,14 +29,20 @@ from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig,
 ACTIVATIONS = {"swish": jax.nn.swish, "elu": jax.nn.elu, "relu": jax.nn.relu, "tanh": jnp.tanh}
 
 
-def policy_mean_action(policy: dict[str, Any], features: jax.Array, activation: str) -> jax.Array:
-    """Brax ``tanh_normal`` mode: normalize, MLP (no final activation), tanh of the mean half."""
+def policy_mean_action(
+    policy: dict[str, Any], features: jax.Array, activation: str, knob_size: int
+) -> jax.Array:
+    """Brax ``tanh_normal`` mode: normalize, MLP with optional FiLM, tanh of the mean half."""
     act = ACTIVATIONS[activation]
     x = (features - policy["mean"]) / policy["std"]
-    layers = policy["layers"]
+    knob = x[..., -knob_size:]
+    layers, film = policy["layers"], policy["film"]
     for index, layer in enumerate(layers):
         x = x @ layer["kernel"] + layer["bias"]
         if index < len(layers) - 1:
+            if film:
+                gamma, beta = jnp.split(knob @ film[index]["kernel"] + film[index]["bias"], 2, -1)
+                x = x * (1.0 + gamma) + beta
             x = act(x)
     loc, _ = jnp.split(x, 2, axis=-1)
     return jnp.tanh(loc)
@@ -45,18 +52,21 @@ def load_policy(model_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return the export's config and its arrays (layers as a list of dicts)."""
     config = json.loads((model_dir / "config.json").read_text())
     if (
-        config.get("format_version") != 2
+        config.get("format_version") != 3
         or config.get("action_order") != list(ACTION_ORDER)
         or config.get("action_dim") != 4
     ):
-        raise ValueError("Incompatible export: retrain and export the four-action format v2")
+        raise ValueError("Incompatible export: retrain and export the aggressiveness format v3")
     arrays = serialization.msgpack_restore((model_dir / "policy.msgpack").read_bytes())
-    layers = arrays["layers"]
-    if isinstance(layers, dict):  # some serializers store lists as {"0": ..., "1": ...}
-        layers = [layers[key] for key in sorted(layers, key=int)]
-    arrays["layers"] = list(layers)
-    if arrays["mean"].shape != (config["observation_dim"],) or layers[-1]["bias"].shape != (8,):
-        raise ValueError("Export observation or action dimensions do not match format v2")
+    for name in ("layers", "film"):
+        stack = arrays.get(name) or []
+        if isinstance(stack, dict):  # msgpack stores lists as {"0": ..., "1": ...}
+            stack = [stack[key] for key in sorted(stack, key=int)]
+        arrays[name] = list(stack)
+    if arrays["mean"].shape != (config["observation_dim"],) or arrays["layers"][-1][
+        "bias"
+    ].shape != (8,):
+        raise ValueError("Export observation or action dimensions do not match format v3")
     return config, arrays
 
 
@@ -94,22 +104,29 @@ class RaceController(Controller):
         action_cfg = ActionConfig(**bundle["action"])
         activation = bundle["network"]["activation"]
         policy = jax.tree.map(jnp.asarray, arrays)
+        self.aggressiveness = float(entry.get("aggressiveness", 0.0))
+        if not 0 <= self.aggressiveness <= 1:
+            raise ValueError("controller.aggressiveness must lie in [0, 1]")
 
-        def predict(observation: dict, previous: jax.Array) -> tuple[jax.Array, jax.Array]:
+        def predict(
+            observation: dict, previous: jax.Array, a: jax.Array
+        ) -> tuple[jax.Array, jax.Array]:
             batch = {key: jnp.asarray(value)[None] for key, value in observation.items()}
-            action = policy_mean_action(policy, encode(batch, previous[None], obs_cfg), activation)
+            features = encode(batch, previous[None], a[None], obs_cfg)
+            action = policy_mean_action(policy, features, activation, obs_cfg.knob_size)
             return action[0], to_command(action, action_cfg)[0]
 
         self._predict = jax.jit(predict)
         self.episode_reset()
         ego = {key: value[self.rank] for key, value in obs.items()} if self.multi else obs
-        self._predict(ego, self._previous)[1].block_until_ready()  # compile outside the loop
+        knob = jnp.float32(self.aggressiveness)
+        self._predict(ego, self._previous, knob)[1].block_until_ready()  # compile outside the loop
 
     def compute_control(self, obs: dict, info: dict | None = None) -> np.ndarray:
         """Return [roll, pitch, yaw, thrust]; the policy action is kept for the next features."""
         if self._calls % self.period == 0:
             ego = {key: value[self.rank] for key, value in obs.items()} if self.multi else obs
-            action, command = self._predict(ego, self._previous)
+            action, command = self._predict(ego, self._previous, jnp.float32(self.aggressiveness))
             self._previous = action
             self._command = np.asarray(command, dtype=np.float32)
         self._calls += 1

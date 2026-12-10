@@ -3,6 +3,11 @@
 Only fields returned by ``race_core.obs`` are used (sensor-masked gate and obstacle poses). The
 configured next gates are given by center and passing normal, and the nearest obstacles
 by position; all relative to the drone and expressed in its body frame.
+
+The aggressiveness knob ``a`` is appended last as ``[a, sin(2^k pi a), cos(2^k pi a)]`` for
+k < ``knob_frequencies`` (Fourier features, as positional encodings): a small change of ``a``
+becomes a large input change, so the network cannot easily ignore it. ``knob_frequencies=0``
+appends ``a`` alone. The networks read the last ``knob_size`` features for FiLM conditioning.
 """
 
 from __future__ import annotations
@@ -20,13 +25,19 @@ class ObsConfig:
 
     n_gates: int = 2
     n_obstacles: int = 4
+    knob_frequencies: int = 3
+
+    @property
+    def knob_size(self) -> int:
+        """Features of the aggressiveness knob, stored last."""
+        return 1 + 2 * self.knob_frequencies
 
     @property
     def size(self) -> int:
-        """Flattened feature dimension for a ``action_dim``-free layout plus 4 previous actions."""
+        """Flattened feature dimension."""
         # pos 3, rotation 9, body vel 3, ang vel 3, previous action 4, progress 1,
-        # per gate: center 3 + normal 3 + valid 1, per obstacle: relative position 3.
-        return 23 + 7 * self.n_gates + 3 * self.n_obstacles
+        # per gate: center 3 + normal 3 + valid 1, per obstacle: relative position 3, knob last.
+        return 23 + 7 * self.n_gates + 3 * self.n_obstacles + self.knob_size
 
 
 def squeeze_drone_axis(raw: dict[str, Array]) -> dict[str, Array]:
@@ -34,12 +45,19 @@ def squeeze_drone_axis(raw: dict[str, Array]) -> dict[str, Array]:
     return {key: value[:, 0] for key, value in raw.items()}
 
 
-def encode(raw: dict[str, Array], previous_action: Array, cfg: ObsConfig) -> Array:
+def knob_features(a: Array, cfg: ObsConfig) -> Array:
+    """(n, knob_size) encoding of the (n,) aggressiveness knob."""
+    phase = jnp.pi * a[:, None] * 2.0 ** jnp.arange(cfg.knob_frequencies)
+    return jnp.concatenate([a[:, None], jnp.sin(phase), jnp.cos(phase)], axis=1)
+
+
+def encode(raw: dict[str, Array], previous_action: Array, a: Array, cfg: ObsConfig) -> Array:
     """Encode one batch of squeezed observations into features of shape (n, cfg.size).
 
     Args:
         raw: Output of ``race_core.obs`` after ``squeeze_drone_axis``.
         previous_action: (n, 4) last policy action in [-1, 1].
+        a: (n,) aggressiveness knob in [0, 1].
         cfg: Feature layout.
     """
     pos = raw["pos"]
@@ -84,4 +102,5 @@ def encode(raw: dict[str, Array], previous_action: Array, cfg: ObsConfig) -> Arr
         if missing > 0:
             nearest = jnp.concatenate([nearest, jnp.zeros((count, missing, 3))], axis=1)
         features.append(nearest.reshape(count, -1))
+    features.append(knob_features(jnp.asarray(a, jnp.float32).reshape(count), cfg))
     return jnp.concatenate(features, axis=1).astype(jnp.float32)

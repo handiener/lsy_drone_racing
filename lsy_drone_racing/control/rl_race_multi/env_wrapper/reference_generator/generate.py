@@ -1,4 +1,4 @@
-"""Reproduce the bundled reference with the original staged optimization recipe."""
+"""Reproduce the bundled reference with a staged minimum-time optimization."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import numpy as np
 import toml
 from scipy.spatial.transform import Rotation
 
-from .model import ROOT, reduced_seed, solve_model
+from .model import ROOT, solve_model
 
 DESCRIPTION = (
     "Offline reduced-dynamics guide. This simplified route has known simulator geometry "
@@ -104,6 +104,7 @@ def make_asset(solution: dict, config: dict, tilt_limit_deg: float = 80.0) -> di
             thrust_direction_acceleration_limit_rad_s2=160,
             point_clearance_margin_m=0.05,
             estimated_time_s=solution["lap_time"],
+            max_speed_mps=float(np.max(np.linalg.norm(v, axis=-1))),
             nodes_per_leg=nodes,
         ),
         points=np.round(points, 7).tolist(),
@@ -118,7 +119,9 @@ def check_asset(asset: dict, reference: dict) -> dict[str, Any]:
     if not np.allclose(asset["gates_quat"], reference["gates_quat"], atol=1e-12, rtol=0):
         raise ValueError("Reference comparison has different gates_quat")
     for key, value in asset["model"].items():
-        if key != "estimated_time_s" and value != reference["model"][key]:
+        if key not in ("estimated_time_s", "max_speed_mps") and value != reference["model"].get(
+            key
+        ):
             raise ValueError(f"Reference comparison has different model.{key}")
     a, b = np.asarray(asset["points"]), np.asarray(reference["points"])
     if a.shape != b.shape:
@@ -139,7 +142,7 @@ def generate(
     verbose: bool = False,
     max_cpu_time: float = 600.0,
 ) -> dict:
-    """Run the original point-mass -> reduced seed -> exact 12 -> exact 24 recipe."""
+    """Point mass -> time-scaled warm start -> attitude model at 12, then 24 intervals."""
     if not 0 < tilt_limit_deg < 90:
         raise ValueError("tilt_limit_deg must be in (0, 90)")
     if max_cpu_time <= 0:
@@ -153,23 +156,18 @@ def generate(
         (work_dir / f"{name}.json").write_text(json.dumps(result))
         print(f"{name}: {result['lap_time']:.12f} s", flush=True)
 
-    print("1/4: point mass, 24 intervals per leg", flush=True)
+    print("1/3: point mass, 24 intervals per leg", flush=True)
     point = solve_model(**options, nodes=24, rate_max=None, max_iter=5000, max_cpu_time=None)
     save("point24", point)
-    print("2/4: reduced 12-interval seed, direction rate 40 / acceleration 1000", flush=True)
-    seed = reduced_seed(point, config, tilt_limit_deg, verbose, max_cpu_time)
-    # Carry the same physical parameters into the subsequent warm start.
-    seed["settings"] = point["settings"]
-    save("seed12", seed)
-    print("3/4: full reduced-attitude constraints at 12 intervals, time scale 1.8", flush=True)
+    print("2/3: reduced-attitude model at 12 intervals, point mass slowed by 1.8", flush=True)
     coarse = solve_model(
         **options,
         nodes=12,
-        initial_guess=refine_initial_guess(seed, 12, 1.8),
+        initial_guess=refine_initial_guess(point, 12, 1.8),
         max_cpu_time=max_cpu_time,
     )
     save("attitude12", coarse)
-    print("4/4: refine to 24 intervals, time scale 1.08", flush=True)
+    print("3/3: refine to 24 intervals, time scale 1.08", flush=True)
     fine = solve_model(
         **options,
         nodes=24,

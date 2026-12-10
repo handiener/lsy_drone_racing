@@ -14,7 +14,9 @@ from crazyflow.sim.functional import attitude_control
 from jax.scipy.spatial.transform import Rotation
 
 
-@pytest.fixture(params=("rl_race", "rl_race_multi"))
+# rl_race moved its flight rules to env_wrapper.rules (per-world tilt from the aggressiveness
+# knob); they are tested in test_rl_race.py. These tests cover the multi stack's residual rules.
+@pytest.fixture(params=("rl_race_multi",))
 def backend(request: Any) -> Any:
     prefix = f"lsy_drone_racing.control.{request.param}.env_wrapper"
     return SimpleNamespace(

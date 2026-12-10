@@ -1,4 +1,8 @@
-"""PPO flight limits and motor effort, independent of residual fitting."""
+"""Flight rules checked at every 500 Hz physics substep and the motor-request cost.
+
+The tilt limit is stored per world, so each episode can use its own aggressiveness. Height and
+takeoff rules and the motor free fraction are fixed (``AggressivenessConfig``).
+"""
 
 import math
 from typing import Any
@@ -11,7 +15,7 @@ from crazyflow.utils import CORE_NDIM_KEY
 from flax.struct import dataclass, field
 from jax.scipy.spatial.transform import Rotation
 
-PLUGIN = "residual_ppo_rules"
+PLUGIN = "flight_rules"
 
 
 @dataclass
@@ -26,9 +30,10 @@ class RuleState:
     motor_cost_sum: Any = field(metadata={CORE_NDIM_KEY: 0})
     motor_samples: Any = field(metadata={CORE_NDIM_KEY: 0})
     peak_motor_fraction: Any = field(metadata={CORE_NDIM_KEY: 0})
+    cos_tilt: Any = field(metadata={CORE_NDIM_KEY: 0})
 
 
-def initial_state(sd: Any, cfg: Any) -> RuleState:
+def initial_state(sd: Any, cfg: Any, cos_tilt: Any = None) -> RuleState:
     """Arm height checks immediately for airborne starts; ground starts get finite grace."""
     z = sd.states.pos[..., 2]
     zeros = jnp.zeros_like(z)
@@ -41,6 +46,9 @@ def initial_state(sd: Any, cfg: Any) -> RuleState:
         motor_cost_sum=zeros,
         motor_samples=jnp.zeros_like(z, dtype=jnp.int32),
         peak_motor_fraction=zeros,
+        cos_tilt=jnp.broadcast_to(
+            math.cos(math.radians(max(cfg.tilt_deg))) if cos_tilt is None else cos_tilt, z.shape
+        ),
     )
 
 
@@ -56,20 +64,18 @@ def failed(sd: Any) -> Any:
     return p.height_failed | p.tilt_failed | p.takeoff_failed
 
 
-def reset(sd: Any, mask: Any, cfg: Any) -> Any:
-    """Reset only selected worlds after their final official/path start is established."""
-    p = jax.tree.map(
-        lambda old, new: jnp.where(mask, new, old), sd.plugins[PLUGIN], initial_state(sd, cfg)
-    )
+def reset(sd: Any, mask: Any, cfg: Any, cos_tilt: Any) -> Any:
+    """Reset selected worlds after their start is established; ``cos_tilt`` is per world."""
+    fresh = initial_state(sd, cfg, cos_tilt)
+    p = jax.tree.map(lambda old, new: jnp.where(mask, new, old), sd.plugins[PLUGIN], fresh)
     return sd.replace(plugins={**sd.plugins, PLUGIN: p})
 
 
 def install(sim: Any, cfg: Any) -> None:
     """Observe original physics and final rotor requests without replacing any stage."""
     if sim.data.core.freq != 500:
-        raise ValueError("Residual PPO rules require 500 Hz physics")
+        raise ValueError("Flight rules require 500 Hz physics")
     _, maximum_rpm = rotor_vel_limits(sim.dynamics, sim.drone)
-    cosine_limit = math.cos(math.radians(cfg.max_tilt_deg))
     takeoff_ticks = math.ceil(cfg.takeoff_grace_s * 500)
     for name in ("data", "default_data"):
         sd = getattr(sim, name)
@@ -88,7 +94,7 @@ def install(sim: Any, cfg: Any) -> None:
             airborne=airborne,
             height_failed=height_failed,
             takeoff_failed=takeoff_failed,
-            tilt_failed=p.tilt_failed | (cosine < cosine_limit),
+            tilt_failed=p.tilt_failed | (cosine < p.cos_tilt),
         )
 
     def record_motor_requests(sd: Any) -> Any:

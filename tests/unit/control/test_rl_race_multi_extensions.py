@@ -92,8 +92,12 @@ def test_mlp_pool_matches_single_controller_and_own_action_mapping(tmp_path):
     )
     memory, action, command = predict(observations)
     layers = [actor["params"][k] for k in ["hidden_0", "hidden_1"]]
+    # Old 49D pool MLPs have no knob: the single forward without FiLM layers.
     expected = policy_mean_action(
-        dict(mean=stats.mean, std=stats.std, layers=layers), observations[:, :49], "tanh"
+        dict(mean=stats.mean, std=stats.std, layers=layers, film=[]),
+        observations[:, :49],
+        "tanh",
+        knob_size=0,
     )
     np.testing.assert_allclose(action, expected, atol=2e-6)
     cfg = ActionConfig(**dict(config["env"]["action"], thrust_min=0.08545, thrust_max=0.8))

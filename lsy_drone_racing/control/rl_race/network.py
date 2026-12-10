@@ -2,12 +2,15 @@
 
 import functools
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import jax
 import jax.numpy as jnp
+from flax import linen
 from flax.core import FrozenDict, freeze, unfreeze
+from jax.nn import initializers
 
 
 def reset_policy_std(params: Any, std: float, noise_scale: float = 1.0) -> Any:
@@ -20,7 +23,8 @@ def reset_policy_std(params: Any, std: float, noise_scale: float = 1.0) -> Any:
     original = params[1]
     actor = unfreeze(original)
     layers = actor["params"]
-    output = layers[max(layers, key=lambda name: int(name.rsplit("_", 1)[-1]))]
+    hidden = [name for name in layers if name.startswith("hidden_")]
+    output = layers[max(hidden, key=lambda name: int(name.rsplit("_", 1)[-1]))]
     if (
         output["kernel"].ndim != 2
         or output["kernel"].shape[-1] != 8
@@ -33,25 +37,71 @@ def reset_policy_std(params: Any, std: float, noise_scale: float = 1.0) -> Any:
     return params[0], freeze(actor) if isinstance(original, FrozenDict) else actor, params[2]
 
 
-def make_networks(
-    observation_size: Any, action_size: int, noise_scale: float = 1.0, **kwargs: Any
-) -> Any:
-    """Brax PPO networks whose exploration std is multiplied by ``noise_scale``.
+class KnobMLP(linen.Module):
+    """Brax's MLP (same ``hidden_i`` parameters) with optional FiLM from the knob features.
 
-    The learned std parameters are unchanged (checkpoints stay compatible); only the sampling
-    distribution is scaled, consistently for actions, log-probabilities and entropy. The deployed
-    controller uses the mean action and is unaffected.
+    With ``film``, every hidden pre-activation h becomes ``h * (1 + gamma) + beta``, where
+    ``(gamma, beta) = film_i(knob)`` and ``knob`` is the last ``knob_size`` normalized inputs.
+    ``film_i`` starts at zero, so training starts from the plain MLP; afterwards the knob can
+    rescale every layer, not only add one input column.
     """
-    import dataclasses
 
-    from brax.training import distribution
+    layer_sizes: Sequence[int]
+    activation: Callable
+    knob_size: int
+    film: bool
+
+    @linen.compact
+    def __call__(self, x: jax.Array) -> jax.Array:
+        """Map normalized observations (knob features last) to the output layer."""
+        knob = x[..., -self.knob_size :]
+        for i, width in enumerate(self.layer_sizes):
+            x = linen.Dense(width, name=f"hidden_{i}", kernel_init=initializers.lecun_uniform())(x)
+            if i == len(self.layer_sizes) - 1:
+                break
+            if self.film:
+                scale = linen.Dense(2 * width, name=f"film_{i}", kernel_init=initializers.zeros)
+                gamma, beta = jnp.split(scale(knob), 2, axis=-1)
+                x = x * (1.0 + gamma) + beta
+            x = self.activation(x)
+        return x
+
+
+def make_networks(
+    observation_size: int | tuple[int, ...],
+    action_size: int,
+    preprocess_observations_fn: Any,
+    *,
+    config: "NetworkConfig",
+    knob_size: int,
+) -> Any:
+    """Brax PPO networks; exploration std is multiplied by ``noise_scale`` (deploy uses the mean).
+
+    ``noise_scale`` scales the sampling distribution only, consistently for actions,
+    log-probabilities and entropy; the learned std parameters are unchanged.
+    """
+    from brax.training import distribution, networks
     from brax.training.agents.ppo import networks as ppo_networks
 
-    nets = ppo_networks.make_ppo_networks(observation_size, action_size, **kwargs)
-    if noise_scale == 1.0:
-        return nets
-    scaled = distribution.NormalTanhDistribution(event_size=action_size, var_scale=noise_scale)
-    return dataclasses.replace(nets, parametric_action_distribution=scaled)
+    act = getattr(jax.nn, config.activation)
+    dist = distribution.NormalTanhDistribution(event_size=action_size, var_scale=config.noise_scale)
+    size = observation_size[-1] if isinstance(observation_size, tuple) else observation_size
+    dummy = jnp.zeros((1, size))
+
+    def network(layers: tuple[int, ...], squeeze: bool) -> Any:
+        module = KnobMLP(tuple(layers), act, knob_size, config.film)
+
+        def apply(processor_params: Any, params: Any, obs: jax.Array) -> jax.Array:
+            out = module.apply(params, preprocess_observations_fn(obs, processor_params))
+            return jnp.squeeze(out, axis=-1) if squeeze else out
+
+        return networks.FeedForwardNetwork(init=lambda key: module.init(key, dummy), apply=apply)
+
+    return ppo_networks.PPONetworks(
+        policy_network=network((*config.policy_layers, dist.param_size), False),
+        value_network=network((*config.value_layers, 1), True),
+        parametric_action_distribution=dist,
+    )
 
 
 @dataclass(frozen=True)
@@ -62,6 +112,7 @@ class NetworkConfig:
     value_layers: tuple[int, ...] = (256, 256, 256, 256)
     activation: str = "swish"
     noise_scale: float = 1.0
+    film: bool = True
 
     def __post_init__(self) -> None:
         """Reject invalid network shapes before allocating the simulator."""
@@ -80,16 +131,10 @@ class NetworkConfig:
             policy_layers=list(self.policy_layers),
             value_layers=list(self.value_layers),
             activation=self.activation,
+            film=self.film,
             distribution="tanh_normal",
         )
 
-    def factory(self) -> Any:
-        """Build the Brax network factory with all architecture choices in one place."""
-        return functools.partial(
-            make_networks,
-            noise_scale=self.noise_scale,
-            policy_hidden_layer_sizes=self.policy_layers,
-            value_hidden_layer_sizes=self.value_layers,
-            activation=getattr(jax.nn, self.activation),
-            distribution_type="tanh_normal",
-        )
+    def factory(self, knob_size: int) -> Any:
+        """Build the Brax network factory; the knob is the last ``knob_size`` observations."""
+        return functools.partial(make_networks, config=self, knob_size=knob_size)

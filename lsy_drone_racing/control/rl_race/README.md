@@ -1,13 +1,28 @@
-# Drone racing with Brax PPO
+# Drone racing with Brax PPO and an aggressiveness knob
 
 Four-action policy `[roll, pitch, yaw, thrust]`. Training runs **pretrain → race → optional anneal**.
 Run all commands from the repository root.
 
-CF2 plant-residual sweeps use the wrapper's `env_wrapper.sim_to_real_wrapper.sweep` entrypoint and
-[`sweeps/residual_model.yaml`](sweeps/residual_model.yaml), with ten capacity/curriculum
-recipes. They fit the residual without running PPO. See the
-[wrapper guide](env_wrapper/sim_to_real_wrapper/README.md#single-residual-sweep) for
-machine-number create/join commands, validation rules and the wrapper-local output paths.
+Every episode samples an **aggressiveness knob** `a ∈ [0, 1]` (0 = most conservative,
+1 = fastest). The policy and the critic observe it, and all behaviour costs move linearly
+with it, so one policy covers the whole range and the knob is set at deployment:
+
+| Knob (`a = 0 → a = 1`) | Default | Effect |
+| --- | --- | --- |
+| `--aggr_tilt_deg` | `(70, 90)` | Actual tilt beyond this is a crash (checked at 500 Hz, yaw free). |
+| `--aggr_motor_penalty` | `(0.10, 0.0)` | Weight of the squared rotor-request excess above 80% RPM. |
+| `--aggr_time_scale` | `(0.0, 1.0)` | Multiplies the stage's time penalty (`pretrain_time` / `race_time`). |
+| `--aggr_progress_speed` | `(3.0, 8.3)` | m/s; pretrain path progress faster than this earns nothing. a=1 is 1.25 × the dynamic reference's peak speed (6.63 m/s), so it never limits the fastest level. |
+| `--aggr_endpoint_prob` | `2/3` | Share of episodes with `a` exactly 0 or 1 (half each); the rest is uniform. |
+| `--aggr_eval_levels` | `(0, 0.5, 1)` | Fixed levels of intermediate and final evaluation. |
+
+The 10 cm floor (`--min_height_m`) and the takeoff grace (`--takeoff_grace_s`) apply only
+with `--sim_to_real=residual`; plain simulation has neither. The free motor fraction
+(`--motor_free_fraction=0.8`) applies everywhere. The knob enters the observation as Fourier features
+`[a, sin(2^k πa), cos(2^k πa)]`, k < `--knob_frequencies` (3 → 7 features; 0 → `a` alone),
+and, with `--film=True`, scales and shifts every hidden layer of actor and critic (FiLM,
+zero-initialized). Implementation: [aggressiveness](env_wrapper/aggressiveness.py),
+[rules](env_wrapper/rules.py), [network](network.py).
 
 ## Setup
 
@@ -16,8 +31,11 @@ pixi install --locked -e gpu -e gpu-tests -e default
 export XLA_PYTHON_CLIENT_PREALLOCATE=false SCIPY_ARRAY_API=1
 ```
 
-The current defaults peaked at **12.75 GiB** in a short staged RTX 5090 test.
-This checks memory and execution, not final training quality or compatibility with every 16 GB GPU.
+With the knob, the defaults peak at **10.1 GiB** in use on an RTX 5090 (JAX
+`peak_bytes_in_use`, pretrain + race + final evaluation), so they fit a 16 GB card. Policy
+3×512: 9.4 GiB; policy 4×256: 10.8 GiB; policy and value 512 wide: 14.8 GiB. `nvidia-smi`
+shows about 12.5 GiB on a 16 GB RTX 5080, above JAX's default cap of 75% of the card, so on
+16 GB cards also `export XLA_CLIENT_MEM_FRACTION=0.9` (the sweep YAML sets it).
 
 ## 1. Train one model
 
@@ -51,19 +69,19 @@ the existing bounds and collision checks in the current scene.
 The bundled dynamic route is the simplified model's estimate (0.8 N, 80-degree tilt,
 8 rad/s thrust-direction rate), which has known simulator geometry contacts. Like the original
 Hermite curve, it is a soft guide, not a collision-free trajectory or an optimality certificate.
-The cached optimizer artifact describes the original 20-pass course. For the current
-23-pass course, the loader preserves those first 20 legs and reuses matching directed
-legs for the final three, joining their endpoints smoothly. This is path reuse, not a
-new minimum-time solution. See the [reference generator](env_wrapper/reference_generator/README.md).
+The bundled artifact is a full solve of the current 23-pass course (estimated lap
+12.62 s, peak speed 6.63 m/s). See the [reference generator](env_wrapper/reference_generator/README.md).
 
 The current Level 2 course has 23 signed gate passes and finishes at `-2`. Gate and
 obstacle poses follow `config/level2.toml`. New training saves `track.toml` in its run;
-evaluation reads that snapshot. Finetuning defaults to the current master TOML,
-including when its source checkpoint recorded an older course. Pass
-`--track_config=/path/to/track.toml` to select an explicit course for training,
-finetuning or evaluation. Existing raw weights do not need a format conversion.
+evaluation reads that snapshot. Pass `--track_config=/path/to/track.toml` to select an
+explicit course for training or evaluation. Checkpoints from before the knob (49-D
+observation) are not compatible with this branch.
 
-Pretrain **always evaluates** because evaluation success determines when to switch to race.
+Pretrain **always evaluates** because evaluation success (averaged over the evaluation
+levels) determines when to switch to race. Each evaluation prints and logs success, lap time
+and mean speed per level (`eval/a0/...`, `eval/a0.5/...`, `eval/a1/...`): if these curves do
+not separate, the policy ignores the knob.
 Intermediate evaluation during race/anneal is **on by default**.
 Disable it with `--intermediate_eval=False`;
 `--pretrain_eval_every_steps` and `--race_eval_every_steps` independently control spacing.
@@ -149,6 +167,8 @@ Boolean/list examples: `--continue_race=True`, `--policy_layers='(256,256)'`.
 | `--wandb_project` | `None` | Standalone-run logging project; None disables standalone W&B initialization. |
 | `--wandb_entity` | `None` | Standalone W&B user/team; None uses account default. |
 | `--wandb_group` | `None` | Optional standalone W&B run group. |
+| `--knob_frequencies` | `3` | Fourier frequencies of the knob features; 0 appends `a` alone. |
+| `--film` | `True` | FiLM conditioning of every hidden layer on the knob features. |
 
 </details>
 
@@ -157,56 +177,17 @@ one iteration makes `num_minibatches × num_updates_per_batch` SGD updates. With
 12B requested race steps round to **3,000 PPO iterations / 384,000 SGD updates**.
 Changing batch size changes these counts; it is not only a VRAM setting.
 
-### Fine-tune a chosen model for sim-to-real
+### Continue with the residual sim-to-real plant
+
+`--sim_to_real=residual` replaces plain Crazyflow by the learned CF2 residual plant
+(see the [wrapper guide](env_wrapper/sim_to_real_wrapper/README.md)). To continue a
+plain-simulation policy, start a new run from its checkpoint:
 
 ```bash
-pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real \
-  --source="lsy_drone_racing/control/rl_race/outputs/sweeps/i09qw29r/league pool single/raw/b0ixjlyy_s2" \
-  --run_name=H1_residual --sim_to_real_weights_path=/path/to/trained/residual.npz
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race.train \
+  --run_name=race_s1_residual --start_stage=race --continue_race=True \
+  --start_params=PATH/race_final.pkl --sim_to_real=residual --race_steps=2147483648
 ```
-
-`--source` accepts a run folder or its `checkpoints/*.pkl` file. A folder automatically selects
-the final race/anneal stage. Each continuation keeps that model's reference, reward, action
-limits and network; actor, critic and normalization are restored with a fresh optimizer.
-Use a new run name for each comparison group.
-
-The local default residual is selected model **A** (256 hidden units, two layers,
-epoch 96). The first 20 control steps update its LSTM while linearly ramping the
-residual weight from 0.05 to 1.0; later steps keep weight 1.0. Each episode also uses
-a fixed random gain from 0.9–1.1. Residual finetuning samples
-the full Multi launch square, x=[0.37, 0.63], y=[-1.13, -0.87] m, preserving height
-and attitude sampling. Continue raw policies directly on the current 23-pass track;
-no separate raw course-adaptation stage is required. Existing std reset is retained.
-
-Finetuning now runs `aggressive`, `default`, and `conservative` sequentially from the
-same frozen source/residual snapshots. The middle `default` halves the source time
-cost; the three actual-tilt thresholds are 90/80/70 degrees and motor weights are
-0/0.05/0.10. Discount and angular-rate cost stay unchanged. Results go under
-`outputs/sim_to_real_finetune/RUN/RUN_<profile>/`, with a group `profiles.json`.
-Use `--profiles=default` for a single continuation or `--dry_run=True` to inspect the
-plan. The `--steps` budget applies to **each** profile. See the
-[profile guide](env_wrapper/sim_to_real_wrapper/README.md#sequential-ppo-finetune-profiles).
-
-The current default is `--sim_to_real=residual`: original Crazyflow plus a recurrent mean
-correction, command timing, observation-channel filtering and geometric clearance margins.
-Trained weights are required; preparation does not create or start training them. See the
-[wrapper guide](env_wrapper/sim_to_real_wrapper/README.md) for the residual fitting commands,
-portable single/multi weights and retained historical v4/v7 backends.
-
-Defaults retain 16384 worlds, batch4096, 32 minibatches, unroll32 and four PPO epochs.
-`--steps=2147483648` gives 512 PPO iterations (old-track trial: 256). Actor/critic learning
-rates are 2e-5/1e-4, with five warmup iterations and decay to 50%; entropy is 0.001.
-Numbered checkpoints are saved every 128 iterations. `--steps=1073741824` reproduces the old
-256-iteration budget. Override spacing with `--checkpoint_every_iterations=128`.
-Intermediate evaluation is off by default; `--intermediate_eval=True` enables it at that spacing.
-Training metrics are saved in `training_metrics.jsonl`.
-
-Final evaluation writes `final_evaluation.json` for the training mixture and
-`nominal_evaluation.json` for ordinary simulation, each using 3 × 1024 episodes.
-The portable actor is exported to the new run's `exported/` directory.
-For an existing numbered checkpoint, evaluate with `--checkpoint=step_000536870912` and a new
-`--report_name`. Evaluation normally uses the saved profile; `--sim_to_real=none` selects
-ordinary simulation, while `--sim_to_real=residual` selects the learned plant.
 
 ## 2. Run a sweep on one or more machines
 
@@ -215,7 +196,7 @@ Create a sweep **once**:
 ```bash
 pixi run -e gpu wandb login
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race.sweep \
-  --machine 9-2-3 --create lsy_drone_racing/control/rl_race/sweeps/newtrack_reference_ab.yaml
+  --machine 9-2-3 --create lsy_drone_racing/control/rl_race/sweeps/aggressiveness_small.yaml
 ```
 
 Copy the returned `ENTITY/PROJECT/SWEEP_ID`. Start an agent in tmux on each machine,
@@ -244,46 +225,41 @@ Without arguments, `sweep.py` executes one agent-assigned trial; users normally 
 | `--hours` | Unlimited | Wall-time limit; interrupts the current trial at the deadline. |
 | `--dry-run` | False | Create local directories and print the command without starting W&B. |
 
-**Choose a YAML:**
+**YAML:** [sweeps/aggressiveness_small.yaml](sweeps/aggressiveness_small.yaml), round 2, 14 trials
+with the default execution sizes (16384 worlds, batch 4096, 32 minibatches, unroll 32, four
+epochs: 4,194,304 transitions and 128 updates per iteration) and 1000 race PPO iterations
+(about 1.5 h on an RTX 5090, 2.5 h on a 5080).
 
-| File | Trials | Parameters varied |
-| --- | ---: | --- |
-| [sweeps/newtrack_reference_ab.yaml](sweeps/newtrack_reference_ab.yaml) | 64 | 16 matched recipes × Hermite/dynamic references × seeds 1/2; corrected new-track bounds |
-| [sweeps/newtrack_2day.yaml](sweeps/newtrack_2day.yaml) | 48 | 24 recipes × seeds 1/2: attitude, budget, anneal, gates, discount/GAE, rewards, actor learning rate, entropy and starts |
-| [sweeps/L2_sweep.yaml](sweeps/L2_sweep.yaml) | 25 | 16 attitude pairs, smalltrial sampling reference, gates, anneal, budgets and a seed repeat |
-| [sweeps/example.yaml](sweeps/example.yaml) | 2 | seed: 1 / 2; race_steps fixed at 12B |
+Round 1 (W&B sweep `8enzjh6a`, one change each around the defaults) showed:
+- `a` orders lap time and speed monotonically, also at untrained interior levels
+  (holdout at a = 0, 0.1, …, 1), except with a narrow range (motor penalty 0.05–0).
+- The motor penalty sets the `a = 0` speed (0.2 / 0.1 / 0.05 → 22.9 / 19.4 / 16.6 s). No
+  tilt rule of 60–70° ever triggered.
+- A time-scale floor of 0.25 stops `a = 0` from hovering early in race and raised `a = 1`
+  success from 94% to 99%.
+- γ 0.995 gave the fastest `a = 1` (15.48 s, 99%).
 
-`newtrack_reference_ab.yaml` compares the two reference paths with the same 16 recipes and
-training seeds. It retains 16384 worlds, batch4096, 32 minibatches, unroll32, four epochs and
-3000 race PPO iterations; anneal recipes add 400. It focuses on actor LR 1e-4/1.5e-4/2e-4,
-anneal, entropy 0.005/0.002, official starts 0.5/0.75, attitude limits, and two reward controls.
-Filter W&B by `reference_path`; compare matching `experiment` and `seed` across the groups.
-The launcher has no time limit unless `--hours` is supplied.
+Round 2 combines these into `base2` (motor 0.2–0, time scale 0.25–1, γ 0.995, tilt 70–90°,
+FiLM + Fourier, Hermite, policy 3×256) and changes one thing per trial:
 
-`newtrack_2day.yaml` targets about seven GPUs for two days. All trials use 16384 worlds,
-batch4096, 32 minibatches, unroll32 and four update epochs. Race runs 3000 PPO iterations;
-budget variants use 3500, and anneal variants add 400. Evaluation is enabled at about 84M
-pretrain / 1.68B race transitions. Final evaluation uses three seeds × 1024 episodes;
-`final/balanced_score` ranks completion rates ≥80% by lap time. Compare both training seeds
-for each recipe. To use it, replace the `--create` path above with this YAML.
+| Trial | Change |
+| --- | --- |
+| `base2_s1`, `base2_s2`, `base2_s3` | none; seeds measure the noise |
+| `round1_baseline_s2` | round-1 defaults with seed 2 |
+| `motor_0.4`, `tilt_45` | motor penalty 0.4–0; tilt 45–90° |
+| `time_only`, `safety_only` | only the time term, only the tilt and motor terms follow `a` |
+| `gamma_0.998` | discount |
+| `concat_raw`, `concat_fourier` | no FiLM and `a` alone; no FiLM |
+| `net_wide`, `net_deep` | policy 3×512, policy 4×256 |
+| `dynamic_reference` | dynamic guide |
 
-`L2_sweep.yaml` and `example.yaml` use `config/level2.toml` (the current 23-pass track),
-25-second episodes and `race_time=0.05`. Intermediate evaluation is enabled: about every 80M transitions during
-pretrain and 1.6B during race/anneal (20× pretrain). Edit the YAML to override these intervals.
+The YAML command calls `${interpreter}` instead of `pixi run`, so each trial uses the Python
+environment that launched it.
 
-`L2_sweep.yaml` lists 25 explicit experiments under `parameters.experiment.values`.
-Each entry merges the `&baseline` settings with its overrides via standard YAML `<<`.
-W&B grid runs each complete entry once; it does not multiply every field into a full factorial.
-Roll/pitch are tied at 70/75/80/85 degrees; yaw independently takes all four values (16 pairs).
-Additional entries compare n_gates=3, anneal=1.6B transitions (400 PPO iterations),
-2,500/3,500 race iterations, and seed2 against the 3,000-iteration seed1 baseline.
-The `smalltrial_80_70` reference uses 8192 worlds, batch1024, 80/80/70-degree action limits
-and 2400 race PPO iterations. Architecture, learning rates and rewards match the baseline.
-The first YAML entry is the moderate baseline; cloud scheduling order is not guaranteed.
-Two GPUs may finish only part of the25 experiments in10 hours; continue the same sweep ID later.
-Training options go inside YAML `parameters`; omitted options inherit `train.py` defaults.
-Both YAMLs explicitly set final_eval_seeds to `(410000,420000,430000)`.
-The adapter expands the selected experiment into training arguments, records its name in W&B and the trial manifest, and sets run names, output subdirectories and W&B ownership automatically.
+Each entry of `parameters.experiment.values` is one complete grid point merged over the fixed
+parameters. Training options go inside YAML `parameters`; omitted options inherit `train.py`
+defaults. The adapter records the experiment name in W&B and the trial manifest, and sets run
+names, output subdirectories and W&B ownership automatically.
 
 | Additional YAML parameter | Default when omitted | Meaning |
 | --- | --- | --- |
@@ -299,8 +275,8 @@ before final evaluation. Pass `--upload_checkpoint=False` to explicitly disable 
 
 Changing a local YAML does **not** update an existing cloud sweep: create a new sweep.
 An interrupted trial keeps its saved checkpoints but does not automatically resume.
-For a 16 GB GPU, if allocator limits cause OOM, prefix the agent command with
-`XLA_CLIENT_MEM_FRACTION=0.9`; do not also set the legacy fraction variable.
+The sweep command sets `XLA_CLIENT_MEM_FRACTION=0.9` (see Setup); do not also set the legacy
+`XLA_PYTHON_CLIENT_MEM_FRACTION`, JAX rejects both together. A 16 GB card must otherwise be empty.
 
 ## 3. Find results
 
@@ -317,8 +293,12 @@ sweeps/wandb-MACHINE/                     # machine-specific agent logs/cache
 Final evaluation uses official starts; default is 3 seeds × 1,024 episodes.
 No intermediate best-checkpoint selection. Completed sweep trials attach the final model,
 config and evaluation to W&B. Confirm the cloud artifact is available before deleting local weights.
-Sort `final/leaderboard_score` ascending (success ≥50%, then successful mean time), or
-`final/balanced_score` for an 80% threshold; always inspect `final/success_rate` too.
+Final evaluation runs every level of `--aggr_eval_levels` with the same seeds and reports
+`per_level` (`final/a0/...`, `final/a0.5/...`, `final/a1/...`: success, lap time, mean speed,
+tilt failures). The top-level success, lap time and scores belong to the most aggressive
+level. `final/lap_time_spread` and `final/speed_spread` (slowest minus fastest level) show
+whether the knob changes behaviour. Sort `final/leaderboard_score` ascending (success ≥50%,
+then successful mean time), or `final/balanced_score` for an 80% threshold.
 
 ## 4. Evaluate, export and record
 
@@ -326,7 +306,7 @@ Sort `final/leaderboard_score` ascending (success ≥50%, then successful mean t
 # Independent evaluation; adds holdout reports without replacing the original final report.
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race.evaluation \
   --run_dir=PATH_TO_RUN --stage=race --episodes=1024 \
-  --seeds='(900001,900002,900003)' --report_name=holdout
+  --seeds='(900001,900002,900003)' --levels='(0,0.25,0.5,0.75,1)' --report_name=holdout
 
 # Portable actor + normalizer. Use --stage=anneal when that was the final stage.
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race.export \
@@ -334,14 +314,10 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.export \
 ```
 
 Export defaults: `checkpoint=final`, `destination=rl_race/deploy_model`, `overwrite=False`.
-The Git-tracked `deploy_model/` retains the five MLP v4 exports with completed real-flight
-rollouts: D1, D2, H1, H2 and H3. `catalog.json` records the successful sessions;
-`cleanup_report.json` records the retained raw runs and removed versions.
-`level2.toml` uses H3 v4, which completed all three available recorded attempts.
-To switch, change `controller.model_dir` to
-`deploy_model/candidates/successful_rollouts_for_residual_model/NAME` (relative to this package). The same controller supports
-either rank in a multi-agent TOML. `--overwrite=True` replaces the active bundle files
-while preserving candidate subfolders. Run the default single policy with:
+The bundle (format v3) contains the normalizer, MLP and FiLM layers. The controller reads
+the knob from `controller.aggressiveness` in the level TOML (default `0`, most conservative);
+the attribute `RaceController.aggressiveness` may also change between control steps. `level2.toml`
+expects an export in `deploy_model/`, so run `export` first. Run the single policy with:
 
 ```bash
 pixi run -e default python scripts/sim.py --config=level2.toml \

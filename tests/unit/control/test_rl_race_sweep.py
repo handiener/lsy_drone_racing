@@ -12,28 +12,31 @@ from lsy_drone_racing.control.rl_race import sweep
 from lsy_drone_racing.control.rl_race import train as training
 
 
-def test_reference_sweep_pairs_both_guides_without_reducing_ppo_updates():
-    config = yaml.safe_load((sweep.RL_DIR / "sweeps/newtrack_reference_ab.yaml").read_text())
+def test_aggressiveness_sweep_recipes_are_valid_train_arguments():
+    from lsy_drone_racing.control.rl_race.env_wrapper.aggressiveness import AggressivenessConfig
+
+    config = yaml.safe_load((sweep.RL_DIR / "sweeps/aggressiveness_small.yaml").read_text())
     params = config["parameters"]
-    assert params["reference_path"]["values"] == ["hermite", "dynamic"]
-    assert params["seed"]["values"] == [1, 2]
     recipes = params["experiment"]["values"]
-    assert len(recipes) * 2 * 2 == config["run_cap"] == 64
-    assert len({r["name"] for r in recipes}) == 16
+    assert len(recipes) == config["run_cap"] == 14
+    assert len({r["name"] for r in recipes}) == 14
+    assert "pixi" not in config["command"]  # worktrees share the main checkout's environment
+    assert "XLA_CLIENT_MEM_FRACTION=0.9" in config["command"]  # JAX caps at 75% by default
     fixed = {k: v["value"] for k, v in params.items() if "value" in v}
-    assert (fixed["num_envs"], fixed["batch_size"], fixed["num_minibatches"]) == (16384, 4096, 32)
-    transitions = fixed["batch_size"] * fixed["num_minibatches"] * fixed["unroll_length"]
-    assert transitions == 4_194_304
-    ignored = {"upload_checkpoint", "sweep_trial_count", "cloud_checkpoint_budget_gb"}
+    transitions = 4096 * 32 * 32  # train.py defaults: batch, minibatches, unroll
+    assert fixed["race_steps"] == 1000 * transitions
+    tilt = fixed.pop("tilt_limit_deg")
+    fixed.update(roll_limit_deg=tilt, pitch_limit_deg=tilt)
+    names = {
+        "aggr_tilt_deg": "tilt_deg",
+        "aggr_motor_penalty": "motor_penalty",
+        "aggr_time_scale": "time_scale",
+        "aggr_endpoint_prob": "endpoint_prob",
+    }
     for recipe in recipes:
-        assert "reference_path" not in recipe and "seed" not in recipe
-        args = {**fixed, **recipe}
-        assert args["race_steps"] == 3000 * transitions
-        assert args["anneal_steps"] in {0, 400 * transitions}
-        args.pop("name")
-        tilt = args.pop("tilt_limit_deg")
-        args.update(roll_limit_deg=tilt, pitch_limit_deg=tilt)
-        assert set(args) - ignored <= set(inspect.signature(training.train).parameters)
+        args = {**fixed, **{k: v for k, v in recipe.items() if k != "name"}}
+        assert set(args) <= set(inspect.signature(training.train).parameters)
+        AggressivenessConfig(**{names[k]: v for k, v in args.items() if k in names})
 
 
 class WandbSummary(dict):
@@ -65,6 +68,7 @@ def test_trial_forwards_config_and_publishes_final_files(
         "success_rate": 0.8,
         "mean_success_time": 4.0,
         "checkpoint": str(checkpoint),
+        "per_level": {"0.0": {"success_rate": 0.9}, "1.0": {"success_rate": 0.8}},
     }
     (tmp_path / "final_evaluation.json").write_text(json.dumps(report))
     (tmp_path / "race_config.json").write_text("{}")
@@ -132,6 +136,7 @@ def test_trial_forwards_config_and_publishes_final_files(
     if grouped:
         assert run.summary["experiment"] == "tilt75"
     assert logs[0]["final/success_rate"] == 0.8
+    assert logs[0]["final/a0/success_rate"] == 0.9 and logs[0]["final/a1/success_rate"] == 0.8
     assert (str(checkpoint) in attachments) == uploaded
     assert len(attachments) == (4 if uploaded else 3)
     assert run.summary["checkpoint_uploaded"] == uploaded

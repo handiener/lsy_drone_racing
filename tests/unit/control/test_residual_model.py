@@ -340,28 +340,6 @@ def test_two_physical_drones_have_independent_residual_memory(tmp_path: Any) -> 
         core.close()
 
 
-def test_legacy_config_dispatch_is_explicit_and_saved_v4_v7_remain_recognized() -> None:
-    from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToRealConfig
-
-    assert (
-        SimToRealConfig.from_record(dict(preset="realistic_mix", version="calibrated_v7")).preset
-        == "legacy_v7"
-    )
-    assert (
-        SimToRealConfig.from_record(
-            dict(preset="realistic_mix", hardware_prior="ab_joint_v4")
-        ).preset
-        == "legacy_v4"
-    )
-    with pytest.raises(ValueError, match="Ambiguous"):
-        SimToRealConfig.from_record(dict(preset="realistic_mix"))
-    with pytest.raises(ValueError, match="historical Git"):
-        SimToRealConfig.from_record(dict(preset="realistic_mix", version="calibrated_v6"))
-    historical = SimToRealConfig.from_record(dict(preset="realistic_mix", version="calibrated_v7"))
-    current = historical.for_evaluation("residual")
-    assert current.version == "residual_v1" and current.legacy_record_json is None
-
-
 def test_features_do_not_encode_horizontal_position_or_quaternion_sign() -> None:
     pos = jnp.array([[1.0, 2.0, 0.7], [-2.0, -3.0, 0.7]])
     quat = jnp.array([[0.0, 0.0, 0.0, 1.0], [0.0, 0.0, 0.0, -1.0]])

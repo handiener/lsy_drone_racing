@@ -10,7 +10,7 @@ from crazyflow.utils import CORE_NDIM_KEY
 from flax.struct import dataclass, field
 from jax.scipy.spatial.transform import Rotation
 
-from . import model, rules
+from . import model
 
 PLUGIN = "learned_residual"
 HISTORY = 7
@@ -198,7 +198,6 @@ class ResidualWrapper:
             limits,
             warmup_steps=self.config.warmup_steps,
         )
-        rules.install(core.sim, self.config)
         core.data = core.data.replace(sim_data=core.sim.data)
         core._reset = core.build_reset_fn()
         core._step = core.build_step_fn()
@@ -299,42 +298,19 @@ class ResidualWrapper:
             added_force=reset(p.added_force),
             added_torque=reset(p.added_torque),
         )
-        sd = data.sim_data.replace(plugins=dict(data.sim_data.plugins, **{PLUGIN: p}))
-        return data.replace(sim_data=rules.reset(sd, mask, self.config))
+        return data.replace(
+            sim_data=data.sim_data.replace(plugins=dict(data.sim_data.plugins, **{PLUGIN: p}))
+        )
 
     def command(self, command: Any, state: Any) -> Any:
         """Preserve high-level commands for the physics-clock execution queue."""
         return command, state
 
     def guard(self, data: Any, state: Any) -> Any:
-        """Combine boundary margins with actual-pose failures observed at 500 Hz."""
+        """Terminate inside the sampled boundary margins (flight rules live in env_wrapper)."""
         margin = state["margin"][:, None] if self.single else state["margin"]
         pos = data.sim_data.states.pos
-        return jnp.any((pos < self.low + margin) | (pos > self.high - margin), -1) | rules.failed(
-            data.sim_data
-        )
-
-    def rule_failure(self, data: Any) -> Any:
-        """Expose failures before auto-reset so an unsafe last-gate crossing cannot finish."""
-        value = rules.failed(data.sim_data)
-        return value[:, 0] if self.single else value
-
-    def motor_penalty(self, data: Any) -> Any:
-        """Reward cost averaged over four motors and the ten physical substeps."""
-        p = data.sim_data.plugins[rules.PLUGIN]
-        value = -self.config.motor_penalty * p.motor_cost_sum / jnp.maximum(p.motor_samples, 1)
-        return value[:, 0] if self.single else value
-
-    def rule_metrics(self, data: Any) -> Any:
-        """Return per-step diagnostics; episode metrics sum them like reward terms."""
-        p = data.sim_data.plugins[rules.PLUGIN]
-        values = {
-            "low_height_failure": p.height_failed.astype(jnp.float32),
-            "tilt_failure": p.tilt_failed.astype(jnp.float32),
-            "takeoff_failure": p.takeoff_failed.astype(jnp.float32),
-            "motor_peak_fraction_sum": p.peak_motor_fraction,
-        }
-        return {name: value[:, 0] if self.single else value for name, value in values.items()}
+        return jnp.any((pos < self.low + margin) | (pos > self.high - margin), -1)
 
     @staticmethod
     def observe(raw: Any, state: Any) -> Any:

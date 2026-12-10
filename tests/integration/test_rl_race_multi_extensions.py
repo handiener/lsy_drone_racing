@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 from brax.training.acme import running_statistics, specs
 
-from lsy_drone_racing.control.rl_race.network import NetworkConfig as SingleNetwork
 from lsy_drone_racing.control.rl_race_multi import checkpoint
 from lsy_drone_racing.control.rl_race_multi.network import NetworkConfig
 from lsy_drone_racing.control.rl_race_multi.train import RL_DIR, train
@@ -61,16 +60,30 @@ def test_dynamic_solo_then_multi_with_mlp_and_larger_lstm(tmp_path):
     solo_bytes = (base / "checkpoints/race_final.pkl").read_bytes()
     weights = tmp_path / "manual_weights"
     weights.mkdir()
-    # A real single-racer MLP pickle plus its original metadata, with different tilt limits.
-    from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig
+    # A single-racer MLP pickle in the old 49D pool format (no aggressiveness knob) plus its
+    # original metadata, with different tilt limits.
+    from brax.training.agents.ppo import networks as ppo_networks
 
-    env = asdict(EnvConfig())
-    env["action"].update(roll_limit_deg=85, pitch_limit_deg=85)
-    for name, single in [
-        ("mlp_small", SingleNetwork((8,), (8,))),
-        ("mlp_deep", SingleNetwork((12, 8), (12,))),
+    from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
+
+    env = dict(obs=dict(n_gates=2, n_obstacles=4), action=asdict(ActionConfig(85, 85, 70)))
+    for name, (policy_layers, value_layers) in [
+        ("mlp_small", ((8,), (8,))),
+        ("mlp_deep", ((12, 8), (12,))),
     ]:
-        nets = single.factory()(49, 4)
+        nets = ppo_networks.make_ppo_networks(
+            49,
+            4,
+            policy_hidden_layer_sizes=policy_layers,
+            value_hidden_layer_sizes=value_layers,
+            activation=jax.nn.swish,
+        )
+        single = dict(
+            policy_layers=list(policy_layers),
+            value_layers=list(value_layers),
+            activation="swish",
+            distribution="tanh_normal",
+        )
         params = (
             running_statistics.init_state(specs.Array((49,), jnp.float32)),
             nets.policy_network.init(jax.random.PRNGKey(3)),
@@ -81,7 +94,7 @@ def test_dynamic_solo_then_multi_with_mlp_and_larger_lstm(tmp_path):
             json.dumps(
                 dict(
                     env=env,
-                    network=single.metadata(),
+                    network=single,
                     freq=50,
                     stage="race",
                     thrust_min=0.08545,

@@ -5,8 +5,8 @@
 # | `level2.toml`       | *Yes*                          | *Yes*                       | *No*              | Learning, re-planning |
 [controller]
 file = "rl_race_controller.py"
-model_dir = "deploy_model" # Retained real-flight MLP default: H3_haspxo0s_s2_ab_joint_v4.
-# Other MLPs: deploy_model/candidates/successful_rollouts_for_residual_model/<name>; see deploy_model/catalog.json.
+model_dir = "deploy_model" # rl_race export (aggressiveness format v3); run rl_race.export first.
+aggressiveness = 0.0 # Knob in [0, 1]: 0 most conservative, 1 fastest.
 
 [deploy]
 ### Settings only relevant for deployment

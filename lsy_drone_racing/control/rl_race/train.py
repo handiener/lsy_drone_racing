@@ -1,7 +1,12 @@
 r"""Train the racing policy with Brax PPO in two stages (see README.md).
 
+Every episode samples an aggressiveness knob a in [0, 1] that is part of the observation and
+sets the tilt limit, motor penalty, time cost and pretrain progress cap (``aggr_*`` arguments,
+see env_wrapper/aggressiveness.py). Evaluation runs fixed levels ``aggr_eval_levels``.
+
 Stage ``pretrain``: reward ``dense_path`` (race reward + arc-length progress along the nominal
-path), until the deterministic evaluation from the official start reaches ``switch_success``.
+path), until the deterministic evaluation from the official start reaches ``switch_success``
+(averaged over the evaluation levels).
 Stage ``race``: reward ``race``; the critic is re-initialized and trained alone for
 ``critic_only_iterations`` PPO iterations, then the policy resumes with ``policy_lr_after_switch``.
 Stage ``anneal`` (optional, ``anneal_steps > 0``): continues the race stage with the same reward and
@@ -37,6 +42,7 @@ import numpy as np
 from lsy_drone_racing.control.rl_race import brax_ppo_train as ppo
 from lsy_drone_racing.control.rl_race.env_wrapper import rewards
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
+from lsy_drone_racing.control.rl_race.env_wrapper.aggressiveness import AggressivenessConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.env import DEFAULT_CONFIG, EnvConfig, RaceEnv
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper import SimToRealConfig
@@ -65,6 +71,8 @@ def env_config(
     thrust_min_fraction: float = 0.0,
     thrust_max_fraction: float = 1.0,
     reference_path: str = "hermite",
+    aggressiveness: AggressivenessConfig | None = None,
+    knob_frequencies: int = 3,
 ) -> EnvConfig:
     """Environment configuration of a stage (``pretrain`` or ``race``).
 
@@ -84,24 +92,45 @@ def env_config(
             thrust_min_fraction=thrust_min_fraction,
             thrust_max_fraction=thrust_max_fraction,
         ),
-        obs=ObsConfig(n_gates=n_gates),
+        obs=ObsConfig(n_gates=n_gates, knob_frequencies=knob_frequencies),
         reward=reward,
         start=StartConfig(official_prob=official_prob),
         reference_path=reference_path,
+        aggressiveness=aggressiveness or AggressivenessConfig(),
     )
 
 
-def eval_summary(metrics: dict[str, Any]) -> dict[str, float]:
-    """Success rate and mean lap time from Brax evaluation metrics (official starts only)."""
-    episodes = float(metrics.get("eval/episode_official_done", 0.0))
-    success = float(metrics.get("eval/episode_success", 0.0))
-    lap_time = float(metrics.get("eval/episode_lap_time", 0.0))
-    return {
-        "eval/success_rate": success / episodes if episodes > 0 else 0.0,
-        "eval/lap_time": lap_time / success if success > 0 else float("nan"),
-        "eval/gates_passed": float(metrics.get("eval/episode_gates", 0.0)),
-        "eval/crash_rate": float(metrics.get("eval/episode_crashed", 0.0)),
+def eval_summary(metrics: dict[str, Any], levels: tuple[float, ...] = ()) -> dict[str, float]:
+    """Success rate and lap time of official starts, overall and per aggressiveness level.
+
+    The per-level curves show whether the policy uses the knob.
+    """
+
+    def get(name: str) -> float:
+        return float(metrics.get(f"eval/episode_{name}", 0.0))
+
+    def ratio(a: float, b: float, empty: float = float("nan")) -> float:
+        return a / b if b > 0 else empty
+
+    summary = {
+        "eval/success_rate": ratio(get("success"), get("official_done"), 0.0),
+        "eval/lap_time": ratio(get("lap_time"), get("success")),
+        "eval/gates_passed": get("gates"),
+        "eval/crash_rate": get("crashed"),
     }
+    for j, level in enumerate(levels):
+        done, steps = get(f"a{j}_official_done"), get(f"a{j}_steps")
+        summary.update(
+            {
+                f"eval/a{level:g}/success_rate": ratio(get(f"a{j}_success"), done, 0.0),
+                f"eval/a{level:g}/lap_time": ratio(get(f"a{j}_lap_time"), get(f"a{j}_success")),
+                f"eval/a{level:g}/crash_rate": ratio(get(f"a{j}_crashed"), done, 0.0),
+                f"eval/a{level:g}/tilt_failure_rate": ratio(get(f"a{j}_tilt_failure"), done, 0.0),
+                f"eval/a{level:g}/mean_speed": ratio(get(f"a{j}_speed_sum"), steps),
+                f"eval/a{level:g}/motor_peak": ratio(get(f"a{j}_motor_peak_fraction_sum"), steps),
+            }
+        )
+    return summary
 
 
 def save_params(params: Any, target: Path) -> None:
@@ -197,11 +226,6 @@ def train(
     initial_std: float | None = None,
     sim_to_real_gate_margin: float = 0.015,
     sim_to_real_weights_path: str | None = None,
-    sim_to_real_min_height_m: float = 0.10,
-    sim_to_real_max_tilt_deg: float = 80.0,
-    sim_to_real_takeoff_grace_s: float = 1.0,
-    sim_to_real_motor_free_fraction: float = 0.80,
-    sim_to_real_motor_penalty: float = 0.05,
     sim_to_real_warmup_steps: int = 20,
     sim_to_real_gain_min: float = 0.9,
     sim_to_real_gain_max: float = 1.1,
@@ -209,6 +233,18 @@ def train(
     race_ang_vel: float | None = None,
     track_config: str | None = None,
     upload_checkpoint: bool = True,
+    # Aggressiveness knob: (a=0, a=1) value pairs, interpolated linearly per episode.
+    aggr_tilt_deg: tuple[float, float] = (70.0, 90.0),
+    aggr_motor_penalty: tuple[float, float] = (0.10, 0.0),
+    aggr_time_scale: tuple[float, float] = (0.0, 1.0),
+    aggr_progress_speed: tuple[float, float] = (3.0, 8.3),
+    aggr_endpoint_prob: float = 2 / 3,
+    aggr_eval_levels: tuple[float, ...] = (0.0, 0.5, 1.0),
+    min_height_m: float = 0.10,
+    takeoff_grace_s: float = 1.0,
+    motor_free_fraction: float = 0.80,
+    knob_frequencies: int = 3,
+    film: bool = True,
 ) -> str:
     """Run the staged training and return the run directory."""
     if not 0 <= sim_to_real_nominal_decay_fraction <= 1:
@@ -221,11 +257,6 @@ def train(
         nominal_final_prob=sim_to_real_nominal_final_prob,
         gate_margin=sim_to_real_gate_margin if sim_to_real != "none" else 0.0,
         weights_path=sim_to_real_weights_path,
-        min_height_m=sim_to_real_min_height_m,
-        max_tilt_deg=sim_to_real_max_tilt_deg,
-        takeoff_grace_s=sim_to_real_takeoff_grace_s,
-        motor_free_fraction=sim_to_real_motor_free_fraction,
-        motor_penalty=sim_to_real_motor_penalty,
         warmup_steps=sim_to_real_warmup_steps,
         gain_range=(sim_to_real_gain_min, sim_to_real_gain_max),
         start_xy_half_width_m=sim_to_real_start_xy_half_width_m,
@@ -257,6 +288,19 @@ def train(
         raise ValueError(f"activation must be one of {ACTIVATIONS}")
     if (batch_size * num_minibatches) % num_envs:
         raise ValueError("batch_size * num_minibatches must be a multiple of num_envs")
+    if knob_frequencies < 0:
+        raise ValueError("knob_frequencies must be nonnegative")
+    knob_cfg = AggressivenessConfig(
+        tilt_deg=tuple(aggr_tilt_deg),
+        motor_penalty=tuple(aggr_motor_penalty),
+        time_scale=tuple(aggr_time_scale),
+        progress_speed=tuple(aggr_progress_speed),
+        endpoint_prob=aggr_endpoint_prob,
+        min_height_m=min_height_m,
+        takeoff_grace_s=takeoff_grace_s,
+        motor_free_fraction=motor_free_fraction,
+    )
+    eval_knob_cfg = replace(knob_cfg, eval_levels=tuple(float(v) for v in aggr_eval_levels))
 
     source_track = Path(track_config or DEFAULT_CONFIG).expanduser().resolve()
     track_record = tomllib.loads(source_track.read_text())["env"]["track"]
@@ -269,14 +313,14 @@ def train(
     settings = {
         key: value
         for key, value in locals().copy().items()
-        if key not in ("s2r_config", "source_track", "track_record")
+        if key not in ("s2r_config", "source_track", "track_record", "knob_cfg", "eval_knob_cfg")
     }
     settings["policy_layers"], settings["value_layers"] = list(policy_layers), list(value_layers)
     network_config = NetworkConfig(
-        tuple(policy_layers), tuple(value_layers), activation, noise_scale
+        tuple(policy_layers), tuple(value_layers), activation, noise_scale, film
     )
     network = network_config.metadata()
-    network_factory = network_config.factory()
+    network_factory = network_config.factory(ObsConfig(knob_frequencies=knob_frequencies).knob_size)
     import wandb
 
     wandb_run = wandb.run
@@ -337,6 +381,8 @@ def train(
                 thrust_min_fraction,
                 thrust_max_fraction,
                 reference_path,
+                knob_cfg,
+                knob_frequencies,
             )
             eval_cfg = env_config(
                 stage,
@@ -351,6 +397,8 @@ def train(
                 thrust_min_fraction,
                 thrust_max_fraction,
                 reference_path,
+                eval_knob_cfg,
+                knob_frequencies,
             )
             stage_budget = {
                 "pretrain": pretrain_max_steps,
@@ -420,7 +468,7 @@ def train(
                     )
                 is_eval = "eval/episode_reward" in values
                 if is_eval:
-                    values.update(eval_summary(values))
+                    values.update(eval_summary(values, eval_knob_cfg.eval_levels))
                 values["stage"] = {"pretrain": 0.0, "race": 1.0, "anneal": 2.0}[stage]
                 opt_step = (step // transitions) * updates
                 values["lr/policy"] = float(schedule["policy"](opt_step))
@@ -449,10 +497,16 @@ def train(
                     return
                 rate, lap = values["eval/success_rate"], values["eval/lap_time"]
                 elapsed = time.time() - started
+                levels = " | ".join(
+                    f"a{v:g}: {values[f'eval/a{v:g}/success_rate']:4.0%} "
+                    f"{values[f'eval/a{v:g}/lap_time']:5.2f}s "
+                    f"{values[f'eval/a{v:g}/mean_speed']:4.2f}m/s"
+                    for v in eval_knob_cfg.eval_levels
+                )
                 print(
                     f"[{stage}] step {step_offset + step:>13,d} | success {rate:5.1%} | "
                     f"lap {lap:5.2f}s | gates {values['eval/gates_passed']:4.2f} | "
-                    f"{elapsed / 60:6.1f} min",
+                    f"{elapsed / 60:6.1f} min | {levels}",
                     flush=True,
                 )
                 if stage == "pretrain" and step > 0 and rate >= switch_success:
@@ -578,7 +632,7 @@ def train(
                 )
                 break
         if final_eval and stage_log and stage_log[-1]["stage"] in {"race", "anneal"}:
-            from lsy_drone_racing.control.rl_race.evaluation import evaluate
+            from lsy_drone_racing.control.rl_race.evaluation import evaluate, flat_metrics
 
             report = evaluate(
                 str(run_dir),
@@ -587,12 +641,10 @@ def train(
                 seeds=final_eval_seeds,
                 batch_size=final_eval_batch_size,
                 device=device,
+                levels=eval_knob_cfg.eval_levels,
             )
             if wandb_run is not None:
-                wandb_run.log(
-                    {f"final/{k}": v for k, v in report.items() if isinstance(v, (int, float))},
-                    step=step_offset,
-                )
+                wandb_run.log(flat_metrics(report), step=step_offset)
                 wandb_run.summary["final_checkpoint"] = report["checkpoint"]
     finally:
         (run_dir / "stages.json").write_text(json.dumps(stage_log, indent=2) + "\n")

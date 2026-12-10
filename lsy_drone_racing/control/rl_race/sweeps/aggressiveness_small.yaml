@@ -1,0 +1,81 @@
+# Round 2 of the small aggressiveness sweep: 14 short trials around base2, each changes one thing.
+# Round 1 (W&B sweep 8enzjh6a) showed that a orders the behaviour smoothly, that the motor
+# penalty mainly sets the a = 0 speed, that a time-penalty floor stops a = 0 from hovering, and
+# that gamma 0.995 gave the fastest a = 1. base2 combines these: motor penalty 0.2 -> 0, time
+# scale 0.25 -> 1, gamma 0.995, default tilt 70 -> 90 deg, FiLM + Fourier, Hermite, policy 3x256,
+# value 4x256. Three seeds of base2 measure the seed noise.
+# Execution sizes stay at the train.py defaults (16,384 envs, batch 4,096 x 32 minibatches,
+# unroll 32): one PPO iteration = 4,194,304 transitions and 128 optimizer updates. Race runs
+# 1000 iterations (about 1.5 h on an RTX 5090, 2.5 h on a 5080); pretraining keeps its default
+# cap and switches at 30% success. Compare final/a0/* against final/a1/* and
+# final/lap_time_spread, not only final/balanced_score (which is the a = 1 level).
+name: aggressiveness_small_round2_14
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 14
+metric:
+  name: final/balanced_score
+  goal: minimize
+command:
+  # Uses the interpreter of the active environment: works with `pixi run` in the main
+  # checkout and with an activated shared environment in a worktree. JAX caps itself at 75%
+  # of the card by default (11.7 GiB on a 16 GB RTX 5080), below the ~12.5 GiB a trial
+  # reaches there; 0.9 lets every trial fit an otherwise empty 16 GB card.
+  - ${env}
+  - XLA_CLIENT_MEM_FRACTION=0.9
+  - ${interpreter}
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  reference_path:
+    value: hermite
+  seed:
+    value: 1
+  tilt_limit_deg:
+    value: 80
+  yaw_limit_deg:
+    value: 70
+  race_steps:
+    value: 4194304000 # 1000 PPO iterations.
+  final_eval_seeds:
+    value: [410000, 420000, 430000]
+  aggr_motor_penalty:
+    value: [0.2, 0.0]
+  aggr_time_scale:
+    value: [0.25, 1.0]
+  discounting:
+    value: 0.995
+  experiment:
+    values:
+      - name: base2_s1
+      - name: base2_s2
+        seed: 2
+      - name: base2_s3
+        seed: 3
+      - name: round1_baseline_s2 # round-1 baseline with seed 2: seed noise of round 1
+        seed: 2
+        aggr_motor_penalty: [0.1, 0.0]
+        aggr_time_scale: [0.0, 1.0]
+        discounting: 0.99
+      - name: motor_0.4 # an even wider knob
+        aggr_motor_penalty: [0.4, 0.0]
+      - name: tilt_45 # a tilt rule tight enough to bind at a = 0 (never triggered at 60-70 deg)
+        aggr_tilt_deg: [45.0, 90.0]
+      - name: time_only # only the time term follows a; tilt fixed at 80 deg, no motor term
+        aggr_tilt_deg: [80.0, 80.0]
+        aggr_motor_penalty: [0.0, 0.0]
+      - name: safety_only # only tilt and motor terms follow a; full time penalty everywhere
+        aggr_time_scale: [1.0, 1.0]
+      - name: gamma_0.998
+        discounting: 0.998
+      - name: concat_raw # a alone as one input, no FiLM
+        film: false
+        knob_frequencies: 0
+      - name: concat_fourier # Fourier knob features as plain inputs, no FiLM
+        film: false
+      - name: net_wide # policy 3x512
+        policy_layers: [512, 512, 512]
+      - name: net_deep # policy 4x256
+        policy_layers: [256, 256, 256, 256]
+      - name: dynamic_reference
+        reference_path: dynamic

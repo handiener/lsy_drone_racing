@@ -3,9 +3,9 @@
     python -m lsy_drone_racing.control.rl_race.export --run_dir=outputs/<run> [--stage=race]
         [--checkpoint=final|latest] [--destination=deploy_model]
 
-The export holds the observation normalizer (mean, std), the policy MLP layers and a JSON config
-with the observation/action layout. ``controller.policy_mean_action`` reproduces Brax's
-deterministic ``tanh_normal`` action: normalize, run the MLP, take tanh of the mean half.
+The export holds the observation normalizer (mean, std), the policy MLP layers, the FiLM layers
+(empty without FiLM) and a JSON config with the observation/action layout.
+``controller.policy_mean_action`` reproduces Brax's deterministic ``tanh_normal`` action.
 """
 
 from __future__ import annotations
@@ -28,17 +28,20 @@ def policy_arrays(params: Any) -> dict[str, Any]:
     """Extract (normalizer, policy) from Brax params ``(normalizer, policy, value)`` as numpy."""
     normalizer, policy, _ = params
     layers = policy["params"]
-    names = sorted(layers, key=lambda name: int(name.split("_")[-1]))
+
+    def stack(prefix: str) -> list[dict[str, np.ndarray]]:
+        names = sorted(
+            (n for n in layers if n.startswith(prefix)), key=lambda n: int(n[len(prefix) :])
+        )
+        return [
+            {k: np.asarray(layers[n][k], np.float32) for k in ("kernel", "bias")} for n in names
+        ]
+
     return {
         "mean": np.asarray(normalizer.mean, np.float32),
         "std": np.asarray(normalizer.std, np.float32),
-        "layers": [
-            {
-                "kernel": np.asarray(layers[n]["kernel"], np.float32),
-                "bias": np.asarray(layers[n]["bias"], np.float32),
-            }
-            for n in names
-        ],
+        "layers": stack("hidden_"),
+        "film": stack("film_"),
     }
 
 
@@ -49,7 +52,7 @@ def export(
     destination: str | None = None,
     overwrite: bool = False,
 ) -> str:
-    """Write the actor bundle, retaining archived candidate subfolders on overwrite."""
+    """Write the actor bundle (config.json + policy.msgpack) to ``destination``."""
     run = Path(run_dir).expanduser().resolve()
     target = Path(destination).expanduser().resolve() if destination else RL_DIR / "deploy_model"
     if target == run or target in run.parents:
@@ -68,7 +71,7 @@ def export(
             raise FileExistsError(f"{target} exists; pass --overwrite=True to replace it")
     target.mkdir(parents=True, exist_ok=True)
     bundle = {
-        "format_version": 2,
+        "format_version": 3,
         "action_order": list(ACTION_ORDER),
         "action_dim": ACTION_SIZE,
         "observation_dim": int(arrays["mean"].shape[0]),

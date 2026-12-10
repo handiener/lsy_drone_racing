@@ -1,9 +1,10 @@
-"""Current course selection must survive old checkpoints and cached path references."""
+"""Current course selection and its dynamic reference."""
 
 import importlib
 import json
 import tomllib
 from pathlib import Path
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
@@ -17,7 +18,7 @@ ORDER = [3, 2, -1, -3, -4, 1, -2, 4, 3, 2, -1, -3, -4, 1, -2, 4, 3, 2, -1, -3, -
 
 
 @pytest.mark.parametrize("stack", ["rl_race", "rl_race_multi"])
-def test_updated_dynamic_route_extends_cache_and_joins_the_new_finish(stack: str):
+def test_dynamic_route_is_the_full_solve_of_the_current_course(stack: str):
     path = importlib.import_module(f"lsy_drone_racing.control.{stack}.env_wrapper.path")
     cfg = load_config(ROOT / "config/level2.toml")
     asset = json.loads(Path(path.__file__).with_name("dynamic_reference.json").read_text())
@@ -34,12 +35,12 @@ def test_updated_dynamic_route_extends_cache_and_joins_the_new_finish(stack: str
     points, cumulative = jax.jit(path.build_dynamic_polyline(cfg.env.track))(*args)
     assert points.shape == (23, 33, 3)
     assert np.isfinite(points).all() and (np.diff(cumulative, axis=1) > 0).all()
-    # Keep the original guide exactly; the new finish reuses known directed legs.
-    np.testing.assert_allclose(points[:20], asset["points"], atol=1e-6)
-    np.testing.assert_allclose(points[20:, 0], points[19:-1, -1], atol=1e-6)
+    np.testing.assert_allclose(points, asset["points"], atol=1e-6)
     # The final reverse crossing is through physical gate 2's plane.
     assert float(points[-1, -1, 0]) == pytest.approx(2, abs=1e-6)
     assert float(points[-1, -1, 2]) == pytest.approx(1.4, abs=0.2)
+    with pytest.raises(ValueError, match="regenerate"):
+        path.build_dynamic_polyline(SimpleNamespace(gate_order=ORDER[:20]))
 
 
 def test_current_level2_entry_configs_use_the_same_geometry_and_hardware():

@@ -1,15 +1,18 @@
 """Reward functions: semi-sparse ``race`` and its pre-training variant ``dense_path``.
 
-    r = gate * gates_passed + lap * finished - time - ang_vel * |omega_measured|
-        - crash * crashed + progress * delta(arc - path_lateral * distance to the path)
+    r = gate * gates_passed + lap * finished - time * time_scale(a)
+        - ang_vel * |omega_measured| - crash * crashed - motor_penalty(a) * motor cost
+        + progress * min(delta(arc - path_lateral * distance to the path), cap(a))
         + lap_bonus * finished * (lap_ref - lap seconds)
 
 ``lap_bonus`` (per second under ``lap_ref``) pays only on laps flown from the official start; the
 env passes ``lap_ref`` as the lap time of other starts, so their bonus is zero.
 
-``race`` has progress = 0. ``dense_path`` adds the progress term for pre-training; the switch to
-``race`` happens once the policy finishes the course often enough (see train.py). Gate and lap
-events come from the simulator's ``n_gates_passed``; a crash step pays no gate reward.
+``time_scale``, the per-step progress cap and the motor weight come from the aggressiveness knob
+(see ``aggressiveness.py``). ``race`` has progress = 0. ``dense_path`` adds the progress term
+for pre-training; the switch to ``race`` happens once the policy finishes the course often
+enough (see train.py). Gate and lap events come from the simulator's ``n_gates_passed``; a crash
+step pays no gate reward.
 """
 
 from __future__ import annotations
@@ -62,7 +65,9 @@ def compute(
     progress: Array,
     lap_seconds: Array | None = None,
     *,
-    motor_penalty: Array | None = None,
+    time_scale: Array,
+    progress_cap: Array,
+    motor_penalty: Array,
 ) -> tuple[Array, dict[str, Array]]:
     """Total reward and its components, each (n,).
 
@@ -74,23 +79,24 @@ def compute(
             crash steps.
         lap_seconds: (n,) episode time in seconds, used on the finishing step for the lap bonus;
             ``None`` means no bonus.
-        motor_penalty: Already weighted (n,) cost from the residual PPO wrapper, or zero.
+        time_scale: (n,) multiplier of the time cost.
+        progress_cap: (n,) largest paid path progress per step, in metres.
+        motor_penalty: (n,) already weighted motor-request cost (positive).
     """
     if lap_seconds is None:
         lap_seconds = jnp.full(event["gates"].shape, cfg.lap_ref, dtype=jnp.float32)
     components = {
         "gate": cfg.gate * event["gates"].astype(jnp.float32),
         "lap": cfg.lap * event["finished"].astype(jnp.float32),
-        "time": jnp.full(event["gates"].shape, -cfg.time, dtype=jnp.float32),
+        "time": -cfg.time * time_scale,
         "ang_vel": -cfg.ang_vel * jnp.linalg.norm(ang_vel, axis=-1),
         "crash": -cfg.crash * event["crashed"].astype(jnp.float32),
-        "progress": cfg.progress * jnp.where(event["crashed"], 0.0, progress),
+        "progress": cfg.progress
+        * jnp.where(event["crashed"], 0.0, jnp.minimum(progress, progress_cap)),
         "lap_bonus": cfg.lap_bonus
         * event["finished"].astype(jnp.float32)
         * (cfg.lap_ref - lap_seconds),
-        "motor_speed": (
-            jnp.zeros_like(ang_vel[..., 0]) if motor_penalty is None else motor_penalty
-        ),
+        "motor_speed": -motor_penalty,
     }
     total = sum(components.values())
     return total.astype(jnp.float32), components

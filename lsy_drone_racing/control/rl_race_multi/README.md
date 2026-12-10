@@ -99,8 +99,8 @@ for all options.
 
 Training uses `config/level2_LSTM_solo.toml` and `config/multi_level2_RL.toml`, pinned into
 each run. The current course has 23 signed passes, ending at `-2`; gate and obstacle geometry
-is shared with the single-policy track. The dynamic reference reuses cached directed
-legs to cover this finish. Existing model architectures and weights remain loadable.
+is shared with the single-policy track. The dynamic reference is a full solve of this
+course. Existing model architectures and weights remain loadable.
 Evaluation defaults to each run's pinned course; pass `--track_config` to evaluate an
 old raw policy explicitly on the current course.
 Control is 50 Hz and the default episode limit is 25 seconds. New Multi

@@ -8,12 +8,12 @@
 file = "rl_race_multi_controller.py"
 model_dir = "deploy_model"
 
-# Drone 1: retained MLP H3 v4. Change BOTH file and model_dir to switch type.
+# Drone 1: the same retained Solo LSTM. Change BOTH file and model_dir to switch type.
 [[controller]]
-file = "rl_race_controller.py"
+file = "rl_race_multi_controller.py"
 model_dir = "deploy_model"
-# Other MLP: file = "rl_race_controller.py", model_dir = "deploy_model/candidates/successful_rollouts_for_residual_model/<name>"
-# Solo LSTM: file = "rl_race_multi_controller.py", model_dir = "deploy_model"
+# MLP with aggressiveness knob: file = "rl_race_controller.py", model_dir = "deploy_model",
+# aggressiveness = 0.0 (needs an rl_race export first; old v2 MLP exports were removed).
 # Other Solo LSTM: same file, model_dir = "deploy_model/solo_candidates/successful_rollouts_for_residual_model/<name>"
 # model_dir is relative to the selected controller's rl_race or rl_race_multi package.
 

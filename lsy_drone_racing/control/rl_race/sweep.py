@@ -18,6 +18,7 @@ ROOT = RL_DIR.parents[2]
 
 def run_trial() -> None:
     """Train one configuration assigned by the cloud agent and publish its results."""
+    from lsy_drone_racing.control.rl_race.evaluation import flat_metrics
     from lsy_drone_racing.control.rl_race.train import train
 
     directory = Path(os.environ.get("WANDB_DIR", str(RL_DIR / "outputs")))
@@ -46,7 +47,16 @@ def run_trial() -> None:
         unknown = set(args) - set(inspect.signature(train).parameters)
         if unknown:
             raise ValueError(f"Unknown train parameters: {sorted(unknown)}")
-        for name in ("policy_layers", "value_layers", "final_eval_seeds"):
+        for name in (
+            "policy_layers",
+            "value_layers",
+            "final_eval_seeds",
+            "aggr_tilt_deg",
+            "aggr_motor_penalty",
+            "aggr_time_scale",
+            "aggr_progress_speed",
+            "aggr_eval_levels",
+        ):
             if name in args:
                 args[name] = tuple(args[name])
         sweep_id = getattr(run, "sweep_id", None) or "standalone"
@@ -70,7 +80,7 @@ def run_trial() -> None:
             run.summary["training_complete"] = False
             raise RuntimeError("Pretraining did not reach race; no final race evaluation")
         report = json.loads(report_file.read_text())
-        run.log({f"final/{k}": v for k, v in report.items() if isinstance(v, (int, float))})
+        run.log(flat_metrics(report))
         run.summary.update(
             {
                 "output_dir": str(output),
