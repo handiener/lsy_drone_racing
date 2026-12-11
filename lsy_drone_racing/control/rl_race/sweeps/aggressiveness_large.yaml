@@ -1,0 +1,96 @@
+# Large aggressiveness sweep: 20 conditions x 3 training seeds = 60 full-length runs.
+# Base = train.py defaults, chosen from two small sweeps (W&B 8enzjh6a, vkxogdgn): FiLM + Fourier
+# knob, Hermite reference, tilt 70 -> 90 deg, motor penalty 0.2 -> 0, constant time penalty,
+# gamma 0.995, policy 3x256, value 4x256. Each condition changes one thing (two for the combo).
+# Default execution sizes: 16,384 envs, batch 4,096 x 32 minibatches, unroll 32, four epochs:
+# 4,194,304 transitions and 128 optimizer updates per PPO iteration. Race runs 3000 iterations
+# (384,000 updates, the length of the earlier newtrack sweeps), then every run anneals 400
+# iterations (learning rates down to 0.1x). race_final.pkl keeps the pre-anneal policy, so each
+# run also gives a same-seed anneal comparison. About 4.5 h on an RTX 5090, 8 h on a 5080.
+# Compare final/a0/* against final/a1/* and final/lap_time_spread, not only
+# final/balanced_score (which is the a = 1 level).
+name: aggressiveness_large_60
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 60
+metric:
+  name: final/balanced_score
+  goal: minimize
+command:
+  # Uses the interpreter of the active environment: works with `pixi run` in the main
+  # checkout and with an activated shared environment in a worktree. JAX caps itself at 75%
+  # of the card by default (11.7 GiB on a 16 GB RTX 5080), below the ~12.5 GiB a run reaches
+  # there; 0.9 lets every run fit an otherwise empty 16 GB card.
+  - ${env}
+  - XLA_CLIENT_MEM_FRACTION=0.9
+  - ${interpreter}
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  seed:
+    values: [1, 2, 3]
+  reference_path:
+    value: hermite
+  tilt_limit_deg:
+    value: 80
+  yaw_limit_deg:
+    value: 70
+  race_steps:
+    value: 12582912000 # 3000 PPO iterations.
+  anneal_steps:
+    value: 1677721600 # 400 PPO iterations.
+  final_eval_seeds:
+    value: [410000, 420000, 430000]
+  sweep_trial_count:
+    value: 60
+  experiment:
+    values:
+      - name: base
+      # Knob ranges (motor penalty sets the a = 0 speed; tilt never triggered at 60-70 deg).
+      - name: motor_0.1
+        aggr_motor_penalty: [0.1, 0.0]
+      - name: motor_0.3
+        aggr_motor_penalty: [0.3, 0.0]
+      - name: tilt_55
+        aggr_tilt_deg: [55.0, 90.0]
+      - name: tilt_45
+        aggr_tilt_deg: [45.0, 90.0]
+      - name: tilt_45_motor_0.3
+        aggr_tilt_deg: [45.0, 90.0]
+        aggr_motor_penalty: [0.3, 0.0]
+      - name: time_floor # time penalty scaled 0.25 -> 1 instead of constant
+        aggr_time_scale: [0.25, 1.0]
+      - name: progress_flat # pretrain progress cap 8.3 m/s at every level
+        aggr_progress_speed: [8.3, 8.3]
+      # Single-level specialists: the knob changes nothing, so they show the cost of one policy.
+      - name: specialist_a1
+        aggr_tilt_deg: [90.0, 90.0]
+        aggr_motor_penalty: [0.0, 0.0]
+        aggr_progress_speed: [8.3, 8.3]
+      - name: specialist_a0
+        aggr_tilt_deg: [70.0, 70.0]
+        aggr_motor_penalty: [0.2, 0.2]
+        aggr_progress_speed: [3.0, 3.0]
+      # Knob input.
+      - name: concat_raw # a alone as one input, no FiLM
+        film: false
+        knob_frequencies: 0
+      - name: concat_fourier # Fourier features as plain inputs, no FiLM
+        film: false
+      - name: film_raw # FiLM driven by a alone
+        knob_frequencies: 0
+      # Reference and PPO.
+      - name: dynamic_reference
+        reference_path: dynamic
+      - name: gamma_0.99
+        discounting: 0.99
+      - name: gamma_0.998
+        discounting: 0.998
+      - name: actor_lr_5e-5
+        policy_lr_after_switch: 5.0e-5
+      - name: actor_lr_2e-4
+        policy_lr_after_switch: 2.0e-4
+      - name: net_wide # policy 3x512
+        policy_layers: [512, 512, 512]
+      - name: net_deep # policy 4x256
+        policy_layers: [256, 256, 256, 256]

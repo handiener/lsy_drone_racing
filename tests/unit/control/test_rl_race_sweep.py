@@ -12,31 +12,47 @@ from lsy_drone_racing.control.rl_race import sweep
 from lsy_drone_racing.control.rl_race import train as training
 
 
-def test_aggressiveness_sweep_recipes_are_valid_train_arguments():
+@pytest.mark.parametrize(
+    ("name", "runs", "race_iterations", "anneal_iterations"),
+    [("aggressiveness_small", 14, 1000, 0), ("aggressiveness_large", 60, 3000, 400)],
+)
+def test_aggressiveness_sweep_recipes_are_valid_train_arguments(
+    name: str, runs: int, race_iterations: int, anneal_iterations: int
+):
     from lsy_drone_racing.control.rl_race.env_wrapper.aggressiveness import AggressivenessConfig
 
-    config = yaml.safe_load((sweep.RL_DIR / "sweeps/aggressiveness_small.yaml").read_text())
+    config = yaml.safe_load((sweep.RL_DIR / f"sweeps/{name}.yaml").read_text())
     params = config["parameters"]
     recipes = params["experiment"]["values"]
-    assert len(recipes) == config["run_cap"] == 14
-    assert len({r["name"] for r in recipes}) == 14
+    seeds = params["seed"].get("values", [None])
+    assert len(recipes) * len(seeds) == config["run_cap"] == runs
+    assert len({r["name"] for r in recipes}) == len(recipes)
     assert "pixi" not in config["command"]  # worktrees share the main checkout's environment
     assert "XLA_CLIENT_MEM_FRACTION=0.9" in config["command"]  # JAX caps at 75% by default
     fixed = {k: v["value"] for k, v in params.items() if "value" in v}
     transitions = 4096 * 32 * 32  # train.py defaults: batch, minibatches, unroll
-    assert fixed["race_steps"] == 1000 * transitions
+    assert fixed["race_steps"] == race_iterations * transitions
+    assert fixed.get("anneal_steps", 0) == anneal_iterations * transitions
     tilt = fixed.pop("tilt_limit_deg")
+    fixed.pop("sweep_trial_count", None)  # consumed by the sweep adapter
     fixed.update(roll_limit_deg=tilt, pitch_limit_deg=tilt)
     names = {
         "aggr_tilt_deg": "tilt_deg",
         "aggr_motor_penalty": "motor_penalty",
         "aggr_time_scale": "time_scale",
+        "aggr_progress_speed": "progress_speed",
         "aggr_endpoint_prob": "endpoint_prob",
     }
     for recipe in recipes:
         args = {**fixed, **{k: v for k, v in recipe.items() if k != "name"}}
         assert set(args) <= set(inspect.signature(training.train).parameters)
-        AggressivenessConfig(**{names[k]: v for k, v in args.items() if k in names})
+        AggressivenessConfig(
+            **{
+                names[k]: tuple(v) if isinstance(v, list) else v
+                for k, v in args.items()
+                if k in names
+            }
+        )
 
 
 class WandbSummary(dict):

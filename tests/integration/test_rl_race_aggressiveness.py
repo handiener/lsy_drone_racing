@@ -43,7 +43,8 @@ def test_knob_is_observed_and_fixed_until_the_episode_ends():
 
 
 def test_eval_levels_scale_rules_and_rewards_and_split_metrics():
-    env = make(4, steps=50, knob=AggressivenessConfig(eval_levels=(0.0, 1.0)))
+    knob = AggressivenessConfig(eval_levels=(0.0, 1.0), time_scale=(0.0, 1.0))
+    env = make(4, steps=50, knob=knob)
     try:
         state = jax.jit(env.reset)(jax.random.split(jax.random.PRNGKey(1), 4))
         np.testing.assert_array_equal(state.info["aggressiveness"], [0, 1, 0, 1])

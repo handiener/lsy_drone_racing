@@ -154,8 +154,8 @@ def test_aggressiveness_sampling_and_linear_knobs():
     assert ((a > 0) & (a < 1)).mean() > 0.3
     knob = aggressiveness.knobs(cfg, jnp.array([0.0, 0.5, 1.0]))
     np.testing.assert_allclose(np.rad2deg(np.arccos(knob["cos_tilt"])), [70, 80, 90], atol=1e-3)
-    np.testing.assert_allclose(knob["motor_penalty"], [0.1, 0.05, 0.0], atol=1e-7)
-    np.testing.assert_allclose(knob["time_scale"], [0.0, 0.5, 1.0], atol=1e-7)
+    np.testing.assert_allclose(knob["motor_penalty"], [0.2, 0.1, 0.0], atol=1e-7)
+    np.testing.assert_allclose(knob["time_scale"], [1.0, 1.0, 1.0], atol=1e-7)
     np.testing.assert_allclose(knob["progress_speed"], [3.0, 5.65, 8.3], atol=1e-5)
     fixed = aggressiveness.AggressivenessConfig(eval_levels=(0.0, 1.0))
     np.testing.assert_array_equal(aggressiveness.sample(fixed, None, 5), [0, 1, 0, 1, 0])

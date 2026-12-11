@@ -10,8 +10,8 @@ with it, so one policy covers the whole range and the knob is set at deployment:
 | Knob (`a = 0 → a = 1`) | Default | Effect |
 | --- | --- | --- |
 | `--aggr_tilt_deg` | `(70, 90)` | Actual tilt beyond this is a crash (checked at 500 Hz, yaw free). |
-| `--aggr_motor_penalty` | `(0.10, 0.0)` | Weight of the squared rotor-request excess above 80% RPM. |
-| `--aggr_time_scale` | `(0.0, 1.0)` | Multiplies the stage's time penalty (`pretrain_time` / `race_time`). |
+| `--aggr_motor_penalty` | `(0.2, 0.0)` | Weight of the squared rotor-request excess above 80% RPM. Mainly sets the `a = 0` speed; 0.4 made `a = 0` too slow to finish in 25 s. |
+| `--aggr_time_scale` | `(1.0, 1.0)` | Multiplies the stage's time penalty (`pretrain_time` / `race_time`). Constant by default: scaling it alone did not change behaviour, and 0 at `a = 0` made that level hover. |
 | `--aggr_progress_speed` | `(3.0, 8.3)` | m/s; pretrain path progress faster than this earns nothing. a=1 is 1.25 × the dynamic reference's peak speed (6.63 m/s), so it never limits the fastest level. |
 | `--aggr_endpoint_prob` | `2/3` | Share of episodes with `a` exactly 0 or 1 (half each); the rest is uniform. |
 | `--aggr_eval_levels` | `(0, 0.5, 1)` | Fixed levels of intermediate and final evaluation. |
@@ -35,7 +35,8 @@ With the knob, the defaults peak at **10.1 GiB** in use on an RTX 5090 (JAX
 `peak_bytes_in_use`, pretrain + race + final evaluation), so they fit a 16 GB card. Policy
 3×512: 9.4 GiB; policy 4×256: 10.8 GiB; policy and value 512 wide: 14.8 GiB. `nvidia-smi`
 shows about 12.5 GiB on a 16 GB RTX 5080, above JAX's default cap of 75% of the card, so on
-16 GB cards also `export XLA_CLIENT_MEM_FRACTION=0.9` (the sweep YAML sets it).
+16 GB cards also `export XLA_CLIENT_MEM_FRACTION=0.9` (the sweep YAML sets it). A 512-wide critic does not fit a
+5080 at these sizes even then; 12288 worlds with batch 3072 do (12.9 GiB in `nvidia-smi`).
 
 ## 1. Train one model
 
@@ -147,7 +148,7 @@ Boolean/list examples: `--continue_race=True`, `--policy_layers='(256,256)'`.
 | `--policy_lr_after_switch` | `0.0001` | Actor learning rate in race/anneal. |
 | `--entropy_cost` | `0.005` | Entropy regularization coefficient. |
 | `--noise_scale` | `1.0` | Exploration standard-deviation multiplier; deterministic export is unaffected. |
-| `--discounting` | `0.99` | Discount factor gamma. |
+| `--discounting` | `0.995` | Discount factor gamma. |
 | `--gae_lambda` | `0.95` | GAE lambda. |
 | `--clipping_epsilon` | `0.2` | PPO ratio clipping threshold. |
 | `--max_grad_norm` | `1.0` | Global gradient norm limit. |
@@ -196,7 +197,7 @@ Create a sweep **once**:
 ```bash
 pixi run -e gpu wandb login
 pixi run -e gpu python -m lsy_drone_racing.control.rl_race.sweep \
-  --machine 9-2-3 --create lsy_drone_racing/control/rl_race/sweeps/aggressiveness_small.yaml
+  --machine 9-2-3 --create lsy_drone_racing/control/rl_race/sweeps/aggressiveness_large.yaml
 ```
 
 Copy the returned `ENTITY/PROJECT/SWEEP_ID`. Start an agent in tmux on each machine,
@@ -225,33 +226,40 @@ Without arguments, `sweep.py` executes one agent-assigned trial; users normally 
 | `--hours` | Unlimited | Wall-time limit; interrupts the current trial at the deadline. |
 | `--dry-run` | False | Create local directories and print the command without starting W&B. |
 
-**YAML:** [sweeps/aggressiveness_small.yaml](sweeps/aggressiveness_small.yaml), round 2, 14 trials
-with the default execution sizes (16384 worlds, batch 4096, 32 minibatches, unroll 32, four
-epochs: 4,194,304 transitions and 128 updates per iteration) and 1000 race PPO iterations
-(about 1.5 h on an RTX 5090, 2.5 h on a 5080).
+**YAMLs.** Two short sweeps (1000 race iterations, default sizes) chose the current defaults;
+[sweeps/aggressiveness_large.yaml](sweeps/aggressiveness_large.yaml) is the full-length study.
 
-Round 1 (W&B sweep `8enzjh6a`, one change each around the defaults) showed:
-- `a` orders lap time and speed monotonically, also at untrained interior levels
-  (holdout at a = 0, 0.1, …, 1), except with a narrow range (motor penalty 0.05–0).
-- The motor penalty sets the `a = 0` speed (0.2 / 0.1 / 0.05 → 22.9 / 19.4 / 16.6 s). No
-  tilt rule of 60–70° ever triggered.
-- A time-scale floor of 0.25 stops `a = 0` from hovering early in race and raised `a = 1`
-  success from 94% to 99%.
-- γ 0.995 gave the fastest `a = 1` (15.48 s, 99%).
+- Round 1 (W&B `8enzjh6a`, one change each around the old defaults): `a` orders lap time and
+  speed monotonically, also at untrained interior levels (holdout at a = 0, 0.1, …, 1), except
+  with a narrow range. The motor penalty sets the `a = 0` speed (0.2 / 0.1 / 0.05 → 22.9 /
+  19.4 / 16.6 s); no tilt rule of 60–70° ever triggered; time scale 0 at `a = 0` made that
+  level hover early; γ 0.995 gave the fastest `a = 1`.
+- Round 2 ([sweeps/aggressiveness_small.yaml](sweeps/aggressiveness_small.yaml), W&B
+  `vkxogdgn`, around motor 0.2–0, time 0.25–1, γ 0.995): three seeds differ by 0.3 s at
+  `a = 1`. Scaling only the time term leaves `a` without effect (0.1 s spread), a constant
+  time term gave the best `a = 1` success (99.4%), motor 0.4–0 is too slow at `a = 0` (50%
+  finish in 25 s), tilt 45–90° widened the spread to 7.6 s without slowing `a = 1`. Network
+  size, FiLM vs. concatenation, the dynamic reference and γ 0.998 stayed within seed noise.
 
-Round 2 combines these into `base2` (motor 0.2–0, time scale 0.25–1, γ 0.995, tilt 70–90°,
-FiLM + Fourier, Hermite, policy 3×256) and changes one thing per trial:
+The large sweep runs 20 conditions × 3 training seeds = 60 runs at the default sizes
+(16384 worlds, batch 4096, 32 minibatches, unroll 32, four epochs: 4,194,304 transitions and
+128 updates per iteration): 3000 race iterations (384,000 updates), then 400 anneal iterations
+on every run. `race_final.pkl` keeps the pre-anneal policy, so each run also compares anneal on
+the same seed. About 4.5 h per run on an RTX 5090 and 8 h on a 5080.
 
-| Trial | Change |
+| Condition | Change from the defaults |
 | --- | --- |
-| `base2_s1`, `base2_s2`, `base2_s3` | none; seeds measure the noise |
-| `round1_baseline_s2` | round-1 defaults with seed 2 |
-| `motor_0.4`, `tilt_45` | motor penalty 0.4–0; tilt 45–90° |
-| `time_only`, `safety_only` | only the time term, only the tilt and motor terms follow `a` |
-| `gamma_0.998` | discount |
-| `concat_raw`, `concat_fourier` | no FiLM and `a` alone; no FiLM |
-| `net_wide`, `net_deep` | policy 3×512, policy 4×256 |
+| `base` | none |
+| `motor_0.1`, `motor_0.3` | motor penalty 0.1–0, 0.3–0 |
+| `tilt_55`, `tilt_45`, `tilt_45_motor_0.3` | tilt 55–90°, 45–90°, 45–90° with motor 0.3–0 |
+| `time_floor` | time scale 0.25–1 instead of constant |
+| `progress_flat` | pretrain progress cap 8.3 m/s at every level |
+| `specialist_a1`, `specialist_a0` | every knob fixed at its `a = 1` / `a = 0` value: one-level policies |
+| `concat_raw`, `concat_fourier`, `film_raw` | no FiLM with `a` alone / with Fourier features; FiLM with `a` alone |
 | `dynamic_reference` | dynamic guide |
+| `gamma_0.99`, `gamma_0.998` | discount |
+| `actor_lr_5e-5`, `actor_lr_2e-4` | actor learning rate after the switch |
+| `net_wide`, `net_deep` | policy 3×512, policy 4×256 |
 
 The YAML command calls `${interpreter}` instead of `pixi run`, so each trial uses the Python
 environment that launched it.

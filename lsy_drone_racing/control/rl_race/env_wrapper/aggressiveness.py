@@ -27,8 +27,8 @@ class AggressivenessConfig:
     """Knob ranges as (a = 0, a = 1) pairs; frozen so it can be a static jit argument."""
 
     tilt_deg: tuple[float, float] = (70.0, 90.0)
-    motor_penalty: tuple[float, float] = (0.10, 0.0)
-    time_scale: tuple[float, float] = (0.0, 1.0)
+    motor_penalty: tuple[float, float] = (0.2, 0.0)
+    time_scale: tuple[float, float] = (1.0, 1.0)  # constant: the sweeps found no use in scaling it
     progress_speed: tuple[float, float] = (3.0, 8.3)
     endpoint_prob: float = 2 / 3
     eval_levels: tuple[float, ...] = ()
