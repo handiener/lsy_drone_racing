@@ -261,8 +261,19 @@ the same seed. About 4.5 h per run on an RTX 5090 and 8 h on a 5080.
 | `actor_lr_5e-5`, `actor_lr_2e-4` | actor learning rate after the switch |
 | `net_wide`, `net_deep` | policy 3×512, policy 4×256 |
 
-The YAML command calls `${interpreter}` instead of `pixi run`, so each trial uses the Python
-environment that launched it.
+Large-sweep result (W&B `vfiobi9q`, 47 of 60 runs finished): `a = 1` lands at 15.1–15.8 s for every
+recipe, the `a = 0` costs set the spread (tilt 45° + motor 0.3: 8.4 s), and anneal changes nothing.
+The three dynamic runs fly almost the same path (about 10 cm apart against 13 cm between Hermite runs).
+So [sweeps/aggressiveness_dynamic.yaml](sweeps/aggressiveness_dynamic.yaml) runs 16 dynamic-reference
+recipes, one seed each, to find dynamic policies with different paths: knob ranges, PPO and network
+variants, and how strongly pretraining pulls towards the reference (`pretrain_path_lateral`
+0.3 / 3, `switch_success` 0.15). 1800 race iterations, no anneal: about 2.5 h per run on an
+RTX 5090 and 4.5 h on a 5080.
+
+The YAML command calls `python` instead of `pixi run`, so each trial uses the Python
+environment that launched it. A failed trial (OOM, crash) stops its agent, so a broken GPU loses
+one run instead of the rest of the grid: check the log and restart the agent there. A W&B stop or
+Ctrl-C still reaches the training process. Keep this command in new sweep YAMLs.
 
 Each entry of `parameters.experiment.values` is one complete grid point merged over the fixed
 parameters. Training options go inside YAML `parameters`; omitted options inherit `train.py`

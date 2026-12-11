@@ -31,7 +31,8 @@ def test_grid_has_ten_fair_distinct_recipes_and_both_curricula() -> None:
     spec = yaml.safe_load(YAML.read_text())
     assert spec["run_cap"] == 10
     assert spec["metric"] == dict(name="validation/best_score", goal="minimize")
-    assert spec["command"][-1] == residual.__name__
+    assert f"python -m {residual.__name__} &" in spec["command"][-1]
+    assert spec["command"][-1].endswith("wait $! || kill -TERM $PPID")  # failed run stops agent
     assert all("value" in v for k, v in spec["parameters"].items() if k != "experiment")
     combinations = set()
     schedules = set()

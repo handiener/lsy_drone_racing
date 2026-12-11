@@ -14,7 +14,11 @@ from lsy_drone_racing.control.rl_race import train as training
 
 @pytest.mark.parametrize(
     ("name", "runs", "race_iterations", "anneal_iterations"),
-    [("aggressiveness_small", 14, 1000, 0), ("aggressiveness_large", 60, 3000, 400)],
+    [
+        ("aggressiveness_small", 14, 1000, 0),
+        ("aggressiveness_large", 60, 3000, 400),
+        ("aggressiveness_dynamic", 16, 1800, 0),
+    ],
 )
 def test_aggressiveness_sweep_recipes_are_valid_train_arguments(
     name: str, runs: int, race_iterations: int, anneal_iterations: int
@@ -29,6 +33,7 @@ def test_aggressiveness_sweep_recipes_are_valid_train_arguments(
     assert len({r["name"] for r in recipes}) == len(recipes)
     assert "pixi" not in config["command"]  # worktrees share the main checkout's environment
     assert "XLA_CLIENT_MEM_FRACTION=0.9" in config["command"]  # JAX caps at 75% by default
+    assert config["command"][-1].endswith("wait $! || kill -TERM $PPID")  # failed run stops agent
     fixed = {k: v["value"] for k, v in params.items() if "value" in v}
     transitions = 4096 * 32 * 32  # train.py defaults: batch, minibatches, unroll
     assert fixed["race_steps"] == race_iterations * transitions

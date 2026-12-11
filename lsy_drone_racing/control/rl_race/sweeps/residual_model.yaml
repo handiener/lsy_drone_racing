@@ -8,14 +8,13 @@ metric:
   name: validation/best_score
   goal: minimize
 command:
+  # A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead of the
+  # rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to the
+  # training process, so it never keeps running alone.
   - ${env}
-  - pixi
-  - run
-  - -e
-  - gpu
-  - python
-  - -m
-  - lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.sweep
+  - bash
+  - -c
+  - 'pixi run -e gpu python -m lsy_drone_racing.control.rl_race.env_wrapper.sim_to_real_wrapper.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
 parameters:
   data: {value: single_residual_data}
   device: {value: gpu}

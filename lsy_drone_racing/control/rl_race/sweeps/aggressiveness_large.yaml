@@ -21,11 +21,14 @@ command:
   # checkout and with an activated shared environment in a worktree. JAX caps itself at 75%
   # of the card by default (11.7 GiB on a 16 GB RTX 5080), below the ~12.5 GiB a run reaches
   # there; 0.9 lets every run fit an otherwise empty 16 GB card.
+  # A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead of the
+  # rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to the
+  # training process, so it never keeps running alone.
   - ${env}
   - XLA_CLIENT_MEM_FRACTION=0.9
-  - ${interpreter}
-  - -m
-  - lsy_drone_racing.control.rl_race.sweep
+  - bash
+  - -c
+  - 'python -m lsy_drone_racing.control.rl_race.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
 parameters:
   seed:
     values: [1, 2, 3]

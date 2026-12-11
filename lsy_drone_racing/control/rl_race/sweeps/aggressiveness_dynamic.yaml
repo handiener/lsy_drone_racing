@@ -1,0 +1,92 @@
+# Dynamic-reference sweep: 16 conditions x 1 seed = 16 runs, all with the dynamic reference.
+# Goal: dynamic policies whose paths differ from each other (league pool), with a large
+# a = 0 / a = 1 lap-time spread and high success. In the large sweep (vfiobi9q) the three
+# dynamic runs flew paths only ~10 cm apart (Hermite runs: ~13 cm, Hermite vs dynamic: ~15 cm),
+# and seeds varied paths about as much as recipes, so this sweep varies the recipe once per run.
+# The reference only shapes pretraining (path progress + distance to the path); the race stage
+# is free, so the pretrain knobs (path_lateral, switch_success) target how much of the
+# reference path the final policy keeps.
+# Default sizes: 16,384 envs, batch 4,096 x 32 minibatches, unroll 32, four epochs:
+# 4,194,304 transitions and 128 updates per PPO iteration. 1800 race iterations
+# (230,400 updates), no anneal: in vfiobi9q the mean a = 1 lap was 15.80 s at 1700 iterations
+# and 15.75 s at 3250, and anneal changed nothing. About 2.5 h on an RTX 5090, 4.5 h on a 5080.
+name: aggressiveness_dynamic_16
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 16
+metric:
+  name: final/balanced_score
+  goal: minimize
+command:
+  # Uses the interpreter of the active environment: works with `pixi run` in the main
+  # checkout and with an activated shared environment in a worktree. JAX caps itself at 75%
+  # of the card by default (11.7 GiB on a 16 GB RTX 5080), below the ~12.5 GiB a run reaches
+  # there; 0.9 lets every run fit an otherwise empty 16 GB card.
+  # A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead of the
+  # rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to the
+  # training process, so it never keeps running alone.
+  - ${env}
+  - XLA_CLIENT_MEM_FRACTION=0.9
+  - bash
+  - -c
+  - 'python -m lsy_drone_racing.control.rl_race.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
+parameters:
+  seed:
+    value: 1
+  reference_path:
+    value: dynamic
+  tilt_limit_deg:
+    value: 80
+  yaw_limit_deg:
+    value: 70
+  race_steps:
+    value: 7549747200 # 1800 PPO iterations.
+  final_eval_seeds:
+    value: [410000, 420000, 430000]
+  sweep_trial_count:
+    value: 16
+  experiment:
+    values:
+      # Knob ranges: the a = 0 costs set the spread (Hermite: tilt 45 + motor 0.3 gave 8.4 s).
+      - name: dyn_tilt_45_motor_0.3
+        aggr_tilt_deg: [45.0, 90.0]
+        aggr_motor_penalty: [0.3, 0.0]
+      - name: dyn_tilt_45
+        aggr_tilt_deg: [45.0, 90.0]
+      - name: dyn_tilt_55
+        aggr_tilt_deg: [55.0, 90.0]
+      - name: dyn_motor_0.3
+        aggr_motor_penalty: [0.3, 0.0]
+      - name: dyn_time_floor # time penalty scaled 0.25 -> 1 instead of constant
+        aggr_time_scale: [0.25, 1.0]
+      - name: dyn_progress_flat # pretrain progress cap 8.3 m/s at every level
+        aggr_progress_speed: [8.3, 8.3]
+      # PPO and network (good Hermite recipes in vfiobi9q).
+      - name: dyn_actor_lr_2e-4
+        policy_lr_after_switch: 2.0e-4
+      - name: dyn_net_wide # policy 3x512
+        policy_layers: [512, 512, 512]
+      - name: dyn_gamma_0.99
+        discounting: 0.99
+      - name: dyn_entropy_1e-2 # more exploration in the race stage
+        entropy_cost: 1.0e-2
+      # How much of the reference path the policy keeps.
+      - name: dyn_lateral_0.3 # weaker pull towards the path in pretraining (default 1)
+        pretrain_path_lateral: 0.3
+      - name: dyn_lateral_3 # stronger pull towards the path
+        pretrain_path_lateral: 3.0
+      - name: dyn_switch_0.15 # leave pretraining at 15% success instead of 30%
+        switch_success: 0.15
+      # Combinations with the widest-spread knob range.
+      - name: dyn_tilt_45_motor_0.3_lr_2e-4
+        aggr_tilt_deg: [45.0, 90.0]
+        aggr_motor_penalty: [0.3, 0.0]
+        policy_lr_after_switch: 2.0e-4
+      - name: dyn_tilt_45_motor_0.3_wide
+        aggr_tilt_deg: [45.0, 90.0]
+        aggr_motor_penalty: [0.3, 0.0]
+        policy_layers: [512, 512, 512]
+      - name: dyn_tilt_45_motor_0.3_lateral_0.3
+        aggr_tilt_deg: [45.0, 90.0]
+        aggr_motor_penalty: [0.3, 0.0]
+        pretrain_path_lateral: 0.3

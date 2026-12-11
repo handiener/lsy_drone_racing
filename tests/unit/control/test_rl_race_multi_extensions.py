@@ -545,6 +545,7 @@ def test_shared_recipe_keeps_python_defaults_and_sweeps_in_sync():
         assert (tuple(value) if isinstance(default, tuple) else value) == default, key
     for path in (RL_DIR / "sweeps").glob("*.yaml"):
         config = yaml.safe_load(path.read_text())
+        assert config["command"][-1].endswith("wait $! || kill -TERM $PPID")  # failed run stops agent
         assert config["parameters"]["config_file"]["value"] == str(
             RL_DIR / "configs/full.yaml"
         ).removeprefix(str(RL_DIR.parents[2]) + "/")

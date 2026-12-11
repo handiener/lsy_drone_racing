@@ -8,7 +8,14 @@ program: lsy_drone_racing/control/rl_race_multi/sweep.py
 method: grid
 run_cap: 80
 metric: {name: final/balanced_score, goal: minimize}
-command: ["${env}", pixi, run, -e, gpu, python, -m, lsy_drone_racing.control.rl_race_multi.sweep]
+command:
+  # A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead of the
+  # rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to the
+  # training process, so it never keeps running alone.
+  - ${env}
+  - bash
+  - -c
+  - 'pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
 parameters:
   config_file: {value: lsy_drone_racing/control/rl_race_multi/configs/full.yaml}
   end_stage: {value: race}
