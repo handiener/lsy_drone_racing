@@ -26,6 +26,7 @@ from lsy_drone_racing.control.rl_race_multi.league import League, probabilities
 from lsy_drone_racing.control.rl_race_multi.network import (
     NetworkConfig,
     make_inference_fn,
+    network_from_metadata,
     normalize,
     scale_opponent_inputs,
     zeros,
@@ -761,3 +762,55 @@ def test_warm_resume_retains_global_progress_but_starts_new_rollouts(
     terminal = capsys.readouterr().out
     assert "training/total_loss" not in terminal
     assert "[multi start]" in terminal and "[multi end]" in terminal
+
+
+@pytest.mark.parametrize("mode", ["none", "append", "film", "append_film"])
+def test_knob_modes_layout_metadata_and_memory(mode):
+    config = NetworkConfig((16,), (16,), hidden_size=8, knob=mode, knob_frequencies=1)
+    dim = 57 if mode == "none" else 60
+    metadata = config.metadata()
+    assert config.observation_dim == metadata["observation_dim"] == dim
+    # Knob-free metadata is unchanged, so every existing 57D checkpoint still validates.
+    assert ("knob" in metadata) == (mode != "none")
+    assert network_from_metadata(metadata).metadata() == metadata
+    with pytest.raises(ValueError, match="observation dimension"):
+        network_from_metadata(dict(metadata, observation_dim=dim + 1))
+    net = config.factory()(dim, 4)
+    params = net.policy_network.init(jax.random.PRNGKey(0))["params"]
+    memory_inputs = 57 if mode in ("none", "film") else dim
+    assert params["lstm"]["ii"]["kernel"].shape == (memory_inputs, 8)
+    assert ("film_0" in params) == (mode in ("film", "append_film"))
+    if mode == "none":
+        return
+    # Non-zero FiLM weights, as after training.
+    params = jax.tree_util.tree_map_with_path(
+        lambda path, x: jnp.full_like(x, 0.3) if "film" in str(path) else x, params
+    )
+    stats = running_statistics.init_state(specs.Array((dim,), jnp.float32))
+    obs = jnp.ones((1, dim)) * 0.5
+    turned = obs.at[:, 57:].set(-0.5)
+    carry = zeros((1,), 8)
+    memory, logits = net.policy_network.apply(stats, {"params": params}, obs, carry)
+    memory_turned, logits_turned = net.policy_network.apply(
+        stats, {"params": params}, turned, carry
+    )
+    assert not np.allclose(logits, logits_turned)
+    # FiLM conditions only the head: the knob never enters the LSTM memory.
+    assert np.allclose(memory[1], memory_turned[1]) == (mode == "film")
+
+
+def test_knob_features_follow_the_57d_block_and_are_not_opponent_masked():
+    cfg = ObsConfig(knob_frequencies=1)
+    features = encode(raw(), jnp.zeros((1, 4)), cfg, aggressiveness=jnp.array([0.25]))
+    assert features.shape == (1, cfg.size) == (1, 60)
+    np.testing.assert_allclose(
+        features[0, 57:], [0.25, np.sin(np.pi / 4), np.cos(np.pi / 4)], atol=1e-6
+    )
+    np.testing.assert_array_equal(
+        features[0, :57], encode(raw(), jnp.zeros((1, 4)), ObsConfig())[0]
+    )
+    with pytest.raises(ValueError, match="aggressiveness"):
+        encode(raw(), jnp.zeros((1, 4)), cfg)
+    stats = SimpleNamespace(mean=jnp.zeros(60), std=jnp.ones(60))
+    # Solo: no opponent, so presence (feature 56) is zero; the knob still passes.
+    np.testing.assert_allclose(normalize(features, stats)[0, 57:], features[0, 57:], atol=1e-6)

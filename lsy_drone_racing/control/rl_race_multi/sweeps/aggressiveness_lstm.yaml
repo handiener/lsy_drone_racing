@@ -1,0 +1,138 @@
+# Solo LSTM aggressiveness knob, large sweep: 60 runs, trained to the end (no 70% stop).
+# Questions (MLP lessons: a = 1 is recipe-insensitive, the spread is set by the a = 0 costs,
+# FiLM vs concat made no difference, seeds vary paths as much as recipes, anneal is useless):
+#   1. knob input for an LSTM: append (memory depends on a) / film (head only, knob-free
+#      memory) / append_film;
+#   2. aggr_redraw_prob: redraw a mid-flight so the LSTM learns knob changes on top of its
+#      memory (0.002/step: P(>=1 change in a 15 s lap) = 78%); check with mid-flight switch tests;
+#   3. reference (hermite / dynamic) and knob range (default 70->90 deg, motor 0.2->0;
+#      wide 45->90 deg, motor 0.3->0) for league-pool path diversity and spread;
+#   4. seeds, redraw rate, LSTM size and one-factor PPO/reward variations.
+# Knob defaults otherwise as in rl_race (time 1->1, progress cap 3->8.3 m/s, 2/3 endpoints).
+# Commands stay at 80 deg roll/pitch, 70 deg yaw (full.yaml), as in the MLP sweeps;
+# the knob's tilt rule limits the actual tilt, which can exceed the command.
+# Recipe of the best solo LSTM 8i8g46fq_s1 (still improving at 24,000 race iterations):
+# 8,192 worlds, batch 2,048 x 4 minibatches x unroll 32 = 262,144 transitions and 16 updates
+# per PPO iteration; pretrain <= 4,800 iterations (leaves at 30% success); race 36,000
+# iterations (576,000 updates), no early stop.
+# Measured 2026-12-12 on an empty RTX 5080 (nc-10-2-3, append_film, incl. final evaluation):
+# hidden 256 runs under a 9.6 GiB JAX limit; hidden 512 fails at 9.6 GiB and runs at 12 GiB;
+# with fraction 0.9 (14.4 GiB) both fit a 16 GB card (nvidia-smi shows ~15.2 GiB because the
+# JAX pool grows to its limit). Race iteration ~1.15 s (hidden 256) / ~1.75 s (hidden 512) on
+# the 5080: ~12.5 h / ~18.5 h per run including evaluations; a 5090 is about 2x faster.
+# Final evaluation: 1,024 episodes x 3 seeds per level a = 0 / 0.5 / 1.
+name: aggressiveness_lstm_60
+program: lsy_drone_racing/control/rl_race_multi/sweep.py
+method: grid
+run_cap: 60
+metric:
+  name: final/balanced_score
+  goal: minimize
+command:
+  # Uses the interpreter of the active environment (pixi shell-hook of the main checkout in this
+  # worktree). A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead
+  # of the rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to
+  # the training process, so it never keeps running alone.
+  - ${env}
+  - XLA_CLIENT_MEM_FRACTION=0.9
+  - bash
+  - -c
+  - 'python -m lsy_drone_racing.control.rl_race_multi.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
+parameters:
+  config_file:
+    value: lsy_drone_racing/control/rl_race_multi/configs/full.yaml
+  end_stage:
+    value: race
+  stop_on_success:
+    value: false
+  seed:
+    value: 1
+  reference_path:
+    value: hermite
+  num_envs:
+    value: 8192
+  batch_size:
+    value: 2048
+  pretrain_max_steps:
+    value: 1258291200 # 4,800 PPO iterations
+  race_steps:
+    value: 9437184000 # 36,000 PPO iterations
+  eval_every_steps:
+    value: 104857600 # 400 PPO iterations
+  num_eval_envs:
+    value: 192 # 64 per evaluation level
+  final_eval_episodes:
+    value: 1024
+  final_eval_seeds:
+    value: [410000, 420000, 430000]
+  final_eval_batch_size:
+    value: 512
+  sweep_trial_count:
+    value: 60
+  experiment:
+    values:
+      # Block 1, core (24): mode x redraw {0, 0.002} x reference x knob range, seed 1.
+      - {name: app_r0_h_def, knob: append, aggr_redraw_prob: 0.0, reference_path: hermite}
+      - {name: app_r2_h_def, knob: append, aggr_redraw_prob: 0.002, reference_path: hermite}
+      - {name: film_r0_h_def, knob: film, aggr_redraw_prob: 0.0, reference_path: hermite}
+      - {name: film_r2_h_def, knob: film, aggr_redraw_prob: 0.002, reference_path: hermite}
+      - {name: af_r0_h_def, knob: append_film, aggr_redraw_prob: 0.0, reference_path: hermite}
+      - {name: af_r2_h_def, knob: append_film, aggr_redraw_prob: 0.002, reference_path: hermite}
+      - {name: app_r0_h_wide, knob: append, aggr_redraw_prob: 0.0, reference_path: hermite, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: app_r2_h_wide, knob: append, aggr_redraw_prob: 0.002, reference_path: hermite, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: film_r0_h_wide, knob: film, aggr_redraw_prob: 0.0, reference_path: hermite, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: film_r2_h_wide, knob: film, aggr_redraw_prob: 0.002, reference_path: hermite, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r0_h_wide, knob: append_film, aggr_redraw_prob: 0.0, reference_path: hermite, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r2_h_wide, knob: append_film, aggr_redraw_prob: 0.002, reference_path: hermite, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: app_r0_d_def, knob: append, aggr_redraw_prob: 0.0, reference_path: dynamic}
+      - {name: app_r2_d_def, knob: append, aggr_redraw_prob: 0.002, reference_path: dynamic}
+      - {name: film_r0_d_def, knob: film, aggr_redraw_prob: 0.0, reference_path: dynamic}
+      - {name: film_r2_d_def, knob: film, aggr_redraw_prob: 0.002, reference_path: dynamic}
+      - {name: af_r0_d_def, knob: append_film, aggr_redraw_prob: 0.0, reference_path: dynamic}
+      - {name: af_r2_d_def, knob: append_film, aggr_redraw_prob: 0.002, reference_path: dynamic}
+      - {name: app_r0_d_wide, knob: append, aggr_redraw_prob: 0.0, reference_path: dynamic, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: app_r2_d_wide, knob: append, aggr_redraw_prob: 0.002, reference_path: dynamic, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: film_r0_d_wide, knob: film, aggr_redraw_prob: 0.0, reference_path: dynamic, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: film_r2_d_wide, knob: film, aggr_redraw_prob: 0.002, reference_path: dynamic, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r0_d_wide, knob: append_film, aggr_redraw_prob: 0.0, reference_path: dynamic, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r2_d_wide, knob: append_film, aggr_redraw_prob: 0.002, reference_path: dynamic, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      # Block 2, seed 2 of the Hermite core cells (12): seed noise and path diversity.
+      - {name: app_r0_h_def_s2, knob: append, aggr_redraw_prob: 0.0, seed: 2}
+      - {name: app_r2_h_def_s2, knob: append, aggr_redraw_prob: 0.002, seed: 2}
+      - {name: film_r0_h_def_s2, knob: film, aggr_redraw_prob: 0.0, seed: 2}
+      - {name: film_r2_h_def_s2, knob: film, aggr_redraw_prob: 0.002, seed: 2}
+      - {name: af_r0_h_def_s2, knob: append_film, aggr_redraw_prob: 0.0, seed: 2}
+      - {name: af_r2_h_def_s2, knob: append_film, aggr_redraw_prob: 0.002, seed: 2}
+      - {name: app_r0_h_wide_s2, knob: append, aggr_redraw_prob: 0.0, seed: 2, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: app_r2_h_wide_s2, knob: append, aggr_redraw_prob: 0.002, seed: 2, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: film_r0_h_wide_s2, knob: film, aggr_redraw_prob: 0.0, seed: 2, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: film_r2_h_wide_s2, knob: film, aggr_redraw_prob: 0.002, seed: 2, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r0_h_wide_s2, knob: append_film, aggr_redraw_prob: 0.0, seed: 2, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r2_h_wide_s2, knob: append_film, aggr_redraw_prob: 0.002, seed: 2, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}
+      # Block 3, redraw rate (6): rare (~every 40 s) and frequent (~every 2 s), Hermite default.
+      - {name: app_r05_h_def, knob: append, aggr_redraw_prob: 0.0005}
+      - {name: film_r05_h_def, knob: film, aggr_redraw_prob: 0.0005}
+      - {name: af_r05_h_def, knob: append_film, aggr_redraw_prob: 0.0005}
+      - {name: app_r10_h_def, knob: append, aggr_redraw_prob: 0.01}
+      - {name: film_r10_h_def, knob: film, aggr_redraw_prob: 0.01}
+      - {name: af_r10_h_def, knob: append_film, aggr_redraw_prob: 0.01}
+      # Block 4, LSTM hidden 512 (6; best size in the old scaling sweep, ~1.5x slower).
+      - {name: app_r2_h_def_h512, knob: append, aggr_redraw_prob: 0.002, reference_path: hermite, hidden_size: 512}
+      - {name: film_r2_h_def_h512, knob: film, aggr_redraw_prob: 0.002, reference_path: hermite, hidden_size: 512}
+      - {name: af_r2_h_def_h512, knob: append_film, aggr_redraw_prob: 0.002, reference_path: hermite, hidden_size: 512}
+      - {name: app_r2_d_def_h512, knob: append, aggr_redraw_prob: 0.002, reference_path: dynamic, hidden_size: 512}
+      - {name: film_r2_d_def_h512, knob: film, aggr_redraw_prob: 0.002, reference_path: dynamic, hidden_size: 512}
+      - {name: af_r2_d_def_h512, knob: append_film, aggr_redraw_prob: 0.002, reference_path: dynamic, hidden_size: 512}
+      # Block 5, one factor on af_r2_h_def (12).
+      - {name: af_r2_h_def_gamma_0.995, knob: append_film, aggr_redraw_prob: 0.002, discounting: 0.995}
+      - {name: af_r2_h_def_freq_0, knob: append_film, aggr_redraw_prob: 0.002, knob_frequencies: 0}
+      - {name: af_r2_h_def_tilt_55, knob: append_film, aggr_redraw_prob: 0.002, aggr_tilt_deg: [55.0, 90.0]}
+      - {name: af_r2_h_def_motor_0.3, knob: append_film, aggr_redraw_prob: 0.002, aggr_motor_penalty: [0.3, 0.0]}
+      - {name: af_r2_h_def_entropy_1e-2, knob: append_film, aggr_redraw_prob: 0.002, entropy_cost: 1.0e-2}
+      - {name: af_r2_h_def_entropy_2e-3, knob: append_film, aggr_redraw_prob: 0.002, entropy_cost: 2.0e-3}
+      - {name: af_r2_h_def_actor_lr_2e-4, knob: append_film, aggr_redraw_prob: 0.002, policy_lr_after_switch: 2.0e-4}
+      - {name: af_r2_h_def_lateral_0.3, knob: append_film, aggr_redraw_prob: 0.002, pretrain_path_lateral: 0.3}
+      - {name: af_r2_d_def_lateral_0.3, knob: append_film, aggr_redraw_prob: 0.002, reference_path: dynamic, pretrain_path_lateral: 0.3}
+      - {name: af_r2_d_def_lateral_3, knob: append_film, aggr_redraw_prob: 0.002, reference_path: dynamic, pretrain_path_lateral: 3.0}
+      - {name: af_r2_h_def_switch_0.15, knob: append_film, aggr_redraw_prob: 0.002, switch_success: 0.15}
+      - {name: af_r10_h_wide, knob: append_film, aggr_redraw_prob: 0.01, aggr_tilt_deg: [45.0, 90.0], aggr_motor_penalty: [0.3, 0.0]}

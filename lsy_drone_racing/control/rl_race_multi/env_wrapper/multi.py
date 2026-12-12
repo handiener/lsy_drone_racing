@@ -88,6 +88,8 @@ class MultiRaceEnv(RaceEnv):
         deterministic_opponent: bool = True,
     ):
         """Construct both drones with the same profile distribution and independent samples."""
+        if cfg.aggressiveness is not None:
+            raise ValueError("The aggressiveness knob is solo-only for now")
         if cfg.sim_to_real is None:
             cfg = replace(cfg, sim_to_real=SimToRealConfig("residual"))
         # train() defaults to the residual plant for Multi; preserve explicit

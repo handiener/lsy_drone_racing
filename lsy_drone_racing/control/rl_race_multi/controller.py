@@ -1,4 +1,8 @@
-"""Brax-free recurrent controller with a compiled observation-to-command path at 50 Hz."""
+"""Brax-free recurrent controller with a compiled observation-to-command path at 50 Hz.
+
+Knob policies read ``controller.aggressiveness`` (default 0, most conservative);
+``self.aggressiveness`` may also be changed between control steps.
+"""
 
 import json
 from pathlib import Path
@@ -13,16 +17,16 @@ from lsy_drone_racing.control.controller import Controller
 
 from .env_wrapper.actions import ActionConfig, to_command
 from .env_wrapper.observations import ObsConfig, encode
-from .network import LSTMHead, network_from_metadata, normalize, zeros
+from .network import network_from_metadata, normalize, zeros
 
 
 def load_policy(model_dir: Path) -> tuple:
     config = json.loads((model_dir / "config.json").read_text())
     if config.get("format_version") != 3:
         raise ValueError("Expected recurrent export v3")
-    network_from_metadata(config["network"])
+    dim = network_from_metadata(config["network"]).observation_dim
     arrays = serialization.msgpack_restore((model_dir / "policy.msgpack").read_bytes())
-    if arrays["mean"].shape != (57,) or arrays["std"].shape != (57,):
+    if arrays["mean"].shape != (dim,) or arrays["std"].shape != (dim,):
         raise ValueError("Invalid recurrent normalizer dimensions")
     return config, arrays
 
@@ -52,15 +56,16 @@ class RaceController(Controller):
             raise ValueError("Controller frequency must be an integer multiple of trained 50 Hz")
         self.period = frequency // bundle["freq"]
         architecture = network_from_metadata(bundle["network"])
-        model = LSTMHead(
-            architecture.hidden_size, architecture.policy_layers, 8, architecture.activation
-        )
+        model = architecture.module(architecture.policy_layers, 8)
         stats = SimpleNamespace(mean=jnp.asarray(arrays["mean"]), std=jnp.asarray(arrays["std"]))
         actor = jax.tree.map(jnp.asarray, arrays["actor"])
         self.obs_cfg = ObsConfig(**bundle["obs"])
         action_cfg = ActionConfig(**bundle["action"])
+        self.aggressiveness = float(entry.get("aggressiveness", 0.0))
+        if not 0 <= self.aggressiveness <= 1:
+            raise ValueError("controller.aggressiveness must lie in [0, 1]")
 
-        def predict(observation, previous, carry):
+        def predict(observation, previous, carry, a):
             if self.multi:
                 ego = {k: jnp.asarray(v)[self.rank][None] for k, v in observation.items()}
             else:
@@ -70,7 +75,7 @@ class RaceController(Controller):
                 opponent = {k: jnp.asarray(v)[1 - self.rank][None] for k, v in observation.items()}
                 # Official environments warp disabled drones below ground.
                 presence = (jnp.asarray(observation["pos"])[1 - self.rank, 2] >= 0)[None]
-            features = encode(ego, previous, self.obs_cfg, opponent, presence)
+            features = encode(ego, previous, self.obs_cfg, opponent, presence, a[None])
             carry, logits = model.apply(actor, normalize(features, stats), carry)
             action = jnp.tanh(logits[..., :4])
             return carry, action, to_command(action, action_cfg)[0]
@@ -78,11 +83,14 @@ class RaceController(Controller):
         self._predict = jax.jit(predict)
         self.hidden_size = architecture.hidden_size
         self.episode_reset()
-        self._predict(obs, self._previous, self._carry)[2].block_until_ready()
+        knob = jnp.float32(self.aggressiveness)
+        self._predict(obs, self._previous, self._carry, knob)[2].block_until_ready()
 
     def compute_control(self, obs: dict, info: dict | None = None) -> np.ndarray:
         if self._calls % self.period == 0:
-            self._carry, self._previous, command = self._predict(obs, self._previous, self._carry)
+            self._carry, self._previous, command = self._predict(
+                obs, self._previous, self._carry, jnp.float32(self.aggressiveness)
+            )
             self._command = np.asarray(command, np.float32)
         self._calls += 1
         return self._command.copy()

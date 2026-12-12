@@ -54,7 +54,16 @@ def run_trial() -> None:
         unknown = set(args) - set(inspect.signature(train).parameters)
         if unknown:
             raise ValueError(f"Unknown train parameters: {sorted(unknown)}")
-        for name in ("policy_layers", "value_layers", "final_eval_seeds"):
+        for name in (
+            "policy_layers",
+            "value_layers",
+            "final_eval_seeds",
+            "aggr_tilt_deg",
+            "aggr_motor_penalty",
+            "aggr_time_scale",
+            "aggr_progress_speed",
+            "aggr_eval_levels",
+        ):
             if name in args:
                 args[name] = tuple(args[name])
         sweep_id = getattr(run, "sweep_id", None) or "standalone"

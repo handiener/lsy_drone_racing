@@ -11,31 +11,31 @@ PRESETS = ("none", "residual", "legacy_v4", "legacy_v7")
 
 
 def environment_options(profile: Any, env: Any) -> dict:
-    """Use the fitted nominal plant while retaining track and initial-state sampling."""
-    randomizations = env.get("randomizations")
+    """Residual: fitted nominal plant. Every preset: the shared Multi start square."""
+    randomizations = dict(env.get("randomizations") or {})
     disturbances = env.get("disturbances")
     if profile.preset == "residual":
         disturbances = None
         randomizations = {
             key: value
-            for key, value in (randomizations or {}).items()
+            for key, value in randomizations.items()
             if key not in ("drone_mass", "drone_inertia")
         }
-        if profile.start_xy_half_width_m is not None:
-            position = randomizations.get("drone_pos", {})
-            if position.get("fn", "uniform") != "uniform":
-                raise ValueError("Residual start coverage requires uniform drone_pos sampling")
-            kwargs = dict(position.get("kwargs", {}))
-            low = list(kwargs.get("minval", (0.0, 0.0, 0.0)))
-            high = list(kwargs.get("maxval", (0.0, 0.0, 0.02)))
-            # Share the Multi start square without changing the official TOML or
-            # its height/attitude distribution. Copy containers so raw training
-            # and later environment instances do not inherit this override.
-            low[:2] = [-profile.start_xy_half_width_m] * 2
-            high[:2] = [profile.start_xy_half_width_m] * 2
-            randomizations["drone_pos"] = dict(
-                fn="uniform", kwargs={**kwargs, "minval": low, "maxval": high}
-            )
+    if profile.start_xy_half_width_m is not None:
+        position = randomizations.get("drone_pos", {})
+        if position.get("fn", "uniform") != "uniform":
+            raise ValueError("Start-square coverage requires uniform drone_pos sampling")
+        kwargs = dict(position.get("kwargs", {}))
+        low = list(kwargs.get("minval", (0.0, 0.0, 0.0)))
+        high = list(kwargs.get("maxval", (0.0, 0.0, 0.02)))
+        # Share the Multi start square without changing the official TOML or
+        # its height/attitude distribution. Copy containers so raw training
+        # and later environment instances do not inherit this override.
+        low[:2] = [-profile.start_xy_half_width_m] * 2
+        high[:2] = [profile.start_xy_half_width_m] * 2
+        randomizations["drone_pos"] = dict(
+            fn="uniform", kwargs={**kwargs, "minval": low, "maxval": high}
+        )
     return dict(disturbances=disturbances, randomizations=randomizations)
 
 

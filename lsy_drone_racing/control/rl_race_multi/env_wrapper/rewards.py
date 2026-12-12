@@ -84,6 +84,8 @@ def compute(
     lap_seconds: Array | None = None,
     *,
     motor_penalty: Array | None = None,
+    time_scale: Array | float = 1.0,
+    progress_cap: Array | None = None,
 ) -> tuple[Array, dict[str, Array]]:
     """Total reward and its components, each (n,).
 
@@ -95,14 +97,18 @@ def compute(
             crash steps.
         lap_seconds: (n,) episode time in seconds, used on the finishing step for the lap bonus;
             ``None`` means no bonus.
-        motor_penalty: Already weighted cost from the residual PPO wrapper, or zero.
+        motor_penalty: Already weighted cost (residual wrapper or knob), or zero.
+        time_scale: (n,) knob factor of the time cost.
+        progress_cap: (n,) knob cap of the per-step progress in metres, or no cap.
     """
+    if progress_cap is not None:
+        progress = jnp.minimum(progress, progress_cap)
     if lap_seconds is None:
         lap_seconds = jnp.full(event["gates"].shape, cfg.lap_ref, dtype=jnp.float32)
     components = {
         "gate": cfg.gate * event["gates"].astype(jnp.float32),
         "lap": cfg.lap * event["finished"].astype(jnp.float32),
-        "time": jnp.full(event["gates"].shape, -cfg.time, dtype=jnp.float32),
+        "time": -cfg.time * jnp.broadcast_to(time_scale, event["gates"].shape).astype(jnp.float32),
         "ang_vel": -cfg.ang_vel * jnp.linalg.norm(ang_vel, axis=-1),
         "crash": -cfg.crash * event["crashed"].astype(jnp.float32),
         "progress": cfg.progress * jnp.where(event["crashed"], 0.0, progress),

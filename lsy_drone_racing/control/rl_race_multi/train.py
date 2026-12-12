@@ -1,4 +1,11 @@
-"""Solo dense -> solo sparse -> frozen-opponent league, using the vendored Brax PPO."""
+"""Solo dense -> solo sparse -> frozen-opponent league, using the vendored Brax PPO.
+
+``knob`` other than ``none`` trains a solo aggressiveness-knob LSTM (pretrain/race only, no
+sim-to-real wrapper yet): every episode draws a in [0, 1], appended to the observation, which
+sets the tilt limit, motor penalty, time cost and pretrain progress cap (``aggr_*`` arguments,
+see env_wrapper/aggressiveness.py). ``knob`` picks how the network reads it (network.py).
+Evaluation runs the fixed levels ``aggr_eval_levels``.
+"""
 
 import inspect
 import json
@@ -18,6 +25,7 @@ from . import brax_ppo_train as ppo
 from . import checkpoint
 from .env_wrapper import rewards
 from .env_wrapper.actions import ActionConfig
+from .env_wrapper.aggressiveness import AggressivenessConfig
 from .env_wrapper.env import DEFAULT_CONFIG as SOLO_DEFAULT_CONFIG
 from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.multi import DEFAULT_CONFIG as MULTI_DEFAULT_CONFIG
@@ -37,16 +45,35 @@ class _SwitchReward(Exception):
     """Stop at a successfully evaluated stage boundary, preserving latest actor weights."""
 
 
-def eval_summary(metrics: dict) -> dict:
-    """Convert summed official-start episode metrics to success rate and successful lap time."""
-    count = float(metrics.get("eval/episode_official_done", 0))
-    success = float(metrics.get("eval/episode_success", 0))
-    return {
-        "eval/success_rate": success / count if count else 0.0,
-        "eval/lap_time": float(metrics.get("eval/episode_lap_time", 0)) / success
-        if success
-        else 0.0,
+def eval_summary(metrics: dict, levels: tuple[float, ...] = ()) -> dict:
+    """Convert summed official-start episode metrics to success rate and successful lap time.
+
+    Knob runs add the same per aggressiveness level, plus crash/tilt-failure rates and speed.
+    """
+
+    def get(name: str) -> float:
+        return float(metrics.get(f"eval/episode_{name}", 0))
+
+    def ratio(a: float, b: float) -> float:
+        return a / b if b else 0.0
+
+    summary = {
+        "eval/success_rate": ratio(get("success"), get("official_done")),
+        "eval/lap_time": ratio(get("lap_time"), get("success")),
     }
+    for j, level in enumerate(levels):
+        done, steps = get(f"a{j}_official_done"), get(f"a{j}_steps")
+        summary.update(
+            {
+                f"eval/a{level:g}/success_rate": ratio(get(f"a{j}_success"), done),
+                f"eval/a{level:g}/lap_time": ratio(get(f"a{j}_lap_time"), get(f"a{j}_success")),
+                f"eval/a{level:g}/crash_rate": ratio(get(f"a{j}_crashed"), done),
+                f"eval/a{level:g}/tilt_failure_rate": ratio(get(f"a{j}_tilt_failure"), done),
+                f"eval/a{level:g}/mean_speed": ratio(get(f"a{j}_speed_sum"), steps),
+                f"eval/a{level:g}/motor_peak": ratio(get(f"a{j}_motor_peak_fraction_sum"), steps),
+            }
+        )
+    return summary
 
 
 def _finetune_options(source: str, overrides: dict) -> dict:
@@ -64,6 +91,8 @@ def _finetune_options(source: str, overrides: dict) -> dict:
     options = {k: v.default for k, v in allowed.items()}
     options.update({k: v for k, v in saved.items() if k in allowed})
     env, net = model["env"], model["network"]
+    if "knob" in net:
+        raise ValueError("Knob checkpoints cannot be sim-to-real fine-tuned yet")
     # These are the actual trained contracts, not possibly stale launch defaults.
     options.update(
         {
@@ -271,6 +300,16 @@ def _train(
     policy_layers: tuple[int, ...] = (512, 512),
     value_layers: tuple[int, ...] = (512, 512),
     activation: str = "leaky_relu",
+    # Aggressiveness knob (solo only): network input mode and (a=0, a=1) value pairs.
+    knob: str = "none",
+    knob_frequencies: int = 3,
+    aggr_tilt_deg: tuple[float, float] = (70.0, 90.0),
+    aggr_motor_penalty: tuple[float, float] = (0.2, 0.0),
+    aggr_time_scale: tuple[float, float] = (1.0, 1.0),
+    aggr_progress_speed: tuple[float, float] = (3.0, 8.3),
+    aggr_endpoint_prob: float = 2 / 3,
+    aggr_redraw_prob: float = 0.0,
+    aggr_eval_levels: tuple[float, ...] = (0.0, 0.5, 1.0),
     warmup_iterations: int = 0,
     lr_decay_to: float = 1.0,
     checkpoint_every_iterations: int | None = None,
@@ -445,10 +484,32 @@ def _train(
             "Competition coefficients must be nonnegative; proximity distance positive"
         )
     network = NetworkConfig(
-        tuple(policy_layers), tuple(value_layers), activation, noise_scale, hidden_size
+        tuple(policy_layers),
+        tuple(value_layers),
+        activation,
+        noise_scale,
+        hidden_size,
+        knob,
+        knob_frequencies,
     )
+    knob_cfg = eval_knob_cfg = None
+    if knob != "none":
+        if end_stage == "multi" or sim_to_real != "none":
+            raise ValueError("Knob policies are solo-only (end_stage race, sim_to_real none)")
+        knob_cfg = AggressivenessConfig(
+            tilt_deg=tuple(aggr_tilt_deg),
+            motor_penalty=tuple(aggr_motor_penalty),
+            time_scale=tuple(aggr_time_scale),
+            progress_speed=tuple(aggr_progress_speed),
+            endpoint_prob=aggr_endpoint_prob,
+            redraw_prob=aggr_redraw_prob,
+        )
+        eval_knob_cfg = replace(
+            knob_cfg, redraw_prob=0.0, eval_levels=tuple(float(v) for v in aggr_eval_levels)
+        )
+    levels = eval_knob_cfg.eval_levels if eval_knob_cfg else ()
     factory = network.factory()
-    nets = factory(57, 4)
+    nets = factory(network.observation_dim, 4)
     run_name = run_name or datetime.now().strftime("recurrent_%Y%m%d_%H%M%S")
     root = Path(output_root).expanduser().resolve() if output_root else RL_DIR / "outputs"
     run = root / run_name
@@ -540,7 +601,7 @@ def _train(
                     thrust_min_fraction,
                     thrust_max_fraction,
                 ),
-                obs=ObsConfig(n_gates),
+                obs=ObsConfig(n_gates, knob_frequencies=knob_frequencies if knob_cfg else None),
                 reward=reward,
                 start=StartConfig(official_prob=1.0 if stage == "multi" else official_start_prob),
                 sim_to_real=SimToRealConfig(
@@ -579,9 +640,11 @@ def _train(
                 ),
                 multi_reward=competition if stage == "multi" else None,
                 multi_downwash=stage == "multi" and multi_downwash,
+                aggressiveness=knob_cfg,
             )
             eval_cfg = replace(
                 cfg,
+                aggressiveness=eval_knob_cfg,
                 start=StartConfig(official_prob=1.0),
                 sim_to_real=cfg.sim_to_real.for_evaluation(
                     nominal_prob=0.0 if stage == "multi" else None
@@ -735,7 +798,7 @@ def _train(
                             else cfg.sim_to_real.nominal_prob
                         )
                     if "eval/episode_success" in values:
-                        values.update(eval_summary(values))
+                        values.update(eval_summary(values, levels))
                         latest["evaluation"] = dict(values)
                     opt_step = (step // transitions) * updates
                     values.update(
@@ -778,7 +841,13 @@ def _train(
                             f"success {values['eval/success_rate']:.1%} | "
                             f"gates {values.get('eval/episode_gates', 0):.2f} | "
                             f"crash {values.get('eval/episode_crashed', 0):.1%} | "
-                            f"lap {lap_text} | {(time.time() - started) / 60:.1f} min",
+                            f"lap {lap_text} | {(time.time() - started) / 60:.1f} min"
+                            + "".join(
+                                f" | a{v:g}: {values[f'eval/a{v:g}/success_rate']:.0%} "
+                                f"{values[f'eval/a{v:g}/lap_time']:.2f}s "
+                                f"{values[f'eval/a{v:g}/mean_speed']:.2f}m/s"
+                                for v in levels
+                            ),
                             flush=True,
                         )
                     threshold = switch_success if dense else sparse_switch_success
@@ -902,6 +971,7 @@ def _train(
                 device=device,
                 opponents=final_eval_opponents,
                 sim_to_real_nominal_prob=0.0 if stage_log[-1]["stage"] == "multi" else None,
+                levels=levels,
             )
             if stage_log[-1]["stage"] == "race" and sim_to_real != "none":
                 for name, profile, probability in [
@@ -920,10 +990,16 @@ def _train(
                         sim_to_real_nominal_prob=probability,
                     )
             if wandb_run is not None:
-                wandb_run.log(
-                    {f"final/{k}": v for k, v in report.items() if isinstance(v, (float, int))},
-                    step=offset,
-                )
+                values = {f"final/{k}": v for k, v in report.items() if isinstance(v, (float, int))}
+                for level, entry in report.get("per_level", {}).items():
+                    values.update(
+                        {
+                            f"final/a{float(level):g}/{k}": v
+                            for k, v in entry.items()
+                            if isinstance(v, (float, int))
+                        }
+                    )
+                wandb_run.log(values, step=offset)
                 wandb_run.summary.update(
                     dict(
                         stage_complete=stage_log[-1]["stage"] == end_stage,

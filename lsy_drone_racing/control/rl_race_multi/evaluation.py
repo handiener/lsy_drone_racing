@@ -1,4 +1,8 @@
-"""Reproducible recurrent evaluation; official full-race rules are the multi default."""
+"""Reproducible recurrent evaluation; official full-race rules are the multi default.
+
+Knob policies are evaluated separately at every level in ``levels`` with the same seeds; the
+top-level numbers then belong to the most aggressive level and ``per_level`` holds all levels.
+"""
 
 import hashlib
 import json
@@ -12,6 +16,7 @@ import numpy as np
 
 from . import checkpoint
 from .env_wrapper.actions import ActionConfig
+from .env_wrapper.aggressiveness import AggressivenessConfig
 from .env_wrapper.env import EnvConfig, RaceEnv
 from .env_wrapper.multi import MultiRaceEnv
 from .env_wrapper.observations import ObsConfig
@@ -50,6 +55,14 @@ def config_from_record(record: dict) -> EnvConfig:
         if record.get("multi_reward")
         else None,
         multi_downwash=record.get("multi_downwash", True),
+        aggressiveness=AggressivenessConfig(
+            **{
+                k: tuple(v) if isinstance(v, list) else v
+                for k, v in record["aggressiveness"].items()
+            }
+        )
+        if record.get("aggressiveness")
+        else None,
     )
 
 
@@ -68,6 +81,7 @@ def evaluate(
     opponents: str = "all",
     multi_downwash: bool | None = None,
     track_config: str | None = None,
+    levels: tuple[float, ...] = (0.0, 0.5, 1.0),
 ) -> dict:
     """Evaluate a selected checkpoint with its saved profile or an explicit override."""
     if min(episodes, batch_size) < 1 or not seeds:
@@ -89,7 +103,8 @@ def evaluate(
         sim_to_real=saved_profile.for_evaluation(sim_to_real, sim_to_real_nominal_prob),
         multi_downwash=cfg.multi_downwash if multi_downwash is None else multi_downwash,
     )
-    nets = network_from_metadata(model["network"]).factory()(57, 4)
+    architecture = network_from_metadata(model["network"])
+    nets = architecture.factory()(architecture.observation_dim, 4)
     params = jax.tree.map(jnp.asarray, checkpoint.inference_params(model))
     policy = make_inference_fn(nets)(params, deterministic=True)
     local_track = run / ("multi_track.toml" if stage == "multi" else "solo_track.toml")
@@ -121,51 +136,82 @@ def evaluate(
         if pool
         else [None]
     )
-    env = (
-        MultiRaceEnv(count, cfg, pool, nets, track_path, device, 1, True, full_race=official)
-        if pool
-        else RaceEnv(count, cfg, track_path, device, 1)
-    )
-    try:
-        # The scalar opponent index varies at runtime; geometry, banks and executable are reused.
-        batch = jax.jit(
-            lambda key, opponent: episode_batch(
-                env, policy, params, key, count, cfg.max_episode_steps, fixed_opponent=opponent
+    knob_cfg = cfg.aggressiveness
+    if knob_cfg is not None and (not levels or any(not 0 <= v <= 1 for v in levels)):
+        raise ValueError("levels must be nonempty values in [0, 1]")
+    level_list = [None] if knob_cfg is None else [float(v) for v in levels]
+    for level in level_list:
+        level_cfg = (
+            cfg
+            if level is None
+            else replace(
+                cfg, aggressiveness=replace(knob_cfg, eval_levels=(level,), redraw_prob=0.0)
             )
         )
-        for opponent in opponent_indices:
-            for seed in seeds:
-                for offset in range(0, episodes, count):
-                    key = jax.random.fold_in(jax.random.PRNGKey(int(seed)), offset // count)
-                    index = jnp.asarray(opponent, jnp.int32) if pool else None
-                    result = jax.device_get(batch(key, index))
-                    for i in range(min(count, episodes - offset)):
-                        if not result["seen"][i]:
-                            raise RuntimeError("Episode failed to reach a terminal/time limit")
-                        rows.append(
-                            dict(
-                                seed=int(seed),
-                                episode=offset + i,
-                                opponent=opponent,
-                                opponent_fixed=bool(
-                                    pool.entries[opponent].get("fixed", opponent == 0)
+        env = (
+            MultiRaceEnv(count, cfg, pool, nets, track_path, device, 1, True, full_race=official)
+            if pool
+            else RaceEnv(count, level_cfg, track_path, device, 1)
+        )
+        try:
+            # The scalar opponent index varies at runtime; geometry, banks and executable
+            # are reused.
+            batch = jax.jit(
+                lambda key, opponent: episode_batch(
+                    env, policy, params, key, count, cfg.max_episode_steps, fixed_opponent=opponent
+                )
+            )
+            for opponent in opponent_indices:
+                for seed in seeds:
+                    for offset in range(0, episodes, count):
+                        key = jax.random.fold_in(jax.random.PRNGKey(int(seed)), offset // count)
+                        index = jnp.asarray(opponent, jnp.int32) if pool else None
+                        result = jax.device_get(batch(key, index))
+                        for i in range(min(count, episodes - offset)):
+                            if not result["seen"][i]:
+                                raise RuntimeError("Episode failed to reach a terminal/time limit")
+                            rows.append(
+                                dict(
+                                    level=level,
+                                    seed=int(seed),
+                                    episode=offset + i,
+                                    opponent=opponent,
+                                    opponent_fixed=bool(
+                                        pool.entries[opponent].get("fixed", opponent == 0)
+                                    )
+                                    if pool
+                                    else True,
+                                    opponent_solo=bool(pool.entries[opponent]["solo"])
+                                    if pool
+                                    else True,
+                                    **{
+                                        k: float(v[i])
+                                        for k, v in result.items()
+                                        if k not in {"seen", "opponent_solo"}
+                                    },
                                 )
-                                if pool
-                                else True,
-                                opponent_solo=bool(pool.entries[opponent]["solo"])
-                                if pool
-                                else True,
-                                **{
-                                    k: float(v[i])
-                                    for k, v in result.items()
-                                    if k not in {"seen", "opponent_solo"}
-                                },
                             )
-                        )
-    finally:
-        env.close()
-    rate = float(np.mean([r["success"] for r in rows]))
-    times = [r["lap_time"] for r in rows if r["success"] > 0]
+        finally:
+            env.close()
+    per_level = {}
+    if knob_cfg is not None:
+        for level in level_list:
+            group = [r for r in rows if r["level"] == level]
+            times = [r["lap_time"] for r in group if r["success"] > 0]
+            per_level[str(level)] = dict(
+                success_rate=float(np.mean([r["success"] for r in group])),
+                mean_success_time=float(np.mean(times)) if times else None,
+                crash_rate=float(np.mean([r["crashed"] for r in group])),
+                tilt_failure_rate=float(np.mean([r["tilt_failure"] for r in group])),
+                mean_speed=float(
+                    sum(r["a0_speed_sum"] for r in group) / sum(r["a0_steps"] for r in group)
+                ),
+            )
+        rows_top = [r for r in rows if r["level"] == max(level_list)]
+    else:
+        rows_top = rows
+    rate = float(np.mean([r["success"] for r in rows_top]))
+    times = [r["lap_time"] for r in rows_top if r["success"] > 0]
     report = dict(
         stage=stage,
         report_name=report_name,
@@ -181,13 +227,15 @@ def evaluate(
         success_rate=rate,
         completion_rate=rate,
         mean_success_time=float(np.mean(times)) if times else None,
-        mean_gates=float(np.mean([r["gates"] for r in rows])),
-        crash_rate=float(np.mean([r["crashed"] for r in rows])),
+        mean_gates=float(np.mean([r["gates"] for r in rows_top])),
+        crash_rate=float(np.mean([r["crashed"] for r in rows_top])),
         checkpoint=str(path),
         checkpoint_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
         sim_to_real=asdict(cfg.sim_to_real),
         opponent_selection=opponents,
     )
+    if per_level:
+        report.update(levels=level_list, per_level=per_level)
     report["leaderboard_score"] = ranking_score(rate, report["mean_success_time"])
     report["balanced_score"] = ranking_score(rate, report["mean_success_time"], 0.8)
     if pool:

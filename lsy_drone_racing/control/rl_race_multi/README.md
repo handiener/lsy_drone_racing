@@ -119,6 +119,44 @@ Multi training and evaluation enable [Crazyflow downwash](https://learnsyslab.gi
 with first-principles dynamics. Pass `--multi_downwash=False` for an evaluation
 of the same checkpoint without aerodynamic interaction between drones.
 
+## Aggressiveness knob (solo)
+
+The `rl_race` knob also exists for the solo LSTM stages (pretrain/race, opponent input zero,
+`sim_to_real=none`; Multi, league and residual fine-tuning do not accept knob policies yet).
+Each episode draws `a` in [0, 1]; a = 0 is the most conservative, a = 1 the fastest.
+`a` sets the tilt limit (crash beyond it, checked at 500 Hz), the motor penalty, the time
+cost and the pretrain progress cap, all linear in `a` (`--aggr_*`, defaults as in `rl_race`:
+tilt 70→90°, motor 0.2→0, time 1→1, progress cap 3→8.3 m/s). The knob is appended after the
+57 league features as `[a, sin(2^k πa), cos(2^k πa)]`, k < `--knob_frequencies` (64D for 3).
+
+`--knob` selects how the LSTM reads it (actor and critic alike):
+
+| `--knob` | LSTM input | Head after the LSTM |
+| --- | --- | --- |
+| `none` (default) | 57D, no knob | plain (league-compatible policy) |
+| `append` | 57D + knob: the memory depends on `a` | plain |
+| `film` | 57D only: the memory is knob-free | FiLM `h·(1+γ)+β` from the knob |
+| `append_film` | 57D + knob | FiLM (the `rl_race` MLP default) |
+
+FiLM layers start at zero and never act on the LSTM cell or carry. By default `a` stays fixed
+for an episode; `--aggr_redraw_prob=p` redraws it with probability `p` per step (the tilt limit
+follows at once), so the LSTM also trains on knob changes mid-flight. Evaluation runs the
+fixed levels `--aggr_eval_levels` (default 0, 0.5, 1): W&B `eval/a{level}/...` during
+training and `per_level` in `final_evaluation.json`, whose top-level numbers belong to the
+most aggressive level. The exported controller reads `aggressiveness` from its
+`[controller]` entry (default 0); `controller.aggressiveness` may change between steps.
+
+```bash
+"${train[@]}" --num_envs=2048 --end_stage=race --knob=film --run_name=knob_film_s1
+```
+
+`sweeps/aggressiveness_lstm.yaml` (60 runs) compares the three modes, mid-flight redraws,
+references and knob ranges, with seeds and one-factor variations. It uses the recipe of the
+best solo LSTM `8i8g46fq_s1` (8,192 worlds, 262,144 transitions per iteration) with 36,000
+race iterations: ~12.5 h per run on an RTX 5080 (~18.5 h with hidden 512), about half on a
+5090; both sizes fit a 16 GB card with `XLA_CLIENT_MEM_FRACTION=0.9`. Knob policies need
+`--end_stage=race --stop_on_success=False`, otherwise the race stage stops at 70% success.
+
 ## Multi rewards
 
 Select `--multi_reward=competitive_sparse` or `--multi_reward=safe_progress`.
@@ -404,6 +442,7 @@ SCIPY_ARRAY_API=1 JAX_PLATFORMS=cpu MUJOCO_GL=egl pixi run -e gpu-tests pytest -
   tests/unit/control/test_rl_race_multi_performance.py \
   tests/unit/control/test_rl_race_multi_rewards.py \
   tests/integration/test_rl_race_multi.py \
+  tests/integration/test_rl_race_multi_aggressiveness.py \
   tests/integration/test_rl_race_multi_extensions.py \
   tests/integration/test_rl_race_multi_sim_to_real.py
 ```

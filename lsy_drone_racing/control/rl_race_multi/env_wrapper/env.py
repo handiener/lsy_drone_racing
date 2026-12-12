@@ -7,11 +7,17 @@ starts for a share of the done worlds) and maintains the fields Brax expects in 
 
 Episode ends: crash/out of bounds (terminated), lap finished (on the step the last gate is
 passed) or the time limit (truncation, bootstrapped by Brax's truncation masking).
+
+With ``aggressiveness`` set (solo stages, ``sim_to_real`` none only), every episode draws a knob
+``a`` (``aggressiveness.py``). It is appended to the observation and sets the episode's tilt
+limit (checked at 500 Hz; a failure terminates and voids that step's gate), motor penalty, time
+cost and progress cap. With ``eval_levels``, world i uses level i mod len and the metrics
+``a{j}_*`` separate the levels.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +27,7 @@ import numpy as np
 from brax.envs.base import Env, State
 from jax import Array
 
-from lsy_drone_racing.control.rl_race_multi.env_wrapper import path, rewards
+from lsy_drone_racing.control.rl_race_multi.env_wrapper import aggressiveness, path, rewards
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.actions import (
     ACTION_SIZE,
     ActionConfig,
@@ -35,7 +41,7 @@ from lsy_drone_racing.control.rl_race_multi.env_wrapper.observations import (
 from lsy_drone_racing.control.rl_race_multi.env_wrapper.starts import StartConfig, build_path_start
 
 from ..network import zeros as recurrent_zeros
-from .sim_to_real_wrapper import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper import SimToReal, SimToRealConfig, rules
 from .sim_to_real_wrapper.config import environment_options
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config" / "level2_LSTM_solo.toml"
@@ -55,6 +61,17 @@ METRICS = (
     "motor_peak_fraction_sum",
     *(f"r_{name}" for name in rewards.COMPONENTS),
 )
+# Knob policies add aggressiveness_sum and, per evaluation level j, a{j}_{name}.
+LEVEL_METRICS = (
+    "official_done",
+    "success",
+    "lap_time",
+    "crashed",
+    "tilt_failure",
+    "motor_peak_fraction_sum",
+    "speed_sum",
+    "steps",
+)
 
 
 @dataclass(frozen=True)
@@ -71,6 +88,13 @@ class EnvConfig:
     sim_to_real: SimToRealConfig | None = None  # Solo: none; Multi: learned residual.
     multi_reward: rewards.MultiRewardConfig | None = None  # None replays legacy Multi rewards.
     multi_downwash: bool = False
+    # None: no knob, the 57D league-compatible policy.
+    aggressiveness: aggressiveness.AggressivenessConfig | None = None
+
+    def __post_init__(self) -> None:
+        """The knob config and the knob observation layout come together."""
+        if (self.aggressiveness is None) != (self.obs.knob_frequencies is None):
+            raise ValueError("aggressiveness and obs.knob_frequencies must be set together")
 
 
 def load_track(config_path: str | Path, drones: int) -> Any:
@@ -126,6 +150,21 @@ class RaceEnv(Env):
         )
         # Resets are done here (with path starts), not by the core.
         core.settings = core.settings.replace(autoreset=False)
+        knob = self.cfg.aggressiveness
+        if knob is not None:
+            if profile.preset != "none":
+                raise ValueError("The aggressiveness knob supports sim_to_real=none only")
+            # Knob tilt rule and motor cost; no 10 cm floor or takeoff rule in pure simulation.
+            self._rule_cfg = replace(
+                profile,
+                min_height_m=0.0,
+                max_tilt_deg=max(knob.tilt_deg),
+                motor_free_fraction=knob.motor_free_fraction,
+            )
+            core.sim.data = core.data.sim_data
+            rules.install(core.sim, self._rule_cfg)
+            core.data = core.data.replace(sim_data=core.sim.data)
+            core._reset = core.build_reset_fn()
         core._step = core.build_step_fn()
         self._core = core
         self._s2r = SimToReal(core, profile) if profile.preset != "none" else None
@@ -145,6 +184,13 @@ class RaceEnv(Env):
             polyline_fn=self._reference_polyline,
         )
         self.n_seq = int(core.data.gate_sequence.shape[0])
+        levels = knob.eval_levels if knob is not None else ()
+        self.metric_names = METRICS
+        if knob is not None:
+            self.metric_names += ("aggressiveness_sum",) + tuple(
+                f"a{j}_{name}" for j in range(len(levels)) for name in LEVEL_METRICS
+            )
+        self._level = jnp.arange(self.n_envs) % max(len(levels), 1)
 
     # Brax Env interface -------------------------------------------------------------------------
 
@@ -187,14 +233,19 @@ class RaceEnv(Env):
             data = self._s2r.apply(data, perturb)
             raw = self._s2r.observe(raw, perturb)
         raw = squeeze_drone_axis(raw)
+        a = None
+        if self.cfg.aggressiveness is not None:
+            key, knob_key = jax.random.split(key)
+            a = aggressiveness.sample(self.cfg.aggressiveness, knob_key, self.n_envs)
+            data = self._reset_rules(data, everyone, a)
         zeros = jnp.zeros(self.n_envs, jnp.float32)
-        metrics = {name: zeros for name in METRICS}
+        metrics = {name: zeros for name in self.metric_names}
         info = {
             "recurrent": (
                 recurrent_zeros((self.n_envs,), self.cfg.hidden_size),
                 recurrent_zeros((self.n_envs,), self.cfg.hidden_size),
             ),
-            "terminal_obs": encode(raw, previous_action, self.cfg.obs),
+            "terminal_obs": encode(raw, previous_action, self.cfg.obs, aggressiveness=a),
             "rng": key,
             "previous_action": previous_action,
             "official": official.astype(jnp.float32),
@@ -205,9 +256,11 @@ class RaceEnv(Env):
         }
         if perturb is not None:
             info["sim_to_real"] = perturb
+        if a is not None:
+            info["aggressiveness"] = a
         return State(
             pipeline_state=data,
-            obs=encode(raw, previous_action, self.cfg.obs),
+            obs=encode(raw, previous_action, self.cfg.obs, aggressiveness=a),
             reward=zeros,
             done=zeros,
             metrics=metrics,
@@ -250,6 +303,23 @@ class RaceEnv(Env):
             rule_metrics = {
                 name: value[:, 0] for name, value in self._s2r.rule_metrics(data).items()
             }
+        a = state.info.get("aggressiveness")
+        knob = {"time_scale": 1.0, "progress_speed": None}
+        if a is not None:
+            knob = aggressiveness.knobs(self.cfg.aggressiveness, a)
+            p = data.sim_data.plugins[rules.PLUGIN]
+            # A rule failure ends the episode and voids a gate crossed on the same step.
+            failed = rules.failed(data.sim_data)[:, 0]
+            terminated = terminated | failed
+            passed = jnp.where(failed, prev_passed, passed)
+            cost = (p.motor_cost_sum / jnp.maximum(p.motor_samples, 1))[:, 0]
+            motor_penalty = -knob["motor_penalty"] * cost
+            rule_metrics = {
+                "low_height_failure": p.height_failed[:, 0].astype(jnp.float32),
+                "tilt_failure": p.tilt_failed[:, 0].astype(jnp.float32),
+                "takeoff_failure": p.takeoff_failed[:, 0].astype(jnp.float32),
+                "motor_peak_fraction_sum": p.peak_motor_fraction[:, 0],
+            }
         event = rewards.events(prev_passed, passed, terminated, self.n_seq)
         progress = path.arc_progress(
             data.gates_pos,
@@ -273,6 +343,8 @@ class RaceEnv(Env):
             progress,
             lap_seconds,
             motor_penalty=motor_penalty,
+            time_scale=knob["time_scale"],
+            progress_cap=None if a is None else knob["progress_speed"] / self.freq,
         )
 
         done = terminated | truncated | event["finished"]
@@ -291,6 +363,14 @@ class RaceEnv(Env):
             **rule_metrics,
             **{f"r_{name}": value for name, value in components.items()},
         }
+        if a is not None:
+            metrics["aggressiveness_sum"] = a
+            per_level = dict(
+                metrics, speed_sum=jnp.linalg.norm(raw["vel"], axis=-1), steps=jnp.ones(self.n_envs)
+            )
+            for j in range(len(self.cfg.aggressiveness.eval_levels)):
+                mine = (self._level == j).astype(jnp.float32)
+                metrics.update({f"a{j}_{n}": per_level[n] * mine for n in LEVEL_METRICS})
         episode = state.info["episode_metrics"]
         keep = 1.0 - state.info["episode_done"]
         episode = {name: value * keep for name, value in episode.items()}
@@ -317,9 +397,21 @@ class RaceEnv(Env):
             data = self._s2r.apply(data, perturb)
             next_raw = self._s2r.observe(next_raw, perturb)
         next_raw = squeeze_drone_axis(next_raw)
+        # The terminal observation keeps the finished episode's knob.
+        terminal_obs = encode(
+            terminal_raw, jnp.clip(action, -1.0, 1.0), self.cfg.obs, aggressiveness=a
+        )
+        if a is not None:
+            key, knob_key, redraw_key = jax.random.split(key, 3)
+            redraw = done | (
+                jax.random.uniform(redraw_key, (self.n_envs,)) < self.cfg.aggressiveness.redraw_prob
+            )
+            new_a = aggressiveness.sample(self.cfg.aggressiveness, knob_key, self.n_envs)
+            a = jnp.where(redraw, new_a, a)
+            data = self._reset_rules(data, done, a)
         info = {
             "recurrent": state.info["recurrent"],
-            "terminal_obs": encode(terminal_raw, jnp.clip(action, -1.0, 1.0), self.cfg.obs),
+            "terminal_obs": terminal_obs,
             "rng": key,
             "previous_action": previous_action,
             "official": official,
@@ -330,9 +422,11 @@ class RaceEnv(Env):
         }
         if perturb is not None:
             info["sim_to_real"] = perturb
+        if a is not None:
+            info["aggressiveness"] = a
         return State(
             pipeline_state=data,
-            obs=encode(next_raw, previous_action, self.cfg.obs),
+            obs=encode(next_raw, previous_action, self.cfg.obs, aggressiveness=a),
             reward=reward,
             done=donef,
             metrics=metrics,
@@ -340,6 +434,12 @@ class RaceEnv(Env):
         )
 
     # Helpers ------------------------------------------------------------------------------------
+
+    def _reset_rules(self, data: Any, mask: Array, a: Array) -> Any:
+        """Re-arm the rules of the worlds in ``mask``; every world gets the tilt limit of its a."""
+        cos_tilt = aggressiveness.knobs(self.cfg.aggressiveness, a)["cos_tilt"][:, None]
+        sim_data = rules.reset(data.sim_data, mask[:, None], self._rule_cfg, cos_tilt)
+        return data.replace(sim_data=sim_data)
 
     def _apply_starts(self, data: Any, mask: Array, key: Array) -> tuple[Any, Array]:
         """Turn a share of the freshly reset worlds in ``mask`` into path starts.

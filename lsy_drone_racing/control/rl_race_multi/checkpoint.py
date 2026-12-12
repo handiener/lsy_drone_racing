@@ -61,8 +61,6 @@ def validate(payload: Any, network: dict | None = None, action: dict | None = No
     """Validate an already loaded payload without reopening its weights file."""
     if not isinstance(payload, dict) or payload.get("format_version") != FORMAT_VERSION:
         raise ValueError("Expected recurrent checkpoint v3; legacy MLP weights are incompatible")
-    if payload["network"].get("observation_dim") != 57 or payload["network"].get("action_dim") != 4:
-        raise ValueError("Checkpoint must have 57 observations and four actions")
     if network is not None and payload["network"] != network:
         raise ValueError("Incompatible league network architecture/distribution")
     if action is not None and payload["env"]["action"] != action:
@@ -73,7 +71,7 @@ def validate(payload: Any, network: dict | None = None, action: dict | None = No
 
 @lru_cache(maxsize=16)
 def _expected_shapes(config: NetworkConfig) -> tuple:
-    networks = config.factory()(57, 4)
+    networks = config.factory()(config.observation_dim, 4)
     key = jax.random.PRNGKey(0)
     return (
         jax.eval_shape(networks.policy_network.init, key),
@@ -88,7 +86,7 @@ def _validate_params(payload: dict) -> None:
         raise ValueError("Invalid recurrent network metadata")
     stats, actor, critic = payload["params"]
     for value in (stats.mean, stats.std):
-        if np.shape(value) != (57,) or not np.isfinite(np.asarray(value)).all():
+        if np.shape(value) != (config.observation_dim,) or not np.isfinite(np.asarray(value)).all():
             raise ValueError("Invalid recurrent observation normalizer")
     if np.any(np.asarray(stats.std) < 0):
         raise ValueError("Normalizer standard deviation cannot be negative")

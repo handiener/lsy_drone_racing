@@ -13,8 +13,12 @@ from lsy_drone_racing.control.rl_race_multi import train as training
 
 
 @pytest.mark.parametrize(
-    "plan_name,trial_count,minibatch_tokens,iteration_transitions",
-    [("architecture.yaml", 80, 32_768, 131_072), ("scaling.yaml", 16, 65_536, 262_144)],
+    "plan_name,trial_count,minibatch_tokens,iteration_transitions,race_iterations",
+    [
+        ("architecture.yaml", 80, 32_768, 131_072, 24_000),
+        ("scaling.yaml", 16, 65_536, 262_144, 24_000),
+        ("aggressiveness_lstm.yaml", 60, 65_536, 262_144, 36_000),
+    ],
 )
 def test_sweep_grids_forward_all_trials_with_valid_execution_shapes(
     monkeypatch: pytest.MonkeyPatch,
@@ -23,6 +27,7 @@ def test_sweep_grids_forward_all_trials_with_valid_execution_shapes(
     trial_count: int,
     minibatch_tokens: int,
     iteration_transitions: int,
+    race_iterations: int,
 ) -> None:
     import yaml
 
@@ -47,7 +52,7 @@ def test_sweep_grids_forward_all_trials_with_valid_execution_shapes(
             assert args[key] % transitions == 0, key
         # Resource scaling must not silently reduce PPO/optimizer update budgets.
         assert args["pretrain_max_steps"] // transitions == 4800
-        assert args["race_steps"] // transitions == 24_000
+        assert args["race_steps"] // transitions == race_iterations
         assert args["eval_every_steps"] // transitions == 400
         updates = args["num_minibatches"] * args["num_updates_per_batch"]
         assert updates == 16
@@ -57,17 +62,18 @@ def test_sweep_grids_forward_all_trials_with_valid_execution_shapes(
             tuple(args["value_layers"]),
             args["activation"],
             hidden_size=args["hidden_size"],
+            knob=args.get("knob", "none"),
+            knob_frequencies=args.get("knob_frequencies", 3),
         )
-        assert architecture.metadata()["observation_dim"] == 57
+        knob_features = 1 + 2 * args.get("knob_frequencies", 3)
+        assert architecture.metadata()["observation_dim"] == (
+            57 if args.get("knob", "none") == "none" else 57 + knob_features
+        )
         calls.append(
-            (
-                args["hidden_size"],
-                tuple(args["policy_layers"]),
-                args["unroll_length"],
-                args["reference_path"],
-                args["seed"],
-                args["num_envs"],
-                args["batch_size"],
+            json.dumps(
+                {k: v for k, v in args.items() if k not in ("run_name", "output_root")},
+                sort_keys=True,
+                default=str,
             )
         )
         output = Path(args["output_root"]) / args["run_name"]

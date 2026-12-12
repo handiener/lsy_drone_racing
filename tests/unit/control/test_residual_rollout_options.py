@@ -187,12 +187,10 @@ def test_residual_start_square_matches_multi_without_mutating_the_toml(backend: 
     multi = load_config(ROOT / "config/multi_level2_RL.toml").env
     assert dict(position) == multi.randomizations.drone_pos.kwargs.to_dict()
     assert env.to_dict() == before
+    # Every preset starts in the Multi square.
     raw = backend.config.environment_options(backend.config.SimToRealConfig("none"), env)
-    if "rl_race_multi" in backend.config.__name__:
-        assert raw["randomizations"].to_dict() == before["randomizations"]
-    else:  # rl_race: every preset starts in the Multi square
-        assert raw["randomizations"]["drone_pos"]["kwargs"] == position
-        assert env.to_dict() == before
+    assert raw["randomizations"]["drone_pos"]["kwargs"] == position
+    assert env.to_dict() == before
 
 
 def test_actual_solo_resets_cover_the_full_multi_square(backend: Any):
