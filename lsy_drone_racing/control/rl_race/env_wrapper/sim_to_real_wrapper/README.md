@@ -136,7 +136,7 @@ every 2 ms substep for **every** preset including `none`, and take their tilt li
 motor weight from the episode's aggressiveness knob (`env_wrapper/aggressiveness.py`,
 `--aggr_*` flags of `train`). The three fixed finetune profiles were replaced by that
 knob. A policy trained in plain simulation continues with the residual plant through
-`train --start_stage=race --start_params=... --sim_to_real=residual`.
+`rl_race.finetune_sim_to_real --source=RUN_DIR` (keeps the run's reward and knob ranges).
 
 ## Data and recurrent fitting
 

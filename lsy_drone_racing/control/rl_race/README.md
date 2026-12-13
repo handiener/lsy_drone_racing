@@ -178,17 +178,33 @@ one iteration makes `num_minibatches × num_updates_per_batch` SGD updates. With
 12B requested race steps round to **3,000 PPO iterations / 384,000 SGD updates**.
 Changing batch size changes these counts; it is not only a VRAM setting.
 
-### Continue with the residual sim-to-real plant
+### Fine-tune in the residual sim-to-real plant
 
 `--sim_to_real=residual` replaces plain Crazyflow by the learned CF2 residual plant
-(see the [wrapper guide](env_wrapper/sim_to_real_wrapper/README.md)). To continue a
-plain-simulation policy, start a new run from its checkpoint:
+(see the [wrapper guide](env_wrapper/sim_to_real_wrapper/README.md)). `finetune_sim_to_real`
+continues a finished run in it with the run's own race reward and knob ranges:
 
 ```bash
-pixi run -e gpu python -m lsy_drone_racing.control.rl_race.train \
-  --run_name=race_s1_residual --start_stage=race --continue_race=True \
-  --start_params=PATH/race_final.pkl --sim_to_real=residual --race_steps=2147483648
+pixi run -e gpu python -m lsy_drone_racing.control.rl_race.finetune_sim_to_real \
+  --source=lsy_drone_racing/control/rl_race/outputs/league_pool_candidates/raw/bpkxw6ao_s3
 ```
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `--source` | Required | Run directory (its final evaluated stage) or a `checkpoints/{race,anneal}_final.pkl`. |
+| `--run_name` | `<source>_residual_s<seed>` | Output folder under `outputs/sim_to_real_finetune/`. |
+| `--seed` | `22` | Training seed. |
+| `--iterations` | `768` | PPO iterations at the source's PPO sizes (~2 h on an RTX 5080). |
+| any `train` option | | E.g. `--sim_to_real_gate_margin=0.03`. |
+
+Recipe: exploration std of all four actions reset to 0.25, critic and normalizer kept,
+policy lr 2e-5, value lr 1e-4 (5-iteration warmup, decay to 0.5×), entropy 1e-3.
+Plant and conservative rules are the `train` residual defaults: 20% nominal episodes,
+residual gain U(0.9, 1.1) per episode, gate shrink 1.5 cm, boundary margins up to
+10 cm (x) / 8 cm (y), 10 cm floor and takeoff grace. The run holds `final_evaluation.json`
+(residual mixture, official geometry), `nominal_evaluation.json` (plain simulation) and
+`exported/` for deployment. Peak on an RTX 5080 with `XLA_CLIENT_MEM_FRACTION=0.9`:
+13.2 GiB in `nvidia-smi`.
 
 ## 2. Run a sweep on one or more machines
 

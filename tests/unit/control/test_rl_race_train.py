@@ -1,5 +1,6 @@
 """Stage evaluation controls must preserve reward switching and final evaluation."""
 
+import functools
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -162,3 +163,67 @@ def test_standalone_backs_up_weights_before_final_evaluation(
             "track.toml",
         }
         assert all(p.is_file() for p in attachments)
+
+
+def test_residual_finetune_keeps_source_problem(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Finetune inherits reward, knob and PPO settings, but takes the residual plant defaults."""
+    from lsy_drone_racing.control.rl_race import finetune_sim_to_real as finetune
+
+    run = tmp_path / "source_s1"
+    (run / "checkpoints").mkdir(parents=True)
+    for stage in ("pretrain", "anneal"):
+        training.save_params((1, 2, 3), run / "checkpoints" / f"{stage}_final.pkl")
+    (run / "final_evaluation.json").write_text(json.dumps({"stage": "anneal"}))
+    settings = dict(
+        discounting=0.99,
+        aggr_tilt_deg=[45, 90],
+        aggr_motor_penalty=[0.3, 0],
+        aggr_eval_levels=[0.0, 1.0],
+        race_ang_vel=None,
+        batch_size=8,
+        num_minibatches=4,
+        unroll_length=2,
+        final_eval_episodes=16,
+        final_eval_batch_size=8,
+        device="cpu",
+        sim_to_real_gate_margin=0.0,
+        sim_to_real_boundary_margin_x=0.0,
+        root="not a train option",
+    )
+    reward = dict(time=0.05, crash=20.0, gate=5.0, lap=10.0, lap_bonus=0.0, lap_ref=4.0)
+    config = dict(freq=50, settings=settings, env=dict(reward=dict(reward, ang_vel=0.007)))
+    (run / "anneal_config.json").write_text(json.dumps(config))
+    calls = {}
+
+    @functools.wraps(training.train)  # keeps the signature that filters inherited settings
+    def fake_train(**kwargs: Any) -> str:
+        calls["train"] = kwargs
+        return "out"
+
+    monkeypatch.setattr(finetune, "train", fake_train)
+    monkeypatch.setattr(finetune, "evaluate", lambda *a, **kw: calls.setdefault("eval", kw))
+    monkeypatch.setattr(finetune, "export", lambda *a, **kw: calls.setdefault("export", kw))
+
+    assert finetune.run(str(run), iterations=3, num_minibatches=2) == "out"
+    options = calls["train"]
+    assert options["start_params"] == str(run / "checkpoints/anneal_final.pkl")
+    assert options["start_stage"] == "race" and options["continue_race"]
+    assert options["sim_to_real"] == "residual" and options["anneal_steps"] == 0
+    assert not {"sim_to_real_gate_margin", "sim_to_real_boundary_margin_x", "root"} & set(options)
+    assert options["discounting"] == 0.99 and options["aggr_tilt_deg"] == [45, 90]
+    assert options["race_ang_vel"] == 0.007 and options["race_gate"] == 5.0
+    assert options["race_steps"] == 3 * 8 * 2 * 2  # the override changes the iteration size
+    assert options["run_name"] == "source_s1_residual_s22"
+    assert calls["eval"]["sim_to_real"] == "none" and calls["eval"]["levels"] == (0.0, 1.0)
+    assert calls["export"]["destination"] == "out/exported"
+    # Conservative training geometry comes from the train defaults.
+    defaults = {
+        k: v.default for k, v in finetune.inspect.signature(training.train).parameters.items()
+    }
+    assert defaults["sim_to_real_gate_margin"] == 0.015
+    assert (
+        defaults["sim_to_real_boundary_margin_x"],
+        defaults["sim_to_real_boundary_margin_y"],
+    ) == (0.10, 0.08)
+    with pytest.raises(ValueError, match="race or anneal"):
+        finetune.run(str(run / "checkpoints/pretrain_final.pkl"))
