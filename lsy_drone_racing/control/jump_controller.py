@@ -163,7 +163,7 @@ class JumpController(Controller):
         self.i_error[:] = 0.0
 
     def deployment_diagnostics(self) -> dict:
-        """Recorded with every control step by ``scripts/deploy.py --record``."""
+        """Recorded with every control step by ``scripts/deploy.py --log``."""
         return {
             "phase": self._phase,
             "jump": self._jump,

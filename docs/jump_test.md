@@ -67,7 +67,7 @@ Always record the flight and the onboard log:
 
 ```bash
 pixi shell -e deploy
-python scripts/deploy.py --config=jump_test.toml --record=True --onboard_log=True
+python scripts/deploy.py --config=jump_test.toml --log
 ```
 
 The recording goes to `runs/deploy_<UTC timestamp>/`. **Ctrl+C** stops the motors immediately

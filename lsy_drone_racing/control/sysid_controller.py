@@ -284,7 +284,7 @@ class SysIdController(Controller):
         return self.maneuvers[self._k] if 0 <= self._k < len(self.maneuvers) else None
 
     def deployment_diagnostics(self) -> dict:
-        """Recorded with every control step by ``scripts/deploy.py --record``."""
+        """Recorded with every control step by ``scripts/deploy.py --log``."""
         m = self.maneuver
         return {
             "phase": self._phase,

@@ -58,7 +58,9 @@ start with a full pack.
 
 ```bash
 pixi shell -e deploy
-python scripts/deploy.py --config=sysid.toml --record=True --onboard_log=True
+python scripts/deploy.py --config=sysid.toml --log
+# short flight for a fresh pack, named so the flight-logs tools can parse it:
+python scripts/deploy.py --config=sysid_fresh.toml --log sysid_1_cf2_medium_batt_1
 ```
 
 **Ctrl+C** stops the motors immediately. A first flight with `n_cycles = 1` and
@@ -92,8 +94,8 @@ model the same way before comparing timing.
 ## Lag estimation: when it happens and what it changes
 
 **When:** the controller does not estimate any lag in flight. It only plays inputs with known
-times. The lags are estimated afterwards, from the recording (`--record`) and the onboard log
-(`--onboard_log`), by an analysis script that still has to be written. Four lags are measured
+times. The lags are estimated afterwards, from the recording and the onboard log
+(both written by `--log`), by an analysis script that still has to be written. Four lags are measured
 separately, each with its own maneuvers:
 
 | Lag | From → to | Estimated from | Clock | 1 Dec estimate |

@@ -5,8 +5,8 @@ Usage:
     python scripts/analyze_jump.py runs/deploy_<stamp>        # a recorded real flight
     python scripts/analyze_jump.py --sim=True                 # simulate a jump, then analyse it
 
-A real flight must be recorded with ``scripts/deploy.py --record=True`` (``--onboard_log=True``
-adds the IMU, motor and battery estimates). See docs/jump_test.md.
+A real flight must be recorded with ``scripts/deploy.py --log`` (host events plus the onboard
+IMU, motor and battery log). See docs/jump_test.md.
 
 For each jump the script reports:
 
@@ -188,7 +188,7 @@ def analyze(
     phases, times = _phases(events), _step_times(events)
     if not phases:
         raise ValueError(
-            f"{run} has no 'policy' events: was it recorded with jump_controller.py and --record?"
+            f"{run} has no 'policy' events: was it recorded with jump_controller.py and --log?"
         )
     t_z, z, z_source = _height_series(events)
     t_cmd, pwm_cmd = _commands(events)
@@ -280,7 +280,7 @@ def _print(r: dict) -> None:
         f"  nominal model {f('acc_nominal_model', ' m/s^2')}"
     )
     if r["acc_source"] == "mocap" and r["acc_mocap_n"] < 8:
-        print(f"  warning: only {r['acc_mocap_n']} poses in the fit; use --onboard_log=True")
+        print(f"  warning: only {r['acc_mocap_n']} poses in the fit; record with --log to get the onboard log")
 
 
 def _plot(
