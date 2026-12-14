@@ -1,0 +1,9 @@
+item,kind,mass_g,weighed,runs,note
+cf1,drone,33.490,2026-12-14,1-7,without battery
+cf2,drone,31.776,2026-12-14,,without battery; not flown on 2026-12-14
+GD1097934,battery,9.274,2026-12-14,1-3,
+GC0781836,battery,9.211,2026-12-14,4,
+GE0494919,battery,9.166,2026-12-14,5,"run 5 is named gc0494919 (GC, not GE): same digits, prefix unresolved"
+GC0781696,battery,9.149,2026-12-14,6,
+GC0781771,battery,9.221,2026-12-14,7,
+GC0781860,battery,9.289,2026-12-14,,weighed but not flown
