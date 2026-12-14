@@ -167,7 +167,7 @@ def test_real_multi_loop_preserves_rl_opponent_observations(
     from pathlib import Path
 
     raw = observations()
-    path, *_ = bundle(solo=False)
+    path, networks, actor, stats, action_cfg = bundle(solo=False)
     received = []
 
     class LegacyController:
@@ -185,13 +185,13 @@ def test_real_multi_loop_preserves_rl_opponent_observations(
         unwrapped = property(lambda self: self)
 
         def reset(self, **kwargs: object) -> tuple[dict, dict]:
-            return raw, dict(rank=rank)
+            return raw, {}  # The real env's info carries no rank.
 
         def obs(self) -> dict:
             return raw
 
         def info(self) -> dict:
-            return dict(rank=rank)
+            return {}
 
         def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
             assert action.shape == (4,) and np.isfinite(action).all()
@@ -234,3 +234,12 @@ def test_real_multi_loop_preserves_rl_opponent_observations(
     )
     launcher.control_loop(rank, config, SimpleNamespace(wait=lambda **kw: None))
     assert len(received) == 1
+    if not legacy:  # The policy must fly its own drone and see the other one as opponent.
+        ego = {key: jnp.asarray(value[rank])[None] for key, value in raw.items()}
+        opponent = {key: jnp.asarray(value[1 - rank])[None] for key, value in raw.items()}
+        features = encode(ego, jnp.zeros((1, 4)), ObsConfig(), opponent, jnp.array([True]))
+        _, logits = networks.policy_network.apply(
+            stats, actor, features, zeros((1,), networks.hidden_size)
+        )
+        expected = to_command(jnp.tanh(logits[..., :4]), action_cfg)[0]
+        np.testing.assert_allclose(received[0], expected, atol=2e-6)

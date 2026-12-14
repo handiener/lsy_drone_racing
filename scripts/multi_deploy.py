@@ -64,7 +64,7 @@ def control_loop(rank: int, config: ConfigDict, start_barrier: Barrier):
         # Will take the absolute path if provided in config.controller.file
         controller_path = control_path / config.controller[rank]["file"]
         controller_cls = load_controller(controller_path)
-        controller = controller_cls(obs, info, config)
+        controller = controller_cls(obs, info | {"rank": rank}, config)
 
         start_barrier.wait(timeout=10.0)  # Wait for all drones to be ready at the same time
         start_time = time.perf_counter()
@@ -76,7 +76,7 @@ def control_loop(rank: int, config: ConfigDict, start_barrier: Barrier):
             # Keep rank-local input for legacy single-drone controllers.
             if not getattr(controller, "multi", False):
                 obs = {k: v[rank] for k, v in obs.items()}
-            action = controller.compute_control(obs, info)
+            action = controller.compute_control(obs, info | {"rank": rank})
             next_obs, reward, terminated, truncated, info = env.step(action)
             controller.step_callback(action, next_obs, reward, terminated, truncated, info)
             if terminated or truncated:
