@@ -14,12 +14,12 @@ from tests.unit.utils.test_deploy_recorder import read_events
 
 
 @pytest.mark.parametrize("failure", [None, KeyboardInterrupt, RuntimeError])
-@pytest.mark.parametrize("onboard_log", [False, True])
+@pytest.mark.parametrize("log", [True, "new battery"])
 def test_deployment_recording_and_cleanup(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     failure: type[BaseException] | None,
-    onboard_log: bool,
+    log: bool | str,
 ):
     pytest.importorskip("rclpy")
     from scripts import deploy
@@ -95,12 +95,14 @@ def test_deployment_recording_and_cleanup(
     monkeypatch.setattr(deploy.rclpy, "shutdown", lambda: None)
     monkeypatch.setattr(deploy.gymnasium, "make", lambda *args, **kwargs: FakeEnv())
     monkeypatch.setattr(deploy, "load_controller", lambda path: FakeController)
-    output = tmp_path / "flight"
+    monkeypatch.chdir(tmp_path)
     if failure:
         with pytest.raises(failure, match="interrupted flight"):
-            deploy.main(output_dir=str(output), onboard_log=onboard_log)
+            deploy.main(log=log)
     else:
-        deploy.main(output_dir=str(output), onboard_log=onboard_log)
+        deploy.main(log=log)
+    (output,) = (tmp_path / "runs").iterdir()
+    assert output.name.endswith("_new-battery") == (log == "new battery")
     events = read_events(output)
     assert closed == [failure or type(None)]
     assert next(event for event in events if event["kind"] == "observation")["obs"]["pos"] == [
@@ -113,11 +115,9 @@ def test_deployment_recording_and_cleanup(
     assert events[-1]["kind"] == "cleanup_end"
     assert ("exception" in [event["kind"] for event in events]) == bool(failure)
     assert json.loads((output / "summary.json").read_text())["complete"]
-    assert (output / "onboard.jsonl").exists() == onboard_log
-    if onboard_log:
-        metadata, data = load_onboard_log(output / "onboard.jsonl")
-        assert metadata["complete"]
-        assert metadata["n_samples"] == 1
-        action_time = next(e["monotonic_ns"] for e in events if e["kind"] == "action")
-        cleanup_time = events[-1]["monotonic_ns"]
-        assert action_time <= data["gyro.x"]["t_host_ns"][0] <= cleanup_time
+    metadata, data = load_onboard_log(output / "onboard.jsonl")
+    assert metadata["complete"]
+    assert metadata["n_samples"] == 1
+    action_time = next(e["monotonic_ns"] for e in events if e["kind"] == "action")
+    cleanup_time = events[-1]["monotonic_ns"]
+    assert action_time <= data["gyro.x"]["t_host_ns"][0] <= cleanup_time

@@ -68,6 +68,17 @@ DEFAULT_LOG_VARIABLES: tuple[str, ...] = (
     "ctrlMel.cmd_pitch",
     "ctrlMel.cmd_yaw",
     "ctrlMel.cmd_thrust",
+    # Per-motor request after battery compensation, before powerDistributionCap (int32, may exceed
+    # 65535). The cap removed max(mXreq) - 65535 from every motor.
+    "motor.m1req",
+    "motor.m2req",
+    "motor.m3req",
+    "motor.m4req",
+    # Measured rotor speed, only in builds with bidirectional DShot (else recorded as missing)
+    "motor.m1_rpm",
+    "motor.m2_rpm",
+    "motor.m3_rpm",
+    "motor.m4_rpm",
     # Onboard attitude estimate and supervisor state
     "stabilizer.roll",
     "stabilizer.pitch",
