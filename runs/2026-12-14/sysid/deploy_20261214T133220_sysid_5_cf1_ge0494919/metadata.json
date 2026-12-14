@@ -376,14 +376,14 @@
     "scripts/deploy.py",
     "--config=sysid_fresh.toml",
     "--log",
-    "sysid_1_cf1_GD1097934"
+    "sysid_1_cf1_GC0494919"
   ],
   "notes": "Host snapshots without sensor timestamps; onboard data is separate.",
-  "run_name": "sysid_1_cf1_GD1097934",
+  "run_name": "sysid_5_cf1_GE0494919",
   "format_version": 1,
-  "started_utc": "2026-12-14T13:25:28.129011+00:00",
+  "started_utc": "2026-12-14T13:32:20.684542+00:00",
   "clock_anchor": {
-    "wall_time_ns": 1797254728129017995,
-    "monotonic_ns": 419643014625627
+    "wall_time_ns": 1797255140684548302,
+    "monotonic_ns": 420055570156326
   }
 }
