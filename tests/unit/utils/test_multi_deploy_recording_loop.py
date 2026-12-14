@@ -57,13 +57,13 @@ def deployment(monkeypatch: pytest.MonkeyPatch):
             self.onboard.open()
 
         def reset(self, **kwargs: Any) -> tuple:
-            return self.raw, dict(rank=self.rank)
+            return self.raw, {}
 
         def obs(self) -> dict:
             return self.raw
 
         def info(self) -> dict:
-            return dict(rank=self.rank)
+            return {}
 
         def emit(self, kind: str, **payload: Any) -> None:
             callback = getattr(self.drone, "record_event", None)
@@ -88,6 +88,7 @@ def deployment(monkeypatch: pytest.MonkeyPatch):
     class FakeController:
         def __init__(self, obs: dict, info: dict, config: Any):
             self.multi = not legacy[0]
+            self.rank = info["rank"]
 
         def enable_deployment_recording(self, obs: dict) -> dict:
             return dict(actor="fake-test-actor")
@@ -96,6 +97,7 @@ def deployment(monkeypatch: pytest.MonkeyPatch):
             return dict(normalized_action=[0, 0, 0, 0])
 
         def compute_control(self, obs: dict, info: dict) -> np.ndarray:
+            assert info == {"rank": self.rank}
             assert obs["pos"].shape == ((3,) if legacy[0] else (2, 3))
             calls.append(info["rank"])
             # The recorder must copy the full input before a controller can mutate it.
@@ -148,6 +150,9 @@ def test_multi_logs_and_cleanup(
     assert metadata["rank"] == rank and metadata["onboard_log"]
     events = read_events(folder)
     observation = next(e for e in events if e["kind"] == "observation")
+    for event in events:
+        if event["kind"] in {"reset", "observation", "transition"}:
+            assert event["info"] == {}
     np.testing.assert_allclose(observation["full_obs"]["pos"], [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]])
     assert np.shape(observation["obs"]["pos"]) == ((3,) if legacy else (2, 3))
     for kind in ["attitude_command_sent", "emergency_stop_sent", "policy_metadata", "policy"]:

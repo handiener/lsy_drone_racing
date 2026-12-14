@@ -112,7 +112,7 @@ def control_loop(
                 drone_parameters=env.unwrapped.drone_parameters,
             )
         controller_cls = load_controller(controller_path)
-        controller = controller_cls(obs, info, config)
+        controller = controller_cls(obs, info | {"rank": rank}, config)
         if recorder and hasattr(controller, "enable_deployment_recording"):
             recorder.record("policy_metadata", **controller.enable_deployment_recording(obs))
         start_barrier.wait(timeout=10.0)
@@ -139,7 +139,7 @@ def control_loop(
                     mocap={"pos": connector.tf_pos[name], "quat": connector.tf_quat[name]},
                 )
             inference_start_ns = time.monotonic_ns()
-            action = controller.compute_control(obs, info)
+            action = controller.compute_control(obs, info | {"rank": rank})
             inference_end_ns = time.monotonic_ns()
             if recorder:
                 recorder.record(
