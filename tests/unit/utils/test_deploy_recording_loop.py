@@ -15,13 +15,19 @@ from tests.unit.utils.test_deploy_recorder import read_events
 
 @pytest.mark.parametrize("failure", [None, KeyboardInterrupt, RuntimeError])
 @pytest.mark.parametrize("onboard_log", [False, True])
+@pytest.mark.parametrize("log", [False, True])
 def test_deployment_recording_and_cleanup(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     failure: type[BaseException] | None,
     onboard_log: bool,
+    log: bool,
 ):
-    pytest.importorskip("rclpy")
+    monkeypatch.setitem(
+        sys.modules,
+        "rclpy",
+        SimpleNamespace(init=lambda: None, ok=lambda: True, shutdown=lambda: None),
+    )
     from scripts import deploy
 
     obs = {
@@ -98,9 +104,9 @@ def test_deployment_recording_and_cleanup(
     output = tmp_path / "flight"
     if failure:
         with pytest.raises(failure, match="interrupted flight"):
-            deploy.main(output_dir=str(output), onboard_log=onboard_log)
+            deploy.main(output_dir=str(output), onboard_log=onboard_log, log=log)
     else:
-        deploy.main(output_dir=str(output), onboard_log=onboard_log)
+        deploy.main(output_dir=str(output), onboard_log=onboard_log, log=log)
     events = read_events(output)
     assert closed == [failure or type(None)]
     assert next(event for event in events if event["kind"] == "observation")["obs"]["pos"] == [
@@ -113,8 +119,8 @@ def test_deployment_recording_and_cleanup(
     assert events[-1]["kind"] == "cleanup_end"
     assert ("exception" in [event["kind"] for event in events]) == bool(failure)
     assert json.loads((output / "summary.json").read_text())["complete"]
-    assert (output / "onboard.jsonl").exists() == onboard_log
-    if onboard_log:
+    assert (output / "onboard.jsonl").exists() == (onboard_log or log)
+    if onboard_log or log:
         metadata, data = load_onboard_log(output / "onboard.jsonl")
         assert metadata["complete"]
         assert metadata["n_samples"] == 1

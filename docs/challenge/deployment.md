@@ -73,11 +73,16 @@ The script saves the measured gate, obstacle, and drone starting poses to `confi
 
 ## Recording hardware deployments
 
-Enable the host recorder in the deployment terminal:
+Use `--log` to enable both host recording and onboard telemetry:
 
 ```bash
-python scripts/deploy.py --config level2.toml --record=True
+python scripts/deploy.py --config level2.toml --log
+# The same shared config / model_dir selection works for Solo LSTM:
+python scripts/deploy.py --config level2_LSTM_solo.toml --log
 ```
+
+`-log` is also accepted. Logging stays off unless requested. The upstream switches
+`--record=True` (host only) and `--onboard_log=True` (onboard only) remain available.
 
 Each invocation creates a new `runs/deploy_<UTC timestamp>/` directory. To choose the
 location, pass `--output_dir runs/hardware_001` (this also enables recording).
@@ -126,6 +131,31 @@ are unavailable are listed in the onboard metadata. Onboard logging starts after
 continues through return/landing until the drone closes. Its final summary is independent
 of the host `summary.json`. With only `--onboard_log=True`, output stays in `logs/onboard/`.
 Record ROS topics separately with `ros2 bag` for full-rate, source-stamped mocap streams.
+
+### Two-drone deployments
+
+The same switches are available for multi deployment:
+
+```bash
+python scripts/multi_deploy.py --config multi_level2_RL.toml --log
+```
+
+Each invocation creates `runs/multi_deploy_<UTC timestamp>/`. Each drone writes its own
+`drone_0/` or `drone_1/` directory containing `metadata.json`, `events.jsonl`,
+`summary.json` and, with `--log` or `--onboard_log`, `onboard.jsonl`.
+`--output_dir runs/my_multi_flight` chooses a new recording root; an existing root is
+refused before starting the drone processes. With onboard logging alone, each aircraft
+instead writes a distinct file under `logs/onboard/`.
+
+`rank` in metadata is the fixed TOML aircraft index, not race position. Observation events
+record both the controller input (`obs`) and the complete two-drone snapshot (`full_obs`).
+RL controllers continue receiving full observations, so Multi policies can see their
+opponent; legacy controllers keep their rank-local input. The raw mocap snapshot in each
+stream belongs to that stream's own aircraft. Both processes use the same host monotonic
+clock, but their observations and control calls are asynchronous.
+
+Continue selecting policies with `controller.file` and `controller.model_dir` in the
+existing shared TOML. Logging requires no separate per-policy TOML or extra radio link.
 
 For machine-specific settings, copy `config/level2.toml` to `config/level2.local.toml`, add
 `/config/level2.local.toml` to `.git/info/exclude`, and deploy with

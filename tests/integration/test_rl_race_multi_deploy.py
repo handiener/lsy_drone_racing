@@ -205,7 +205,9 @@ def test_real_multi_loop_preserves_rl_opponent_observations(
     monkeypatch.setitem(
         sys.modules,
         "rclpy",
-        SimpleNamespace(init=lambda: None, create_node=lambda _: node, ok=lambda: True),
+        SimpleNamespace(
+            init=lambda: None, create_node=lambda _: node, ok=lambda: True, shutdown=lambda: None
+        ),
     )
     script = Path(__file__).resolve().parents[2] / "scripts/multi_deploy.py"
     spec = importlib.util.spec_from_file_location("multi_deploy_offline_test", script)
