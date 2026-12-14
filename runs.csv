@@ -113,3 +113,5 @@ date,run_id,track,policy,model,action_thrust_max,outcome,gates_passed,gates_tota
 2026-12-14,deploy_20261214T133220_sysid_5_cf1_gc0494919,newtrack_splits,,,,other,0,20,1446,29.04,0.03,65535,True,4.2,3.7,sysid_1_cf1_GC0494919,sysid,runs/2026-12-14/sysid/deploy_20261214T133220_sysid_5_cf1_gc0494919
 2026-12-14,deploy_20261214T133424_sysid_6_cf1_gc0781696,newtrack_splits,,,,other,0,20,1449,29.1,0.31,65535,True,4.08,3.13,sysid_1_cf1_GC0781696,sysid,runs/2026-12-14/sysid/deploy_20261214T133424_sysid_6_cf1_gc0781696
 2026-12-14,deploy_20261214T133640_sysid_7_cf1_gc0781771,newtrack_splits,,,,other,0,20,1450,29.12,0.15,65535,True,4.03,2.98,sysid_1_cf1_GC0781771,sysid,runs/2026-12-14/sysid/deploy_20261214T133640_sysid_7_cf1_gc0781771
+2026-12-14,deploy_20261214T143923_sysid_8_ge0554717,newtrack_splits,,,,other,0,20,1446,29.04,0.14,65535,True,4.1,3.47,sysid_8_GE0554717,sysid,runs/2026-12-14/sysid/deploy_20261214T143923_sysid_8_ge0554717
+2026-12-14,deploy_20261214T144138_sysid_8_ge0548666,newtrack_splits,,,,other,0,20,1449,29.1,0.14,65535,True,4.17,3.57,sysid_8_GE0548666,sysid,runs/2026-12-14/sysid/deploy_20261214T144138_sysid_8_ge0548666
