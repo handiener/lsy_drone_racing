@@ -5,7 +5,9 @@
 # | `level2.toml`       | *Yes*                          | *Yes*                       | *No*              | Learning, re-planning |
 [controller]
 file = "rl_race_controller.py"
-model_dir = "deploy_model" # rl_race export (aggressiveness format v3); run rl_race.export first.
+model_dir = "deploy_model/aggressiveness_residual_finetune/bpkxw6ao_s3_residual_s22"
+# Others: deploy_model/aggressiveness_residual_finetune/n8f0pthg_s1_residual_s22,
+# deploy_model/aggressiveness_raw/{sdwdrnza_s1,pb2724gi_s1} (rl_race/README.md, Deployment).
 aggressiveness = 0.0 # Knob in [0, 1]: 0 most conservative, 1 fastest.
 
 [deploy]

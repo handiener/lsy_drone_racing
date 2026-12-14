@@ -351,8 +351,19 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race.export \
 Export defaults: `checkpoint=final`, `destination=rl_race/deploy_model`, `overwrite=False`.
 The bundle (format v3) contains the normalizer, MLP and FiLM layers. The controller reads
 the knob from `controller.aggressiveness` in the level TOML (default `0`, most conservative);
-the attribute `RaceController.aggressiveness` may also change between control steps. `level2.toml`
-expects an export in `deploy_model/`, so run `export` first. Run the single policy with:
+the attribute `RaceController.aggressiveness` may also change between control steps.
+
+Exports for the 2026-12-14 flight test (paths relative to `rl_race/`; `level2.toml` selects the
+first, set `controller.model_dir` to switch):
+
+| `model_dir` | Source |
+| --- | --- |
+| `deploy_model/aggressiveness_residual_finetune/bpkxw6ao_s3_residual_s22` | Hermite, tilt 45 deg at a = 0, residual finetune |
+| `deploy_model/aggressiveness_residual_finetune/n8f0pthg_s1_residual_s22` | dynamic, residual finetune |
+| `deploy_model/aggressiveness_raw/sdwdrnza_s1` | Hermite, no finetune (`anneal_final`) |
+| `deploy_model/aggressiveness_raw/pb2724gi_s1` | dynamic, no finetune (`race_final`) |
+
+Run the single policy with:
 
 ```bash
 pixi run -e default python scripts/sim.py --config=level2.toml \

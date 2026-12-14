@@ -14,12 +14,15 @@
     "activation": "leaky_relu",
     "noise_scale": 1.0,
     "distribution": "tanh_normal",
-    "observation_dim": 57,
-    "action_dim": 4
+    "observation_dim": 64,
+    "action_dim": 4,
+    "knob": "append_film",
+    "knob_frequencies": 3
   },
   "obs": {
     "n_gates": 2,
-    "n_obstacles": 4
+    "n_obstacles": 4,
+    "knob_frequencies": 3
   },
   "action": {
     "roll_limit_deg": 80,
@@ -33,7 +36,7 @@
   "freq": 50,
   "solo": true,
   "source": {
-    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/successful_rollouts_for_residual_model/8i8g46fq_s1_stronger_s22_v7",
+    "run_dir": "/u/halle/zshiy/home_at/projects/lsy_drone_racing-aggressiveness/lsy_drone_racing/control/rl_race_multi/outputs/league_pool_candidates/raw/eiuxelhb_s1",
     "stage": "race",
     "checkpoint": "final"
   }

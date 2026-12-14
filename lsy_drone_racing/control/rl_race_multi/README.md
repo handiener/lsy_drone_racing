@@ -157,6 +157,18 @@ race iterations: ~12.5 h per run on an RTX 5080 (~18.5 h with hidden 512), about
 5090; both sizes fit a 16 GB card with `XLA_CLIENT_MEM_FRACTION=0.9`. Knob policies need
 `--end_stage=race --stop_on_success=False`, otherwise the race stage stops at 70% success.
 
+Result (W&B `9k81bcvx`, 53 of 60 runs finished):
+- `a = 1` reaches 14.9–16.2 s, as fast as the MLP knob.
+- `append` and `append_film` are equal; `film` is less reliable.
+- Redraw is what makes mid-flight changes of `a` safe. Without it, sudden drops 1 → 0 often fail;
+  with 0.0005–0.002 every plan stays near 90% or above.
+- Redraw costs `a = 1` speed, because the tilt limit moves at once: +0.4 s with the default range,
+  +2.7 s with tilt 45°.
+- Hidden 512 does not help, and `a = 1` plateaus after ~16–20k race iterations.
+- In pure simulation 10 of 52 runs slide along the floor on one leg (no floor rule there).
+
+Use `append_film` with the default range and redraw 0.0005–0.002.
+
 ## Multi rewards
 
 Select `--multi_reward=competitive_sparse` or `--multi_reward=safe_progress`.
@@ -397,12 +409,9 @@ pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.export \
 Use `--stage=race` for solo evaluation/export. Multi evaluation races against the
 recorded pool under full-race rules; `--official=False` selects training rules.
 `--opponents=fixed` evaluates only the recorded fixed league for fair comparisons.
-Git-tracked actor bundles are in `deploy_model/`: the retained Solo LSTM
-`8i8g46fq_s1_real_v7` is at its root and in `solo_candidates/successful_rollouts_for_residual_model/`. It completed the recorded
-real flight `deploy_20261207T111743`. Other finetuned variants without successful recorded
-real rollouts were removed; original raw runs remain in `outputs/best_candidates/`.
-`catalog.json` lists the retained default and `cleanup_report.json` records the cleanup.
-No training outputs are needed to load the portable actor.
+Actor bundles for the 2026-12-14 flight test are in `deploy_model/aggressiveness_raw/`:
+`poxezooq_s1` (Hermite) and `eiuxelhb_s1` (dynamic), knob LSTMs without residual finetune
+(`race_final`). No training outputs are needed to load the portable actor.
 `--overwrite=True` replaces only bundle files, preserving archived subfolders.
 
 ```bash
@@ -411,13 +420,13 @@ pixi run -e gpu python scripts/multi_sim.py \
   --config=multi_level2_RL.toml --n_runs=1 --render=True
 ```
 
-`multi_level2_RL.toml` defaults to the retained Solo LSTM versus the retained MLP H3 v4.
+`multi_level2_RL.toml` defaults to `poxezooq_s1` versus `eiuxelhb_s1`.
 Change either `[[controller]]` block to select another model:
 
 | Policy | `file` | `model_dir` |
 |---|---|---|
-| MLP | `rl_race_controller.py` | `deploy_model` or `deploy_model/candidates/successful_rollouts_for_residual_model/NAME` |
-| Solo LSTM | `rl_race_multi_controller.py` | `deploy_model` or `deploy_model/solo_candidates/successful_rollouts_for_residual_model/NAME` |
+| MLP | `rl_race_controller.py` | `deploy_model/aggressiveness_residual_finetune/NAME` or `deploy_model/aggressiveness_raw/NAME` |
+| Solo LSTM | `rl_race_multi_controller.py` | `deploy_model/aggressiveness_raw/NAME` |
 
 Paths resolve relative to the selected controller's `rl_race` or `rl_race_multi`
 package. Each drone retains its own policy state; Solo exports ignore opponent
