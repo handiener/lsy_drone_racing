@@ -26,5 +26,5 @@ ros_ws/build
 ros_ws/install
 ros_ws/log
 acados/
-# Deployment recordings (scripts/deploy.py --record / --onboard_log)
+# Deployment recordings (scripts/deploy.py --log)
 /runs/
