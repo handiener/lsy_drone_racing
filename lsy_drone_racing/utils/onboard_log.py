@@ -26,15 +26,19 @@ import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TYPE_CHECKING, Any, TextIO
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 __all__ = [
     "DEFAULT_LOG_PARAMS",
     "DEFAULT_LOG_VARIABLES",
     "LOG_BLOCK_BYTES",
     "OnboardLog",
+    "battery_voltage",
     "load_onboard_log",
     "pack_log_blocks",
 ]
@@ -64,6 +68,17 @@ DEFAULT_LOG_VARIABLES: tuple[str, ...] = (
     "ctrlMel.cmd_pitch",
     "ctrlMel.cmd_yaw",
     "ctrlMel.cmd_thrust",
+    # Per-motor request after battery compensation, before powerDistributionCap (int32, may exceed
+    # 65535). The cap removed max(mXreq) - 65535 from every motor.
+    "motor.m1req",
+    "motor.m2req",
+    "motor.m3req",
+    "motor.m4req",
+    # Measured rotor speed, only in builds with bidirectional DShot (else recorded as missing)
+    "motor.m1_rpm",
+    "motor.m2_rpm",
+    "motor.m3_rpm",
+    "motor.m4_rpm",
     # Onboard attitude estimate and supervisor state
     "stabilizer.roll",
     "stabilizer.pitch",
@@ -129,6 +144,21 @@ def pack_log_blocks(
         blocks[-1].append(name)
         used += size
     return blocks
+
+
+def battery_voltage(samples_mv: Sequence[float]) -> float:
+    """Battery voltage in V from repeated ``pm.vbatMV`` readings (median, robust to outliers).
+
+    Raises:
+        ValueError: If there are no readings or the median is outside the range of a 1S LiPo,
+            which indicates a wrong variable or a broken reading rather than a real battery.
+    """
+    if len(samples_mv) == 0:
+        raise ValueError("No battery voltage readings")
+    volt = float(np.median(samples_mv)) / 1000.0
+    if not 2.5 <= volt <= 4.5:
+        raise ValueError(f"Implausible battery voltage {volt:.3f} V")
+    return volt
 
 
 @dataclass
