@@ -1,0 +1,2426 @@
+{
+  "date": "2026-12-14",
+  "counts": {
+    "mlp": 12,
+    "solo_lstm": 9,
+    "multi_lstm": 6
+  },
+  "source_selection": "lsy_drone_racing/control/rl_race_multi/league_pool/selection.json",
+  "source_selection_sha256": "afe5c1528ef79ac2063768b5475387316d6a1485f3a8a88211d187ee0f81b699",
+  "models": [
+    {
+      "group": "mlp",
+      "name": "haspxo0s_s2_conservative",
+      "policy": "haspxo0s_s2",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "fb7b3bb7a153a2eaaed3051ae6b70b97af579da6d22af56c1d391bb0f301bc21",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/haspxo0s_s2_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/haspxo0s_s2_conservative",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/haspxo0s_s2_conservative",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 1.0,
+        "mean_success_time": 19.095904507984717,
+        "std_success_time": 0.5116802063601661,
+        "mean_gates": 23.0,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 1.0
+          },
+          "620000": {
+            "success_rate": 1.0
+          },
+          "630000": {
+            "success_rate": 1.0
+          }
+        },
+        "leaderboard_score": 19.095904507984717,
+        "balanced_score": 19.095904507984717
+      },
+      "export_hashes": {
+        "policy.msgpack": "2bb4d3671353d0b726b58f25807da2b5a347dba746f7ac340d850e1757f95c41",
+        "config.json": "cb19b28b6fd7b1061970af8d97607e6c497675bc513eb0a1ba6bda60337999fb"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "u3isjquo_s1_conservative",
+      "policy": "u3isjquo_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "d5173b6fc1f7547f958add22e27c983cb24273f8cd30d16901dc93494c770656",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/u3isjquo_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/u3isjquo_s1_conservative",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/u3isjquo_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9967447916666666,
+        "mean_success_time": 19.066139330823464,
+        "std_success_time": 0.4998673932172404,
+        "mean_gates": 22.953450520833332,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.9970703125
+          },
+          "620000": {
+            "success_rate": 0.99609375
+          },
+          "630000": {
+            "success_rate": 0.9970703125
+          }
+        },
+        "leaderboard_score": 19.066139330823464,
+        "balanced_score": 19.066139330823464
+      },
+      "export_hashes": {
+        "policy.msgpack": "bfeaee78ca997c40ef5f9864cb99683fd4c5ffc97a97535e7dfd513d8e9ddfd0",
+        "config.json": "bbc3c611d7b51fce1ffef198d10847fe861c30228e73894b5eebd21aa9df3eb9"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "iizjabi3_s1_conservative",
+      "policy": "iizjabi3_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/iizjabi3_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/iizjabi3_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "b02475de046b3a29aaf99f807ce611b019f47ce2d72f3e4e77ef8cd46cb68d30",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/iizjabi3_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/iizjabi3_s1_conservative",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/iizjabi3_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9973958333333334,
+        "mean_success_time": 19.12299565173316,
+        "std_success_time": 0.627798383004731,
+        "mean_gates": 22.957682291666668,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/iizjabi3_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.9970703125
+          },
+          "620000": {
+            "success_rate": 0.9970703125
+          },
+          "630000": {
+            "success_rate": 0.998046875
+          }
+        },
+        "leaderboard_score": 19.12299565173316,
+        "balanced_score": 19.12299565173316
+      },
+      "export_hashes": {
+        "policy.msgpack": "02a439f86ace36dd36536e03837d7b0d72c567ab39e2a1fb1e993dab379dcd76",
+        "config.json": "ed945202701ecdfc8587199eac0cbc3a1c379339afbea68a2be421d1be453725"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "td4wlm3u_s1_conservative",
+      "policy": "td4wlm3u_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/td4wlm3u_s1_A_ramp20_s22/td4wlm3u_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/td4wlm3u_s1_A_ramp20_s22/td4wlm3u_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "fcc6aa2692f5dae2ad0f64540ae23c93f07c6e33a42100bff11666998412107c",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/td4wlm3u_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/td4wlm3u_s1_conservative",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/td4wlm3u_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/td4wlm3u_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9964192708333334,
+        "mean_success_time": 18.932270040079022,
+        "std_success_time": 0.6574097434516587,
+        "mean_gates": 22.929361979166668,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/td4wlm3u_s1_A_ramp20_s22/td4wlm3u_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.99609375
+          },
+          "620000": {
+            "success_rate": 0.9970703125
+          },
+          "630000": {
+            "success_rate": 0.99609375
+          }
+        },
+        "leaderboard_score": 18.932270040079022,
+        "balanced_score": 18.932270040079022
+      },
+      "export_hashes": {
+        "policy.msgpack": "46e3c9d1d1214ef6d09bdd4c1d1a69f69185664524344a4d3ddb41fe838a22ac",
+        "config.json": "8c88c6b11c72231356464542499efba242e16405be76e303789d9cc4415d5d9e"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "b0ixjlyy_s2_conservative",
+      "policy": "b0ixjlyy_s2",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/b0ixjlyy_s2_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/b0ixjlyy_s2_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "5ab314f80901ee5ac757c5e2420f97de97ee30b27e34b311426948fa0ff82cab",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/b0ixjlyy_s2_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/b0ixjlyy_s2_conservative",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/b0ixjlyy_s2_conservative",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9964192708333334,
+        "mean_success_time": 19.321338991291654,
+        "std_success_time": 0.518637799262679,
+        "mean_gates": 22.945638020833332,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/b0ixjlyy_s2_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.998046875
+          },
+          "620000": {
+            "success_rate": 0.994140625
+          },
+          "630000": {
+            "success_rate": 0.9970703125
+          }
+        },
+        "leaderboard_score": 19.321338991291654,
+        "balanced_score": 19.321338991291654
+      },
+      "export_hashes": {
+        "policy.msgpack": "5a71052941406551696fbf738d7f587b2cdc9f1ecad5b3dd530203222ec90e64",
+        "config.json": "8e31606d7dc3abbcd6e1c4d7cf58cca12fcf8e30f3bef3f1fd3cd9e42823855d"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "is02b8lb_s1_conservative",
+      "policy": "is02b8lb_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/is02b8lb_s1_A_ramp20_s22/is02b8lb_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/is02b8lb_s1_A_ramp20_s22/is02b8lb_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "a0526e05dcf597a9fecfa761788dda458bf5ad30fc4c19688237025da03772ab",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/is02b8lb_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/is02b8lb_s1_conservative",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/is02b8lb_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/is02b8lb_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9977213541666666,
+        "mean_success_time": 18.977761355426534,
+        "std_success_time": 0.5476022502876831,
+        "mean_gates": 22.975911458333332,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/is02b8lb_s1_A_ramp20_s22/is02b8lb_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.9990234375
+          },
+          "620000": {
+            "success_rate": 0.9990234375
+          },
+          "630000": {
+            "success_rate": 0.9951171875
+          }
+        },
+        "leaderboard_score": 18.977761355426534,
+        "balanced_score": 18.977761355426534
+      },
+      "export_hashes": {
+        "policy.msgpack": "ddaec855a94fcccdd63368d1ed6cc541a76fea06a4cdcbe89f2696d1a38b59af",
+        "config.json": "91ed26c9ac47fae5fd0d29b717d1d9fd498e77cec5c4db2419370470879540de"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "haspxo0s_s2_default",
+      "policy": "haspxo0s_s2",
+      "profile": "default",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_default",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_default/checkpoints/race_final.pkl",
+      "source_sha256": "ae299011e954c45b36e029e0b02e031ad69f1e2b4dda3f43bf8121853038e20f",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/haspxo0s_s2_default.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/haspxo0s_s2_default",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/haspxo0s_s2_default",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9990234375,
+        "mean_success_time": 17.43560731539162,
+        "std_success_time": 0.4595545000984078,
+        "mean_gates": 22.990234375,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_default/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.998046875
+          },
+          "620000": {
+            "success_rate": 0.9990234375
+          },
+          "630000": {
+            "success_rate": 1.0
+          }
+        },
+        "leaderboard_score": 17.43560731539162,
+        "balanced_score": 17.43560731539162
+      },
+      "export_hashes": {
+        "policy.msgpack": "2d3cedc032493e00da04312a00512fc74a90588eb4ccca5ae76196230e4efd17",
+        "config.json": "6af7821fa8f1a794b20928b7b08f1829b0fdf82a9e45d117c9f6cbec3fc6ac7d"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "u3isjquo_s1_default",
+      "policy": "u3isjquo_s1",
+      "profile": "default",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_default",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+      "source_sha256": "7d19fec24d61d6c97a95c3ead4a5dc73680f973784d135e1f7e71cf91cb57f3f",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/u3isjquo_s1_default.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/u3isjquo_s1_default",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/u3isjquo_s1_default",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9996744791666666,
+        "mean_success_time": 17.471194684330783,
+        "std_success_time": 0.4609269018678999,
+        "mean_gates": 22.992838541666668,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 1.0
+          },
+          "620000": {
+            "success_rate": 1.0
+          },
+          "630000": {
+            "success_rate": 0.9990234375
+          }
+        },
+        "leaderboard_score": 17.471194684330783,
+        "balanced_score": 17.471194684330783
+      },
+      "export_hashes": {
+        "policy.msgpack": "03345b950f2a09c512d6f38d3e727188ab888029ff1606386fe4c1518c487483",
+        "config.json": "8c6d74101adb109611fdfd025274649231934bc3ad2d5f45a494c3bf972d6fd2"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "iizjabi3_s1_default",
+      "policy": "iizjabi3_s1",
+      "profile": "default",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/iizjabi3_s1_A_ramp20_s22_default",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/iizjabi3_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+      "source_sha256": "dca37646f9a94f28e56fb3e0b6d91b71f72123584f05cbae767c2d6857356422",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/iizjabi3_s1_default.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/iizjabi3_s1_default",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/iizjabi3_s1_default",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9954427083333334,
+        "mean_success_time": 17.26356404368748,
+        "std_success_time": 0.43186030653008384,
+        "mean_gates": 22.923828125,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/iizjabi3_s1_A_ramp20_s22/iizjabi3_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.99609375
+          },
+          "620000": {
+            "success_rate": 0.9951171875
+          },
+          "630000": {
+            "success_rate": 0.9951171875
+          }
+        },
+        "leaderboard_score": 17.26356404368748,
+        "balanced_score": 17.26356404368748
+      },
+      "export_hashes": {
+        "policy.msgpack": "38b4a08da6f7e9c075335ffed30d9da2457533a9d1ae698222d89bc6023e33eb",
+        "config.json": "7d222810b17294d6a016a655beeb598bea59394ecc5c087eeb22562d92f0caad"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "u3isjquo_s1_aggressive",
+      "policy": "u3isjquo_s1",
+      "profile": "aggressive",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_aggressive",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+      "source_sha256": "da87ac54a6419870b92b4e728af149bcd3d06741c081597b78f438dd01861b64",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/u3isjquo_s1_aggressive.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/u3isjquo_s1_aggressive",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/u3isjquo_s1_aggressive",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9986979166666666,
+        "mean_success_time": 16.46147289984851,
+        "std_success_time": 0.40277805793807137,
+        "mean_gates": 22.982096354166668,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/u3isjquo_s1_A_ramp20_s22/u3isjquo_s1_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.998046875
+          },
+          "620000": {
+            "success_rate": 0.9990234375
+          },
+          "630000": {
+            "success_rate": 0.9990234375
+          }
+        },
+        "leaderboard_score": 16.46147289984851,
+        "balanced_score": 16.46147289984851
+      },
+      "export_hashes": {
+        "policy.msgpack": "bdaafd57d7ab9b979c64fe5c79ae2ff965c9564172c6c2bbe7f64b0c0d847a96",
+        "config.json": "acf05c5df680f49610bbff4ef088de14cdba340a7fd3e568d359dcbe5fa3b384"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "haspxo0s_s2_aggressive",
+      "policy": "haspxo0s_s2",
+      "profile": "aggressive",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_aggressive",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+      "source_sha256": "eaa24d432548358542acbb32cb8ab286556ca0d6920e0cfebf5212f499bb28ea",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/haspxo0s_s2_aggressive.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/haspxo0s_s2_aggressive",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/haspxo0s_s2_aggressive",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9996744791666666,
+        "mean_success_time": 16.88003220460346,
+        "std_success_time": 0.4584706524101579,
+        "mean_gates": 22.992513020833332,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/haspxo0s_s2_A_ramp20_s22/haspxo0s_s2_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.9990234375
+          },
+          "620000": {
+            "success_rate": 1.0
+          },
+          "630000": {
+            "success_rate": 1.0
+          }
+        },
+        "leaderboard_score": 16.88003220460346,
+        "balanced_score": 16.88003220460346
+      },
+      "export_hashes": {
+        "policy.msgpack": "402509f1c663fe58b83aa25541f6dc4b0328e626185780f96ee740a366c5ab85",
+        "config.json": "0a81cf3263d7e62a4112e3de8d5cbff85aa44a06b8a3fdb464c4f3c7891d5b63"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "mlp",
+      "name": "b0ixjlyy_s2_aggressive",
+      "policy": "b0ixjlyy_s2",
+      "profile": "aggressive",
+      "run": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/b0ixjlyy_s2_A_ramp20_s22_aggressive",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/b0ixjlyy_s2_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+      "source_sha256": "81803828ca4a976a8cb6a49a4d5778a2d34e4885b8c7bf7e78d810778a17f0fd",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/mlp/residual_A/b0ixjlyy_s2_aggressive.pkl",
+      "destination": "lsy_drone_racing/control/rl_race/deploy_model/candidates/league_pool_residual_A/b0ixjlyy_s2_aggressive",
+      "controller_file": "rl_race_controller.py",
+      "model_dir": "deploy_model/candidates/league_pool_residual_A/b0ixjlyy_s2_aggressive",
+      "evaluation": {
+        "stage": "race",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "report_name": "final",
+        "batch_size": 256,
+        "episodes": 3072,
+        "episodes_per_seed": 1024,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "success_rate": 0.9983723958333334,
+        "mean_success_time": 16.944499143607306,
+        "std_success_time": 0.5703158810754262,
+        "mean_gates": 22.9755859375,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race/outputs/sim_to_real_finetune/b0ixjlyy_s2_A_ramp20_s22/b0ixjlyy_s2_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+        "per_seed": {
+          "610000": {
+            "success_rate": 0.9970703125
+          },
+          "620000": {
+            "success_rate": 1.0
+          },
+          "630000": {
+            "success_rate": 0.998046875
+          }
+        },
+        "leaderboard_score": 16.944499143607306,
+        "balanced_score": 16.944499143607306
+      },
+      "export_hashes": {
+        "policy.msgpack": "4b8bb0baf1706c2b1a4970924bb05119daa38fa27426c033d5bc55b21e858fd9",
+        "config.json": "8e5acb22670e881dc49766e119b26ff8902d95961025f6d6d6aa60b7646b0346"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "5ts22ayl_s2_conservative",
+      "policy": "5ts22ayl_s2",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/5ts22ayl_s2_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/5ts22ayl_s2_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "e555838b5a9629863c721cf2b4e2fc8f3fb13b0afc8e0d52dee282df5556e696",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/5ts22ayl_s2_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/5ts22ayl_s2_conservative",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/5ts22ayl_s2_conservative",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.99609375,
+        "completion_rate": 0.99609375,
+        "mean_success_time": 19.26842437943602,
+        "mean_gates": 22.954427083333332,
+        "crash_rate": 0.00390625,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/5ts22ayl_s2_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "e555838b5a9629863c721cf2b4e2fc8f3fb13b0afc8e0d52dee282df5556e696",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 19.26842437943602,
+        "balanced_score": 19.26842437943602
+      },
+      "export_hashes": {
+        "policy.msgpack": "0ee96e0bef644d6996590256c90b6f242fbd55e70c7f8074212e461601d18def",
+        "config.json": "4415ad2c9b33f647601254c0faf5a7d1bca39ae913c4bde467729633cd2d3fdb"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "8i8g46fq_s1_conservative",
+      "policy": "8i8g46fq_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/8i8g46fq_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/8i8g46fq_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "01ad9e05d405f3cbac8b639fa01c09f7192f729c224f83fb98e892d7987efce3",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/8i8g46fq_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/8i8g46fq_s1_conservative",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/8i8g46fq_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9986979166666666,
+        "completion_rate": 0.9986979166666666,
+        "mean_success_time": 19.009497594646867,
+        "mean_gates": 22.983072916666668,
+        "crash_rate": 0.0013020833333333333,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/8i8g46fq_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "01ad9e05d405f3cbac8b639fa01c09f7192f729c224f83fb98e892d7987efce3",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 19.009497594646867,
+        "balanced_score": 19.009497594646867
+      },
+      "export_hashes": {
+        "policy.msgpack": "8594c1bf4b3910aa766c9428d8ef517e46d32341aeacfe6fe245e1150aed1ea9",
+        "config.json": "3963b9a94a9da094f653b6c74a14c38d0b0f8880eb8d1201ffd5dd006467c45c"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "foz8qdfb_s1_conservative",
+      "policy": "foz8qdfb_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "ccafa9feb549965f0098bd478799fc9aeba818e4ceba7f61356f9961e25741df",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/foz8qdfb_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/foz8qdfb_s1_conservative",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/foz8qdfb_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9928385416666666,
+        "completion_rate": 0.9928385416666666,
+        "mean_success_time": 19.067842168964322,
+        "mean_gates": 22.875651041666668,
+        "crash_rate": 0.007161458333333333,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "ccafa9feb549965f0098bd478799fc9aeba818e4ceba7f61356f9961e25741df",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 19.067842168964322,
+        "balanced_score": 19.067842168964322
+      },
+      "export_hashes": {
+        "policy.msgpack": "c20360711daaa96dd7301643223f16f8b16d83e1e01ecb96d7c026bd0a0e01fa",
+        "config.json": "e98447c4677468690177e172e7f580154e6f359d691dcbbb5c66d6b87e3def56"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "nqrtdfwp_s1_conservative",
+      "policy": "nqrtdfwp_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/nqrtdfwp_s1_A_ramp20_s22/nqrtdfwp_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/nqrtdfwp_s1_A_ramp20_s22/nqrtdfwp_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "555c50b45ed670e733809d52d8f47ac0f95d9c7dad24880b9416630bad46a577",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/nqrtdfwp_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/nqrtdfwp_s1_conservative",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/nqrtdfwp_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9895833333333334,
+        "completion_rate": 0.9895833333333334,
+        "mean_success_time": 18.767571938665288,
+        "mean_gates": 22.85546875,
+        "crash_rate": 0.010416666666666666,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/nqrtdfwp_s1_A_ramp20_s22/nqrtdfwp_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "555c50b45ed670e733809d52d8f47ac0f95d9c7dad24880b9416630bad46a577",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/nqrtdfwp_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 18.767571938665288,
+        "balanced_score": 18.767571938665288
+      },
+      "export_hashes": {
+        "policy.msgpack": "1609975d57635c421a3bda4e44441eb29e96ac022b6ac1b3fc47e096498e940b",
+        "config.json": "e14dbdeed6dc9700fa90828cc78da20a39a78cb285f05b1703f136051adc9b25"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "ojybniv0_s1_conservative",
+      "policy": "ojybniv0_s1",
+      "profile": "conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/ojybniv0_s1_A_ramp20_s22/ojybniv0_s1_A_ramp20_s22_conservative",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/ojybniv0_s1_A_ramp20_s22/ojybniv0_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+      "source_sha256": "4b2ed960c2c9f5be4eb3a9fbd4c0c44054c478b783d851e3e793cb66cdb6b559",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/ojybniv0_s1_conservative.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/ojybniv0_s1_conservative",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/ojybniv0_s1_conservative",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9951171875,
+        "completion_rate": 0.9951171875,
+        "mean_success_time": 19.973411389102257,
+        "mean_gates": 22.957682291666668,
+        "crash_rate": 0.0048828125,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/ojybniv0_s1_A_ramp20_s22/ojybniv0_s1_A_ramp20_s22_conservative/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "4b2ed960c2c9f5be4eb3a9fbd4c0c44054c478b783d851e3e793cb66cdb6b559",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/ojybniv0_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 19.973411389102257,
+        "balanced_score": 19.973411389102257
+      },
+      "export_hashes": {
+        "policy.msgpack": "b1a8f0d61a87e8dceb84581706a1f7b176c9b4735df5cc77a280b1f3e4bfa1b8",
+        "config.json": "597d3168ab4612a3e309580dc0fdeb22bfb3e4ab7953a6f865a378fc203fd2f5"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "foz8qdfb_s1_default",
+      "policy": "foz8qdfb_s1",
+      "profile": "default",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_default",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+      "source_sha256": "5d2e6a735708eb29693d8bafda34676af6973761b18daaa764196fe790516e0c",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/foz8qdfb_s1_default.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/foz8qdfb_s1_default",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/foz8qdfb_s1_default",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9967447916666666,
+        "completion_rate": 0.9967447916666666,
+        "mean_success_time": 16.71072460357696,
+        "mean_gates": 22.959635416666668,
+        "crash_rate": 0.0032552083333333335,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "5d2e6a735708eb29693d8bafda34676af6973761b18daaa764196fe790516e0c",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 16.71072460357696,
+        "balanced_score": 16.71072460357696
+      },
+      "export_hashes": {
+        "policy.msgpack": "aa4b332b4406fe885dd6baed2ac3eba6aa347132cef417316ee5f486eb1f51b1",
+        "config.json": "a06eaafdf35af4e6cf90ff7b528661ceee4fc1d11d3257ac38c5e0acb36800d9"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "8i8g46fq_s1_default",
+      "policy": "8i8g46fq_s1",
+      "profile": "default",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/8i8g46fq_s1_A_ramp20_s22_default",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/8i8g46fq_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+      "source_sha256": "d46431bdab01be9de33d8ec6a87af2ef8dd0308a7da512e0067a09975df11e38",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/8i8g46fq_s1_default.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/8i8g46fq_s1_default",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/8i8g46fq_s1_default",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9967447916666666,
+        "completion_rate": 0.9967447916666666,
+        "mean_success_time": 17.238458150979508,
+        "mean_gates": 22.951822916666668,
+        "crash_rate": 0.0032552083333333335,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/8i8g46fq_s1_A_ramp20_s22_default/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "d46431bdab01be9de33d8ec6a87af2ef8dd0308a7da512e0067a09975df11e38",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/8i8g46fq_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 17.238458150979508,
+        "balanced_score": 17.238458150979508
+      },
+      "export_hashes": {
+        "policy.msgpack": "569c5a9ed5e24575ada752d2e290564287e5cff55f41336ee4c455f0a4181207",
+        "config.json": "42387519f6adc1e38d01ee3870e735fce9a2bf19302f2181aeec244ec3f4c54b"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "foz8qdfb_s1_aggressive",
+      "policy": "foz8qdfb_s1",
+      "profile": "aggressive",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_aggressive",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+      "source_sha256": "b4a65bbd76386edd62e2c799233efac779fa80523164edc3ddeeeafec2365f98",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/foz8qdfb_s1_aggressive.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/foz8qdfb_s1_aggressive",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/foz8qdfb_s1_aggressive",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9957682291666666,
+        "completion_rate": 0.9957682291666666,
+        "mean_success_time": 16.44915945914182,
+        "mean_gates": 22.945638020833332,
+        "crash_rate": 0.004231770833333333,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/foz8qdfb_s1_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "b4a65bbd76386edd62e2c799233efac779fa80523164edc3ddeeeafec2365f98",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/foz8qdfb_s1_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 16.44915945914182,
+        "balanced_score": 16.44915945914182
+      },
+      "export_hashes": {
+        "policy.msgpack": "062081c1e00f1d61190e9c1751862da8e93b45c52e90ca47111ce67abe669cee",
+        "config.json": "b32a96b6ebe70e65e629007f4e5a88cdc71f4c22c9ad145929ae55d4d7bb8af6"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "solo_lstm",
+      "name": "5ts22ayl_s2_aggressive",
+      "policy": "5ts22ayl_s2",
+      "profile": "aggressive",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/5ts22ayl_s2_A_ramp20_s22_aggressive",
+      "stage": "race",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/5ts22ayl_s2_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+      "source_sha256": "9c03230b0c1d1e81c63cb50bf7ba0d447c780217efe028fdc56d4480574a0080",
+      "frozen_league_checkpoint": "lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/residual_A/5ts22ayl_s2_aggressive.pkl",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/solo_candidates/league_pool_residual_A/5ts22ayl_s2_aggressive",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/solo_candidates/league_pool_residual_A/5ts22ayl_s2_aggressive",
+      "evaluation": {
+        "stage": "race",
+        "report_name": "final",
+        "episodes": 3072,
+        "seeds": [
+          610000,
+          620000,
+          630000
+        ],
+        "rules": "solo",
+        "success_rate": 0.9938151041666666,
+        "completion_rate": 0.9938151041666666,
+        "mean_success_time": 16.731948545164176,
+        "mean_gates": 22.872395833333332,
+        "crash_rate": 0.006184895833333333,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/5ts22ayl_s2_A_ramp20_s22_aggressive/checkpoints/race_final.pkl",
+        "checkpoint_sha256": "9c03230b0c1d1e81c63cb50bf7ba0d447c780217efe028fdc56d4480574a0080",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.2,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sim_to_real_finetune/5ts22ayl_s2_A_ramp20_s22/residual_snapshot.npz",
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90.0,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "all",
+        "leaderboard_score": 16.731948545164176,
+        "balanced_score": 16.731948545164176
+      },
+      "export_hashes": {
+        "policy.msgpack": "b14d99c405cad75fd74fc6885065e10525bc971d0535e7083f9dc718a488852d",
+        "config.json": "43738337c803c8b1b1f1b0541309a4ac622c242993206e84f57f1c9ea7bce667"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/level2_LSTM_solo.toml"
+    },
+    {
+      "group": "multi_lstm",
+      "name": "safe_progress_conservative_8ayvq6p8_s22",
+      "policy": "8ayvq6p8_s22",
+      "profile": "conservative",
+      "experiment": "safe_progress_conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/8ayvq6p8_s22",
+      "stage": "multi",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/8ayvq6p8_s22/checkpoints/multi_final.pkl",
+      "source_sha256": "40383ce28c49316492e0a05ca70253762e69d82eb708a746c1a041aa0edf2856",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_conservative_8ayvq6p8_s22",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_conservative_8ayvq6p8_s22",
+      "evaluation": {
+        "stage": "multi",
+        "report_name": "final",
+        "episodes": 3200,
+        "seeds": [
+          810000,
+          820000
+        ],
+        "rules": "official_full_race",
+        "success_rate": 0.0,
+        "completion_rate": 0.0,
+        "mean_success_time": null,
+        "mean_gates": 11.810625,
+        "crash_rate": 0.1234375,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/8ayvq6p8_s22/checkpoints/multi_final.pkl",
+        "checkpoint_sha256": "40383ce28c49316492e0a05ca70253762e69d82eb708a746c1a041aa0edf2856",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.0,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": null,
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "fixed",
+        "leaderboard_score": 150.0,
+        "balanced_score": 180.0,
+        "multi_downwash": false,
+        "win_rate": 0.0,
+        "loss_rate": 0.4309375,
+        "draw_rate": 0.5690625,
+        "collision_rate": 0.03375,
+        "unresolved_rate": 0.0,
+        "win_rate_vs_frozen_solo": 0.0,
+        "mean_success_time_vs_frozen_solo": null,
+        "completion_rate_vs_frozen_solo": 0.0,
+        "collision_rate_vs_frozen_solo": 0.0390625,
+        "win_rate_vs_fixed": 0.0,
+        "mean_success_time_vs_fixed": null,
+        "completion_rate_vs_fixed": 0.0,
+        "collision_rate_vs_fixed": 0.03375,
+        "win_rate_vs_historical": null,
+        "mean_success_time_vs_historical": null,
+        "completion_rate_vs_historical": null,
+        "collision_rate_vs_historical": null,
+        "win_rate_vs_controllers": 0.0,
+        "mean_success_time_vs_controllers": null,
+        "completion_rate_vs_controllers": 0.0,
+        "collision_rate_vs_controllers": 0.0,
+        "win_rate_vs_neural_fixed": 0.0,
+        "mean_success_time_vs_neural_fixed": null,
+        "completion_rate_vs_neural_fixed": 0.0,
+        "collision_rate_vs_neural_fixed": 0.04017857142857143,
+        "competitive_score": 1125.3375
+      },
+      "export_hashes": {
+        "policy.msgpack": "f2ebfe9797011ed646cb10f53dd835a2cb00ad4729ad37beb7193b95266408b0",
+        "config.json": "d9243d726fac22211dfd5ebc93f726431a143541f29a5ed3cd27c8285714dc3f"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/multi_level2_RL.toml"
+    },
+    {
+      "group": "multi_lstm",
+      "name": "safe_progress_default_fvuxkwr3_s22",
+      "policy": "fvuxkwr3_s22",
+      "profile": "default",
+      "experiment": "safe_progress_default",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/fvuxkwr3_s22",
+      "stage": "multi",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/fvuxkwr3_s22/checkpoints/multi_final.pkl",
+      "source_sha256": "06e22e351e4e7671597f54856a5f0cc747e0cf8d0e2ad2dada43e475e33d065c",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_default_fvuxkwr3_s22",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_default_fvuxkwr3_s22",
+      "evaluation": {
+        "stage": "multi",
+        "report_name": "final",
+        "episodes": 3200,
+        "seeds": [
+          810000,
+          820000
+        ],
+        "rules": "official_full_race",
+        "success_rate": 0.0,
+        "completion_rate": 0.0,
+        "mean_success_time": null,
+        "mean_gates": 14.071875,
+        "crash_rate": 0.164375,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/fvuxkwr3_s22/checkpoints/multi_final.pkl",
+        "checkpoint_sha256": "06e22e351e4e7671597f54856a5f0cc747e0cf8d0e2ad2dada43e475e33d065c",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.0,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": null,
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "fixed",
+        "leaderboard_score": 150.0,
+        "balanced_score": 180.0,
+        "multi_downwash": false,
+        "win_rate": 0.0,
+        "loss_rate": 0.5871875,
+        "draw_rate": 0.4128125,
+        "collision_rate": 0.0775,
+        "unresolved_rate": 0.0,
+        "win_rate_vs_frozen_solo": 0.0,
+        "mean_success_time_vs_frozen_solo": null,
+        "completion_rate_vs_frozen_solo": 0.0,
+        "collision_rate_vs_frozen_solo": 0.140625,
+        "win_rate_vs_fixed": 0.0,
+        "mean_success_time_vs_fixed": null,
+        "completion_rate_vs_fixed": 0.0,
+        "collision_rate_vs_fixed": 0.0775,
+        "win_rate_vs_historical": null,
+        "mean_success_time_vs_historical": null,
+        "completion_rate_vs_historical": null,
+        "collision_rate_vs_historical": null,
+        "win_rate_vs_controllers": 0.0,
+        "mean_success_time_vs_controllers": null,
+        "completion_rate_vs_controllers": 0.0,
+        "collision_rate_vs_controllers": 0.001953125,
+        "win_rate_vs_neural_fixed": 0.0,
+        "mean_success_time_vs_neural_fixed": null,
+        "completion_rate_vs_neural_fixed": 0.0,
+        "collision_rate_vs_neural_fixed": 0.09188988095238096,
+        "competitive_score": 1125.775
+      },
+      "export_hashes": {
+        "policy.msgpack": "cc45636277f1573b9ba2eabe299c78087c1dfe00a86cc3190ab03ab671e9130f",
+        "config.json": "f5acc5d30a1e6e6503ea09ec4140cd1fed82fd34c9aaab877865231f6c0ef519"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/multi_level2_RL.toml"
+    },
+    {
+      "group": "multi_lstm",
+      "name": "safe_progress_gate_aggressive_jalyqsr5_s22",
+      "policy": "jalyqsr5_s22",
+      "profile": "aggressive",
+      "experiment": "safe_progress_gate_aggressive",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/jalyqsr5_s22",
+      "stage": "multi",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/jalyqsr5_s22/checkpoints/multi_final.pkl",
+      "source_sha256": "2d40c328072c674cc8db0144822f8544d3ad1db8f06dda5ff4e56cd63d77c3bd",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_gate_aggressive_jalyqsr5_s22",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_gate_aggressive_jalyqsr5_s22",
+      "evaluation": {
+        "stage": "multi",
+        "report_name": "final",
+        "episodes": 3200,
+        "seeds": [
+          810000,
+          820000
+        ],
+        "rules": "official_full_race",
+        "success_rate": 0.44625,
+        "completion_rate": 0.44625,
+        "mean_success_time": 19.03817884327651,
+        "mean_gates": 16.37875,
+        "crash_rate": 0.55375,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/jalyqsr5_s22/checkpoints/multi_final.pkl",
+        "checkpoint_sha256": "2d40c328072c674cc8db0144822f8544d3ad1db8f06dda5ff4e56cd63d77c3bd",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.0,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": null,
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "fixed",
+        "leaderboard_score": 105.375,
+        "balanced_score": 135.375,
+        "multi_downwash": false,
+        "win_rate": 0.1228125,
+        "loss_rate": 0.5675,
+        "draw_rate": 0.3096875,
+        "collision_rate": 0.29625,
+        "unresolved_rate": 0.0,
+        "win_rate_vs_frozen_solo": 0.0,
+        "mean_success_time_vs_frozen_solo": 18.632413403741246,
+        "completion_rate_vs_frozen_solo": 0.2265625,
+        "collision_rate_vs_frozen_solo": 0.0,
+        "win_rate_vs_fixed": 0.1228125,
+        "mean_success_time_vs_fixed": 19.03817884327651,
+        "completion_rate_vs_fixed": 0.44625,
+        "collision_rate_vs_fixed": 0.29625,
+        "win_rate_vs_historical": null,
+        "mean_success_time_vs_historical": null,
+        "completion_rate_vs_historical": null,
+        "collision_rate_vs_historical": null,
+        "win_rate_vs_controllers": 0.708984375,
+        "mean_success_time_vs_controllers": 19.158126268833467,
+        "completion_rate_vs_controllers": 0.708984375,
+        "collision_rate_vs_controllers": 0.205078125,
+        "win_rate_vs_neural_fixed": 0.011160714285714286,
+        "mean_success_time_vs_neural_fixed": 18.997295354565544,
+        "completion_rate_vs_neural_fixed": 0.39620535714285715,
+        "collision_rate_vs_neural_fixed": 0.31361607142857145,
+        "competitive_score": 1080.2671875
+      },
+      "export_hashes": {
+        "policy.msgpack": "ef08ec416f422d7c81bbb0a125a294add914a164542fa8ff416fc78c8f51fed0",
+        "config.json": "5e95256fa78b043acff4c21f6ebd70893fc9d9796778649793dffb89d7a5b5ff"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/multi_level2_RL.toml"
+    },
+    {
+      "group": "multi_lstm",
+      "name": "safe_progress_gate_default_lvu0v9d0_s22",
+      "policy": "lvu0v9d0_s22",
+      "profile": "default",
+      "experiment": "safe_progress_gate_default",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/lvu0v9d0_s22",
+      "stage": "multi",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/lvu0v9d0_s22/checkpoints/multi_final.pkl",
+      "source_sha256": "f3629c20fcfd87624c5c823a19c37949f858435e1c288aeb7058cc3b48b0679b",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_gate_default_lvu0v9d0_s22",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_gate_default_lvu0v9d0_s22",
+      "evaluation": {
+        "stage": "multi",
+        "report_name": "final",
+        "episodes": 3200,
+        "seeds": [
+          810000,
+          820000
+        ],
+        "rules": "official_full_race",
+        "success_rate": 0.7028125,
+        "completion_rate": 0.7028125,
+        "mean_success_time": 19.66238282891897,
+        "mean_gates": 19.7990625,
+        "crash_rate": 0.2971875,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/lvu0v9d0_s22/checkpoints/multi_final.pkl",
+        "checkpoint_sha256": "f3629c20fcfd87624c5c823a19c37949f858435e1c288aeb7058cc3b48b0679b",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.0,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": null,
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 80,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.05,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "fixed",
+        "leaderboard_score": 19.66238282891897,
+        "balanced_score": 109.71875000000001,
+        "multi_downwash": false,
+        "win_rate": 0.3096875,
+        "loss_rate": 0.5228125,
+        "draw_rate": 0.1675,
+        "collision_rate": 0.1590625,
+        "unresolved_rate": 0.0,
+        "win_rate_vs_frozen_solo": 0.0,
+        "mean_success_time_vs_frozen_solo": 20.31692284804124,
+        "completion_rate_vs_frozen_solo": 0.1015625,
+        "collision_rate_vs_frozen_solo": 0.609375,
+        "win_rate_vs_fixed": 0.3096875,
+        "mean_success_time_vs_fixed": 19.66238282891897,
+        "completion_rate_vs_fixed": 0.7028125,
+        "collision_rate_vs_fixed": 0.1590625,
+        "win_rate_vs_historical": null,
+        "mean_success_time_vs_historical": null,
+        "completion_rate_vs_historical": null,
+        "collision_rate_vs_historical": null,
+        "win_rate_vs_controllers": 0.74609375,
+        "mean_success_time_vs_controllers": 19.845182748365154,
+        "completion_rate_vs_controllers": 0.74609375,
+        "collision_rate_vs_controllers": 0.236328125,
+        "win_rate_vs_neural_fixed": 0.2265625,
+        "mean_success_time_vs_neural_fixed": 19.624980810049962,
+        "completion_rate_vs_neural_fixed": 0.6945684523809523,
+        "collision_rate_vs_neural_fixed": 0.14434523809523808,
+        "competitive_score": 1048.5671875
+      },
+      "export_hashes": {
+        "policy.msgpack": "922e53ae483e69690b47baac6e84e62ad50bc944439640b39f52f048434e531a",
+        "config.json": "71ea2aec76b34c5ca1d0152841aa09970621c7fa246e96e2b308a01c94fa7d35"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/multi_level2_RL.toml"
+    },
+    {
+      "group": "multi_lstm",
+      "name": "safe_progress_aggressive_mau51e9s_s22",
+      "policy": "mau51e9s_s22",
+      "profile": "aggressive",
+      "experiment": "safe_progress_aggressive",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/mau51e9s_s22",
+      "stage": "multi",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/mau51e9s_s22/checkpoints/multi_final.pkl",
+      "source_sha256": "ed853d4e55d11f172ced3b0f0521dc901c17148c024dd9cd6525f9ebd6110f41",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_aggressive_mau51e9s_s22",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_aggressive_mau51e9s_s22",
+      "evaluation": {
+        "stage": "multi",
+        "report_name": "final",
+        "episodes": 3200,
+        "seeds": [
+          810000,
+          820000
+        ],
+        "rules": "official_full_race",
+        "success_rate": 0.6415625,
+        "completion_rate": 0.6415625,
+        "mean_success_time": 22.215245477757218,
+        "mean_gates": 19.1440625,
+        "crash_rate": 0.3584375,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/mau51e9s_s22/checkpoints/multi_final.pkl",
+        "checkpoint_sha256": "ed853d4e55d11f172ced3b0f0521dc901c17148c024dd9cd6525f9ebd6110f41",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.0,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": null,
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 90,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "fixed",
+        "leaderboard_score": 22.215245477757218,
+        "balanced_score": 115.84375,
+        "multi_downwash": false,
+        "win_rate": 0.1140625,
+        "loss_rate": 0.74875,
+        "draw_rate": 0.1371875,
+        "collision_rate": 0.1575,
+        "unresolved_rate": 0.0,
+        "win_rate_vs_frozen_solo": 0.0,
+        "mean_success_time_vs_frozen_solo": 22.243062663722682,
+        "completion_rate_vs_frozen_solo": 0.8671875,
+        "collision_rate_vs_frozen_solo": 0.015625,
+        "win_rate_vs_fixed": 0.1140625,
+        "mean_success_time_vs_fixed": 22.215245477757218,
+        "completion_rate_vs_fixed": 0.6415625,
+        "collision_rate_vs_fixed": 0.1575,
+        "win_rate_vs_historical": null,
+        "mean_success_time_vs_historical": null,
+        "completion_rate_vs_historical": null,
+        "collision_rate_vs_historical": null,
+        "win_rate_vs_controllers": 0.6796875,
+        "mean_success_time_vs_controllers": 21.067240895896123,
+        "completion_rate_vs_controllers": 0.6796875,
+        "collision_rate_vs_controllers": 0.26953125,
+        "win_rate_vs_neural_fixed": 0.006324404761904762,
+        "mean_success_time_vs_neural_fixed": 22.449559609421538,
+        "completion_rate_vs_neural_fixed": 0.6343005952380952,
+        "collision_rate_vs_neural_fixed": 0.13616071428571427,
+        "competitive_score": 1059.5671875
+      },
+      "export_hashes": {
+        "policy.msgpack": "fd95e7697b6bb06629335857e94929b0be5ae87875c7b14009d5f300e4ff3abc",
+        "config.json": "6b8c12e2c8d84ac26c584b495590e4307344638795ba448b38265f0375c0b1b1"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/multi_level2_RL.toml"
+    },
+    {
+      "group": "multi_lstm",
+      "name": "safe_progress_gate_conservative_qr316caf_s22",
+      "policy": "qr316caf_s22",
+      "profile": "conservative",
+      "experiment": "safe_progress_gate_conservative",
+      "run": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/qr316caf_s22",
+      "stage": "multi",
+      "source_checkpoint": "lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/qr316caf_s22/checkpoints/multi_final.pkl",
+      "source_sha256": "e20441a2f16677b80bab1be08b07b0cc5bc5b9574ba3a7c8b9f65499e3b0e3f8",
+      "destination": "lsy_drone_racing/control/rl_race_multi/deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_gate_conservative_qr316caf_s22",
+      "controller_file": "rl_race_multi_controller.py",
+      "model_dir": "deploy_model/multi_candidates/residual_A_n8fqgd24/safe_progress_gate_conservative_qr316caf_s22",
+      "evaluation": {
+        "stage": "multi",
+        "report_name": "final",
+        "episodes": 3200,
+        "seeds": [
+          810000,
+          820000
+        ],
+        "rules": "official_full_race",
+        "success_rate": 0.14625,
+        "completion_rate": 0.14625,
+        "mean_success_time": 23.8709823290507,
+        "mean_gates": 16.135,
+        "crash_rate": 0.23625,
+        "checkpoint": "/u/halle/zshiy/home_at/projects/lsy_drone_racing/lsy_drone_racing/control/rl_race_multi/outputs/sweeps/n8fqgd24/runs/qr316caf_s22/checkpoints/multi_final.pkl",
+        "checkpoint_sha256": "e20441a2f16677b80bab1be08b07b0cc5bc5b9574ba3a7c8b9f65499e3b0e3f8",
+        "sim_to_real": {
+          "preset": "residual",
+          "nominal_prob": 0.0,
+          "inference_delay_ms": null,
+          "boundary_margin_xy": [
+            0.0,
+            0.0
+          ],
+          "nominal_decay_steps": 0,
+          "nominal_final_prob": 0.0,
+          "version": "residual_v1",
+          "gate_margin": 0.0,
+          "weights_path": null,
+          "observation_delay_ms": null,
+          "rate_delay_ms": null,
+          "rate_filter_tau_ms": null,
+          "linear_acceleration_limit": 50.0,
+          "angular_acceleration_limit": 1500.0,
+          "allow_untrained": false,
+          "legacy_record_json": null,
+          "min_height_m": 0.1,
+          "max_tilt_deg": 70,
+          "takeoff_grace_s": 1.0,
+          "motor_free_fraction": 0.8,
+          "motor_penalty": 0.1,
+          "warmup_steps": 20,
+          "gain_range": [
+            0.9,
+            1.1
+          ],
+          "start_xy_half_width_m": 0.13
+        },
+        "opponent_selection": "fixed",
+        "leaderboard_score": 135.375,
+        "balanced_score": 165.375,
+        "multi_downwash": false,
+        "win_rate": 0.14625,
+        "loss_rate": 0.405625,
+        "draw_rate": 0.448125,
+        "collision_rate": 0.0546875,
+        "unresolved_rate": 0.0,
+        "win_rate_vs_frozen_solo": 0.0,
+        "mean_success_time_vs_frozen_solo": null,
+        "completion_rate_vs_frozen_solo": 0.0,
+        "collision_rate_vs_frozen_solo": 0.015625,
+        "win_rate_vs_fixed": 0.14625,
+        "mean_success_time_vs_fixed": 23.8709823290507,
+        "completion_rate_vs_fixed": 0.14625,
+        "collision_rate_vs_fixed": 0.0546875,
+        "win_rate_vs_historical": null,
+        "mean_success_time_vs_historical": null,
+        "completion_rate_vs_historical": null,
+        "collision_rate_vs_historical": null,
+        "win_rate_vs_controllers": 0.9140625,
+        "mean_success_time_vs_controllers": 23.8709823290507,
+        "completion_rate_vs_controllers": 0.9140625,
+        "collision_rate_vs_controllers": 0.064453125,
+        "win_rate_vs_neural_fixed": 0.0,
+        "mean_success_time_vs_neural_fixed": null,
+        "completion_rate_vs_neural_fixed": 0.0,
+        "collision_rate_vs_neural_fixed": 0.05282738095238095,
+        "competitive_score": 1107.265625
+      },
+      "export_hashes": {
+        "policy.msgpack": "d311cad239256aa84612dabd842e6b1c5ff3e13b81518059857f134364a13fae",
+        "config.json": "fe6c8636579e00189816c50c520dd2e2b595cdf34272ae18d879225c029f89c0"
+      },
+      "validation": {
+        "max_action_error": 0.0,
+        "exact_parameter_roundtrip": true,
+        "stateful_both_ranks": true,
+        "hold_50hz_at_100hz": true,
+        "reset_reproducible": true
+      },
+      "shared_config": "config/multi_level2_RL.toml"
+    }
+  ],
+  "unchanged_defaults": {
+    "lsy_drone_racing/control/rl_race/deploy_model/config.json": "fe8adf811a6c4c5237ef3d906e1889c568023c0c3ecbace875ddf7594761c662",
+    "lsy_drone_racing/control/rl_race/deploy_model/policy.msgpack": "7074fb1420afa81c4f2d05613a58b5960f2e3afcb4da5a3543593e09a51d8e92",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/config.json": "e5ee1d041248211afccbb70ed397f7e2137b202ee4315089657de1ca6f6768f2",
+    "lsy_drone_racing/control/rl_race_multi/deploy_model/policy.msgpack": "da76272dbd94351bfdf6ec43a1438392f7324219e4d9e6440b4c0216c364de0d",
+    "config/level2.toml": "a90a0a79311f83571c8a2d9c527ac4368b747fcb6b51657e245537da5c5aa25a",
+    "config/level2_LSTM_solo.toml": "2ce691571d7bf4ea3b310f28ecdaced4a616e434c97002afd731ab15da62401a",
+    "config/multi_level2_RL.toml": "39d01bed4d1c27e87be904da654957e3f60e5f91a021d9fc1acdb3dceddfb17a"
+  },
+  "recommendations": {
+    "single_mlp_stability": "haspxo0s_s2_conservative",
+    "single_mlp_balance": "u3isjquo_s1_default",
+    "single_lstm_balance": "foz8qdfb_s1_default",
+    "single_lstm_stability": "8i8g46fq_s1_conservative",
+    "multi": "safe_progress_gate_default_lvu0v9d0_s22"
+  },
+  "deployment_note": "Select a policy by setting controller.file and controller.model_dir in the existing shared TOML. Model paths are relative to the selected controller package. No per-policy TOMLs or transfer archive. Original successful-flight models and active default selections are preserved. Multi RL controllers receive full two-drone observations."
+}

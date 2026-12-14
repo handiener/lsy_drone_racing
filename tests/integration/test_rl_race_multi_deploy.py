@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from types import SimpleNamespace
 
 import jax
@@ -154,3 +155,82 @@ assert not any(k == "brax" or k.startswith("brax.") for k in sys.modules)
         text=True,
         timeout=60,
     )
+
+
+@pytest.mark.parametrize("rank", [0, 1])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_real_multi_loop_preserves_rl_opponent_observations(
+    bundle: Callable[..., tuple], monkeypatch: pytest.MonkeyPatch, rank: int, legacy: bool
+) -> None:
+    """Exercise the real launcher loop with fake ROS/radio and a real recurrent actor."""
+    import importlib.util
+    from pathlib import Path
+
+    raw = observations()
+    path, *_ = bundle(solo=False)
+    received = []
+
+    class LegacyController:
+        def __init__(self, *args: object) -> None:
+            pass
+
+        def compute_control(self, obs: dict, info: dict) -> np.ndarray:
+            np.testing.assert_array_equal(obs["pos"], raw["pos"][rank])
+            return np.zeros(4, np.float32)
+
+        def step_callback(self, *args: object) -> None:
+            pass
+
+    class FakeEnv:
+        unwrapped = property(lambda self: self)
+
+        def reset(self, **kwargs: object) -> tuple[dict, dict]:
+            return raw, dict(rank=rank)
+
+        def obs(self) -> dict:
+            return raw
+
+        def info(self) -> dict:
+            return dict(rank=rank)
+
+        def step(self, action: np.ndarray) -> tuple[dict, float, bool, bool, dict]:
+            assert action.shape == (4,) and np.isfinite(action).all()
+            received.append(action)
+            return raw, 0.0, True, False, {}
+
+        def close(self) -> None:
+            pass
+
+    node = SimpleNamespace(destroy_node=lambda: None)
+    monkeypatch.setitem(
+        sys.modules,
+        "rclpy",
+        SimpleNamespace(init=lambda: None, create_node=lambda _: node, ok=lambda: True),
+    )
+    script = Path(__file__).resolve().parents[2] / "scripts/multi_deploy.py"
+    spec = importlib.util.spec_from_file_location("multi_deploy_offline_test", script)
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+    monkeypatch.setattr(launcher.gymnasium, "make", lambda *a, **kw: FakeEnv())
+    monkeypatch.setattr(
+        launcher, "load_controller", lambda _: LegacyController if legacy else RaceController
+    )
+    config = ConfigDict(
+        dict(
+            controller=[dict(file="rl_race_multi_controller.py", model_dir=str(path))] * 2,
+            deploy=dict(
+                drones=[{}, {}],
+                check_drone_start_pos=False,
+                check_race_track=True,
+                real_track_objects=True,
+            ),
+            env=dict(
+                kwargs=[dict(freq=50, sensor_range=0.7, control_mode="attitude")] * 2,
+                track={},
+                randomizations={},
+            ),
+            sim=dict(dynamics="first_principles"),
+        )
+    )
+    launcher.control_loop(rank, config, SimpleNamespace(wait=lambda **kw: None))
+    assert len(received) == 1
