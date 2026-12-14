@@ -1,0 +1,9 @@
+item,kind,mass_g,weighed,flown_in,note
+cf1,drone,33.490,2026-12-14,runs/2026-12-14/sysid 1-7,without battery
+cf2,drone,31.776,2026-12-14,,without battery
+GD1097934,battery,9.274,2026-12-14,runs/2026-12-14/sysid 1-2,
+GC0781860,battery,9.289,2026-12-14,runs/2026-12-14/sysid 3,
+GC0781836,battery,9.211,2026-12-14,runs/2026-12-14/sysid 4,
+GE0494919,battery,9.166,2026-12-14,runs/2026-12-14/sysid 5,
+GC0781696,battery,9.149,2026-12-14,runs/2026-12-14/sysid 6,
+GC0781771,battery,9.221,2026-12-14,runs/2026-12-14/sysid 7,
