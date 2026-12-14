@@ -64,11 +64,12 @@ def build_cause_classifier(env: Any) -> Any:
     model, mjx_template = env.sim.mj_model, env.sim.mjx_data
     contact = mjx_template._impl.contact
     geom1, geom2 = np.asarray(contact.geom1[0]), np.asarray(contact.geom2[0])
+    root = model.body_rootid[model.geom_bodyid]  # props are child bodies of the drone
     names = [
-        (model.body(model.geom_bodyid[a]).name, model.body(model.geom_bodyid[b]).name)
+        (model.body(root[a]).name, model.body(root[b]).name)
         for a, b in zip(geom1, geom2, strict=True)
     ]
-    involves_drone = np.array(["drone:0" in pair for pair in names])
+    involves_drone = np.array(["0:drone" in pair for pair in names])
     gate_mask = jnp.asarray(
         involves_drone & np.array([any("gate:" in n for n in p) for p in names])
     )

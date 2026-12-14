@@ -29,8 +29,9 @@ dependencies = [
     "gymnasium[array-api] >= 1.2.0",
     "ml-collections >= 1.0",
     "packaging >= 24.0",
-    "crazyflow >= 0.4",
-    "mujoco>=3.3.0,<3.11.0", # unlock the mujoco version when gymnasium side is repaired
+    # crazyflow main: firmware-matched thrust clipping (#162, #165), integrator reset (#163), kd_z (#160)
+    "crazyflow @ git+https://github.com/learnsyslab/crazyflow@e9d5f322",
+    "mujoco >= 4.0", # crazyflow main needs MuJoCo 4
     "jax >= 0.7, < 0.12",
     "warp-lang",
     # PPO training and competition controller dependencies (available in default and gpu).

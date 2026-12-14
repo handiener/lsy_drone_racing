@@ -34,7 +34,7 @@ import numpy as np
 from crazyflow.dynamics import load_params as load_dynamics_params
 from crazyflow.sim import Sim
 from crazyflow.sim.pipeline import append_fn, insert_fn_before
-from crazyflow.sim.sim import seed_sim, sync_sim2mjx, use_box_collision
+from crazyflow.sim.sim import seed_sim, sync_sim2mjx
 from crazyflow.utils import leaf_replace
 from flax.struct import dataclass
 from gymnasium import spaces
@@ -392,7 +392,7 @@ class RaceCoreEnv:
             xml_path=Path(p) if (p := getattr(sim_config, "xml_path", None)) else None,
         )
         self._load_track_into_sim(track)
-        use_box_collision(self.sim, True)
+        _use_box_collision(self.sim)
 
         # 4) Create the environment data and settings
         self.track = track
@@ -831,6 +831,22 @@ def _mark_drones_for_reset(data: EnvData) -> EnvData:
     return data.replace(marked_for_reset=marked_for_reset)
 
 
+def _use_box_collision(sim: Sim):
+    """Collide with the drone's box instead of its 8.6 cm sphere.
+
+    crazyflow's ``use_box_collision`` matches ``col_box``/``col_sphere`` at the start of the geom
+    name, but the drone bodies are attached with an ``<i>:`` prefix since crazyflow main, so it
+    silently keeps the sphere. Match the name after the prefix instead.
+    """
+    for geom in sim.spec.geoms:
+        name = geom.name.rsplit(":", 1)[-1]
+        if name.startswith("col_sphere") or name.startswith("col_box"):
+            box = name.startswith("col_box")
+            geom.contype = geom.conaffinity = int(box)
+            geom.rgba[3] = float(box)
+    sim.build_mjx()
+
+
 def _load_contact_masks(sim: Sim) -> Array:
     """Load contact masks for the simulation that zero out irrelevant contacts per drone."""
     sim.contacts()  # Trigger initial contact information computation
@@ -839,17 +855,16 @@ def _load_contact_masks(sim: Sim) -> Array:
     masks = np.zeros((sim.n_drones, n_contacts), dtype=bool)
     # We only need one world to create the mask
     geom1, geom2 = (contact.geom1[0], contact.geom2[0])
+    # Geoms of child bodies (e.g. the spinning props) count as their root body, the drone
+    m = sim.mj_model
+    geom_root = m.body_rootid[m.geom_bodyid]
+    root1, root2 = geom_root[geom1], geom_root[geom2]
+    base = "drone_fused" if sim.fused_mjx_model else "drone"
     for i in range(sim.n_drones):
-        geom_start = sim.mj_model.body_geomadr[sim.mj_model.body(f"drone:{i}").id]
-        geom_count = sim.mj_model.body_geomnum[sim.mj_model.body(f"drone:{i}").id]
-        geom1_valid = (geom1 >= geom_start) & (geom1 < geom_start + geom_count)
-        geom2_valid = (geom2 >= geom_start) & (geom2 < geom_start + geom_count)
-        masks[i, :] = geom1_valid | geom2_valid
-    geom_start = sim.mj_model.body_geomadr[sim.mj_model.body("world").id]
-    geom_count = sim.mj_model.body_geomnum[sim.mj_model.body("world").id]
-    geom1_valid = (geom1 >= geom_start) & (geom1 < geom_start + geom_count)
-    geom2_valid = (geom2 >= geom_start) & (geom2 < geom_start + geom_count)
-    floor_mask = geom1_valid | geom2_valid
+        drone_id = m.body(f"{i}:{base}").id
+        masks[i, :] = (root1 == drone_id) | (root2 == drone_id)
+    world_id = m.body("world").id
+    floor_mask = (root1 == world_id) | (root2 == world_id)
     masks = masks & ~floor_mask  # Disable contacts with the floor
 
     masks = np.tile(masks[None, ...], (sim.n_worlds, 1, 1))
