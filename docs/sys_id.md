@@ -51,7 +51,7 @@ after about 153 s at 0.70-1.58 m, with at most 24° tilt and 0.37 m from the hov
 
 ## 2. Fly it
 
-Set up mocap and the estimator as for the jump test. Place the drone at the start (0.5, -1.0). The
+Set up mocap and the estimator as for the jump test. Place the drone at the start (0, 0). The
 drone needs a free cylinder of about 0.8 m radius from 0.4 m to 1.8 m above the start. Gates and
 obstacles need not be tracked. The default sequence takes about 2.5 min of flight plus landing, so
 start with a full pack.
