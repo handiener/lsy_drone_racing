@@ -54,8 +54,11 @@ def code_identity(root: Path) -> dict:
 
 
 def run_name_slug(name: str) -> str:
-    """Turn a free-text run name into a folder-safe slug: "New battery, 0.8" -> new-battery-0-8."""
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    """Turn a free-text run name into a folder-safe slug: "New battery, 0.8" -> new-battery-0-8.
+
+    Underscores are kept, so names such as sysid_1_cf2_medium_batt_1 stay as typed.
+    """
+    slug = re.sub(r"[^a-z0-9_]+", "-", name.lower()).strip("-_")
     if not slug:
         raise ValueError(f"Run name {name!r} has no letters or digits")
     return slug

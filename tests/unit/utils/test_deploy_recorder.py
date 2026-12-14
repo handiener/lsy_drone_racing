@@ -91,3 +91,10 @@ def test_default_directory_is_stamp_to_the_second(tmp_path: Path, monkeypatch: p
     DeploymentRecorder(None, {}).close()
     (run,) = (tmp_path / "runs").iterdir()
     assert re.fullmatch(r"deploy_\d{8}T\d{6}", run.name)
+
+
+def test_name_keeps_underscores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.chdir(tmp_path)
+    DeploymentRecorder(None, {}, name="sysid_1_cf2_medium_batt_1").close()
+    (run,) = (tmp_path / "runs").iterdir()
+    assert re.fullmatch(r"deploy_\d{8}T\d{6}_sysid_1_cf2_medium_batt_1", run.name)
