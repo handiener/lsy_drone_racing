@@ -1,11 +1,16 @@
 item,kind,mass_g,weighed,flown_in,note
 cf1,drone,33.490,2026-12-14,runs/2026-12-14/sysid 1-7,without battery
-cf2,drone,31.776,2026-12-14,,without battery
-GD1097934,battery,9.274,2026-12-14,runs/2026-12-14/sysid 1-2,
+cf2,drone,31.776,2026-12-14,runs/2026-12-14/sysid CF2 runs (deploy_20261214T145741 through deploy_20261214T151744),without battery
+GD1097934,battery,9.284,2026-12-14,runs/2026-12-14/sysid 1-2; runs/2026-12-14/sysid/deploy_20261214T145741_sysid_cf2_gd1097934,Previous measurement on 2026-12-14: 9.274 g; updated for CF2 runs
 GC0781860,battery,9.289,2026-12-14,runs/2026-12-14/sysid 3,
 GC0781836,battery,9.211,2026-12-14,runs/2026-12-14/sysid 4,
-GE0494919,battery,9.166,2026-12-14,runs/2026-12-14/sysid 5,
+GE0494919,battery,9.166,2026-12-14,runs/2026-12-14/sysid 5; runs/2026-12-14/sysid/deploy_20261214T151744_sysid_cf2_ge0494919,
 GC0781696,battery,9.149,2026-12-14,runs/2026-12-14/sysid 6,
 GC0781771,battery,9.221,2026-12-14,runs/2026-12-14/sysid 7,
 GE0554717,battery,9.309,2026-12-14,runs/2026-12-14/sysid 8 (deploy_20261214T143923),
-GE0548666,battery,9.342,2026-12-14,runs/2026-12-14/sysid 8 (deploy_20261214T144138),
+GE0548666,battery,9.326,2026-12-14,runs/2026-12-14/sysid 8 (deploy_20261214T144138); runs/2026-12-14/sysid/deploy_20261214T151555_sysid_cf2_ge0548666,Previous measurement on 2026-12-14: 9.342 g; updated for CF2 runs
+GD1098171,battery,9.218,2026-12-14,runs/2026-12-14/sysid/deploy_20261214T150038_sysid_cf2_gd1098171,
+GC0781613,battery,9.175,2026-12-14,runs/2026-12-14/sysid/deploy_20261214T150328_sysid_cf2_gc0781613,
+GC0781863,battery,9.189,2026-12-14,runs/2026-12-14/sysid/deploy_20261214T150530_sysid_cf2_gc0781863,
+GC0781762,battery,9.216,2026-12-14,runs/2026-12-14/sysid/deploy_20261214T150721_sysid_cf2_gc0781762,
+GE0750332,battery,9.154,2026-12-14,runs/2026-12-14/sysid/deploy_20261214T151138_sysid_cf2_ge0750332,
