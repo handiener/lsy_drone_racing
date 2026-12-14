@@ -42,13 +42,16 @@ from scipy.spatial.transform import Rotation as R
 
 from lsy_drone_racing.envs.randomize import (
     build_full_track_randomization_fn,
+    normal_mixture,
     randomize_drone_inertia_fn,
     randomize_drone_mass_fn,
+    randomize_drone_mass_total_fn,
     randomize_drone_pos_fn,
     randomize_drone_quat_fn,
     randomize_gate_pos_fn,
     randomize_gate_rpy_fn,
     randomize_obstacle_pos_fn,
+    randomize_thrust_gain_fn,
 )
 from lsy_drone_racing.envs.utils import gate_passed, load_gate_order, load_track
 
@@ -901,7 +904,9 @@ def rng_spec2fn(fn_spec: dict) -> Callable:
     if "shape" in kwargs:
         raise KeyError("Shape must not be specified for randomization functions.")
     kwargs = {k: np.array(v) if isinstance(v, list) else v for k, v in kwargs.items()}
-    jax_fn = partial(getattr(jax.random, fn_spec["fn"]), **kwargs)
+    custom = {"normal_mixture": normal_mixture}
+    base_fn = custom.get(fn_spec["fn"]) or getattr(jax.random, fn_spec["fn"])
+    jax_fn = partial(base_fn, **kwargs)
 
     def random_fn(*args: Any, **kwargs: Any) -> Array:
         return jax_fn(*args, **kwargs) * scale + offset
@@ -911,6 +916,8 @@ def rng_spec2fn(fn_spec: dict) -> Callable:
 
 def build_reset_fn(randomizations: dict) -> Callable[[SimData, Array], SimData]:
     """Build the reset hook for the simulation."""
+    if "drone_mass" in randomizations and "drone_mass_total" in randomizations:
+        raise ValueError("Use either drone_mass (offset) or drone_mass_total (absolute), not both")
     randomization_fns = ()
     for target, rng in sorted(randomizations.items()):
         match target:
@@ -920,6 +927,10 @@ def build_reset_fn(randomizations: dict) -> Callable[[SimData, Array], SimData]:
                 randomization_fns += (randomize_drone_quat_fn(rng),)
             case "drone_mass":
                 randomization_fns += (randomize_drone_mass_fn(rng),)
+            case "drone_mass_total":
+                randomization_fns += (randomize_drone_mass_total_fn(rng),)
+            case "thrust_gain":
+                randomization_fns += (randomize_thrust_gain_fn(rng),)
             case "drone_inertia":
                 randomization_fns += (randomize_drone_inertia_fn(rng),)
             case "gate_pos" | "gate_rpy" | "obstacle_pos":
@@ -958,7 +969,14 @@ def build_track_randomization_fn(
                 randomization_fns += (randomize_gate_rpy_fn(rng),)
             case "obstacle_pos":
                 randomization_fns += (randomize_obstacle_pos_fn(rng),)
-            case "drone_pos" | "drone_rpy" | "drone_mass" | "drone_inertia":
+            case (
+                "drone_pos"
+                | "drone_rpy"
+                | "drone_mass"
+                | "drone_mass_total"
+                | "drone_inertia"
+                | "thrust_gain"
+            ):
                 pass
             case _:
                 raise ValueError(f"Invalid target: {target}")

@@ -20,6 +20,10 @@ class ActionConfig:
     yaw_limit_deg: float = 70.0
     thrust_min_fraction: float = 0.0
     thrust_max_fraction: float = 1.0
+    # Absolute upper bound on the commanded collective thrust [N], applied after the fraction.
+    # 0.72 N keeps both real drones below cf2's firmware setpoint clamp (60000 PWM = 0.732 N),
+    # where the measured thrust is consistent across battery packs.
+    thrust_cap: float | None = None
     thrust_min: float = 0.0
     thrust_max: float = 1.0
 
@@ -30,6 +34,8 @@ class ActionConfig:
                 raise ValueError("Attitude limits must be in (0, 90] degrees")
         if not 0 <= self.thrust_min_fraction < self.thrust_max_fraction <= 1:
             raise ValueError("Thrust fractions must satisfy 0 <= min < max <= 1")
+        if self.thrust_cap is not None and self.thrust_cap <= 0:
+            raise ValueError("thrust_cap must be positive")
         if not self.thrust_max > self.thrust_min >= 0:
             raise ValueError("Need thrust_max > thrust_min >= 0")
 

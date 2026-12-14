@@ -61,6 +61,7 @@ def env_config(
     thrust_min_fraction: float = 0.0,
     thrust_max_fraction: float = 1.0,
     track_bounds: bool = False,
+    thrust_cap: float | None = None,
 ) -> EnvConfig:
     """Environment configuration of a stage (``pretrain`` or ``race``).
 
@@ -80,6 +81,7 @@ def env_config(
             yaw_limit_deg=yaw_limit_deg,
             thrust_min_fraction=thrust_min_fraction,
             thrust_max_fraction=thrust_max_fraction,
+            thrust_cap=thrust_cap,
         ),
         obs=ObsConfig(n_gates=n_gates),
         reward=reward,
@@ -126,6 +128,7 @@ def train(
     yaw_limit_deg: float = 70.0,
     thrust_min_fraction: float = 0.0,
     thrust_max_fraction: float = 1.0,
+    thrust_cap: float | None = 0.72,
     n_gates: int = 2,
     official_start_prob: float = 0.5,
     max_episode_steps: int = 750,
@@ -261,6 +264,7 @@ def train(
                 thrust_min_fraction,
                 thrust_max_fraction,
                 track_bounds,
+                thrust_cap,
             )
             eval_cfg = env_config(
                 stage,
@@ -275,6 +279,7 @@ def train(
                 thrust_min_fraction,
                 thrust_max_fraction,
                 track_bounds,
+                thrust_cap,
             )
             env = RaceEnv(num_envs, cfg, config_path=config, device=device, seed=seed)
             eval_env = RaceEnv(

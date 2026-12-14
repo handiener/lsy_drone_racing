@@ -84,7 +84,10 @@ fn = "uniform"
 [env.randomizations.drone_inertia]
 fn = "uniform"
 
-[env.randomizations.drone_mass]
+[env.randomizations.drone_mass_total]
+fn = "normal_mixture"
+
+[env.randomizations.thrust_gain]
 fn = "uniform"
 
 [env.randomizations.drone_pos]
@@ -114,9 +117,17 @@ minval = [ -0.1, -0.1, -0.1,]
 maxval = [ 1e-6, 1e-6, 1e-6,]
 minval = [ -1e-6, -1e-6, -1e-6,]
 
-[env.randomizations.drone_mass.kwargs]
-maxval = 0.005
-minval = -0.005
+# Weighed on 2026-12-14 (lsy_flight_logs/weights.csv): cf1 33.490 g, cf2 31.776 g, each plus
+# a GD/GE 350 mAh pack, 9.243 +- 0.074 g (6 packs). One drone per sample, then the pack.
+[env.randomizations.drone_mass_total.kwargs]
+means = [ 0.042733, 0.041019,]
+std = 0.000074
+
+# Achieved / requested collective thrust below saturation, sys-id 2026-12-14: 0.872-0.897
+# over 17 flights on both drones (median 0.881). Scales only the dynamics' thrust curves.
+[env.randomizations.thrust_gain.kwargs]
+minval = 0.87
+maxval = 0.90
 
 [env.randomizations.drone_pos.kwargs]
 maxval = [ 0.1, 0.1, 0.02,]

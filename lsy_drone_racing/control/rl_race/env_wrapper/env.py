@@ -129,12 +129,15 @@ class RaceEnv(Env):
         self._template = core.data
         low, high = core.single_action_space.low, core.single_action_space.high
         action_cfg = self.cfg.action
+        thrust_max = float(low[3] + (high[3] - low[3]) * action_cfg.thrust_max_fraction)
+        if action_cfg.thrust_cap is not None:
+            thrust_max = min(thrust_max, float(action_cfg.thrust_cap))
         self.action_cfg = ActionConfig(
             roll_limit_deg=action_cfg.roll_limit_deg,
             pitch_limit_deg=action_cfg.pitch_limit_deg,
             yaw_limit_deg=action_cfg.yaw_limit_deg,
             thrust_min=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_min_fraction),
-            thrust_max=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_max_fraction),
+            thrust_max=thrust_max,
         )
         self.start_pos = jnp.asarray(np.asarray(config.env.track.drones[0]["pos"], np.float32))
         self._path_start = build_path_start(

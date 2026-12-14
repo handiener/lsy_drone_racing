@@ -65,6 +65,59 @@ def randomize_drone_mass_fn(
     return randomize_drone_mass
 
 
+def randomize_drone_mass_total_fn(
+    randomize_fn: Callable[[jax.random.PRNGKey, tuple[int]], jax.Array],
+) -> Callable[[SimData, Array], SimData]:
+    """Create a function that sets the drone mass to a sample (absolute, in kg).
+
+    Unlike ``drone_mass``, which adds an offset to the nominal mass, this replaces it, e.g. with
+    a ``normal_mixture`` over the weighed drones plus a battery pack.
+    """
+
+    def randomize_drone_mass_total(data: SimData, mask: Array) -> SimData:
+        key, subkey = jax.random.split(data.core.rng_key)
+        shape = (data.core.n_worlds, data.core.n_drones, 1)
+        params = leaf_replace(data.params, mask, mass=randomize_fn(subkey, shape=shape))
+        return data.replace(core=data.core.replace(rng_key=key), params=params)
+
+    return randomize_drone_mass_total
+
+
+def randomize_thrust_gain_fn(
+    randomize_fn: Callable[[jax.random.PRNGKey, tuple[int]], jax.Array],
+) -> Callable[[SimData, Array], SimData]:
+    """Create a function that scales the rotor thrust and torque curves by a sampled gain.
+
+    Only the dynamics' ``rpm2thrust`` and ``rpm2torque`` change; the controllers keep their own
+    nominal curves. A commanded thrust T therefore produces gain * T, as measured on the real
+    drones (achieved / requested collective thrust below saturation).
+    """
+
+    def randomize_thrust_gain(data: SimData, mask: Array) -> SimData:
+        key, subkey = jax.random.split(data.core.rng_key)
+        # (worlds, drones, 1, 1): the curves broadcast against the four rotor speeds.
+        gain = randomize_fn(subkey, shape=(data.core.n_worlds, data.core.n_drones, 1, 1))
+        params = leaf_replace(
+            data.params,
+            mask,
+            rpm2thrust=data.params.rpm2thrust * gain,
+            rpm2torque=data.params.rpm2torque * gain,
+        )
+        return data.replace(core=data.core.replace(rng_key=key), params=params)
+
+    return randomize_thrust_gain
+
+
+def normal_mixture(
+    key: jax.random.PRNGKey, shape: tuple[int, ...], means: Array, std: float | Array
+) -> Array:
+    """Pick one of ``means`` uniformly per element and add Gaussian noise with ``std``."""
+    choose_key, noise_key = jax.random.split(key)
+    means = jp.asarray(means)
+    idx = jax.random.randint(choose_key, shape, 0, means.shape[0])
+    return means[idx] + jp.asarray(std) * jax.random.normal(noise_key, shape)
+
+
 def randomize_drone_inertia_fn(
     randomize_fn: Callable[[jax.random.PRNGKey, tuple[int]], jax.Array],
 ) -> Callable[[SimData, Array], SimData]:

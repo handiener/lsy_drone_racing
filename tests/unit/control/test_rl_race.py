@@ -237,6 +237,16 @@ def test_thrust_fraction_config_and_physical_bounds():
             ActionConfig(thrust_min_fraction=low, thrust_max_fraction=high)
 
 
+def test_thrust_cap_config():
+    from lsy_drone_racing.control.rl_race.train import env_config
+
+    assert env_config("race", 70, 60, 50, 0.5, 750).action.thrust_cap is None
+    cfg = env_config("race", 70, 60, 50, 0.5, 750, thrust_cap=0.72)
+    assert cfg.action.thrust_cap == 0.72
+    with pytest.raises(ValueError, match="thrust_cap"):
+        ActionConfig(thrust_cap=0.0)
+
+
 def test_network_config_factory_preserves_brax_networks():
     import jax
 
