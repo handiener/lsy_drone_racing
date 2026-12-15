@@ -223,6 +223,7 @@ def test_real_multi_loop_preserves_rl_opponent_observations(
                 check_drone_start_pos=False,
                 check_race_track=True,
                 real_track_objects=True,
+                connection="radio",
             ),
             env=dict(
                 kwargs=[dict(freq=50, sensor_range=0.7, control_mode="attitude")] * 2,

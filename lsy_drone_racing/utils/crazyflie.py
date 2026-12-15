@@ -538,11 +538,11 @@ class Crazyflie:
             self.record_event("go_to_sent", pos=pos, yaw=yaw, duration=duration, linear=linear)
 
     async def _arm(self) -> None:
-        await self.cf.platform().send_arming_request(do_arm=True)
+        await self.cf.supervisor().send_arming_request(do_arm=True)
         await asyncio.sleep(0.8)
 
     async def _emergency_stop(self) -> None:
-        await self.cf.localization().emergency().send_emergency_stop()
+        await self.cf.supervisor().send_emergency_stop()
         if self.record_event is not None:
             self.record_event("emergency_stop_sent")
 
