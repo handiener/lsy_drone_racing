@@ -231,6 +231,7 @@ def test_real_multi_loop_preserves_rl_opponent_observations(
         dict(
             controller=[dict(file="rl_race_multi_controller.py", model_dir=str(path))] * 2,
             deploy=dict(
+                connection="radio",
                 drones=[{}, {}],
                 check_drone_start_pos=False,
                 check_race_track=True,

@@ -80,6 +80,7 @@ def control_loop(
             dynamics=config.sim.dynamics,
             sensor_range=config.env.sensor_range,
             control_mode=config.env.control_mode,
+            connection=config.deploy.connection,
         )
         if recorder:
             env.unwrapped.drone.record_event = recorder.record
