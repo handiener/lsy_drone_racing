@@ -10,6 +10,16 @@ The race stage's ``race_final.pkl`` keeps the full-learning-rate policy as a bra
 annealed policy is ``anneal_final.pkl`` (export with ``--stage=anneal``). ``--start_stage=anneal``
 anneals an existing full-learning-rate checkpoint.
 
+``--limits``: aggressiveness-dependent command limits (``env_wrapper/limits.py``) with the
+aggressiveness as a policy input, drawn per episode from ``--aggressiveness`` (a number fixes it).
+Evaluations during training run at ``--eval_aggressiveness`` (default: the range's low end, so
+the pretrain switch uses the strictest level); the final evaluation also covers 0, 1/3, 2/3, 1.
+``--pretrain_aggressiveness`` narrows the range during pre-training (curriculum: the race stage
+widens it to ``--aggressiveness``). ``--hover_centered`` puts thrust action 0 at hover;
+``--takeoff_timeout_s`` ends episodes that have not taken off by then as crashes.
+``--hold_yaw`` drops the yaw action (yaw command 0). ``--total_steps`` lets the race stage run
+until pretrain + race reach that many steps.
+
 Usage::
 
     python -m lsy_drone_racing.control.rl_race.train --run_name=race_s1 --seed=1 \
@@ -35,6 +45,7 @@ from lsy_drone_racing.control.rl_race import brax_ppo_train as ppo
 from lsy_drone_racing.control.rl_race.env_wrapper import rewards
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import ActionConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.env import EnvConfig, RaceEnv
+from lsy_drone_racing.control.rl_race.env_wrapper.limits import LimitConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig
 from lsy_drone_racing.control.rl_race.env_wrapper.starts import StartConfig
 from lsy_drone_racing.control.rl_race.network import NetworkConfig
@@ -62,6 +73,11 @@ def env_config(
     thrust_max_fraction: float = 1.0,
     track_bounds: bool = False,
     thrust_cap: float | None = None,
+    collision_margin: float = 0.0,
+    limit_cfg: LimitConfig | None = None,
+    hold_yaw: bool = False,
+    hover_centered: bool = False,
+    takeoff_timeout_s: float | None = None,
 ) -> EnvConfig:
     """Environment configuration of a stage (``pretrain`` or ``race``).
 
@@ -75,6 +91,7 @@ def env_config(
     return EnvConfig(
         max_episode_steps=max_steps,
         track_bounds=track_bounds,
+        collision_margin=collision_margin,
         action=ActionConfig(
             roll_limit_deg=roll_limit_deg,
             pitch_limit_deg=pitch_limit_deg,
@@ -82,10 +99,18 @@ def env_config(
             thrust_min_fraction=thrust_min_fraction,
             thrust_max_fraction=thrust_max_fraction,
             thrust_cap=thrust_cap,
+            hold_yaw=hold_yaw,
+            hover_centered=hover_centered,
         ),
-        obs=ObsConfig(n_gates=n_gates),
+        obs=ObsConfig(
+            n_gates=n_gates,
+            action_dim=3 if hold_yaw else 4,
+            aggressiveness=limit_cfg is not None and limit_cfg.enabled,
+        ),
+        limits=limit_cfg or LimitConfig(),
         reward=reward,
         start=StartConfig(official_prob=official_prob),
+        takeoff_timeout_s=takeoff_timeout_s,
     )
 
 
@@ -129,6 +154,14 @@ def train(
     thrust_min_fraction: float = 0.0,
     thrust_max_fraction: float = 1.0,
     thrust_cap: float | None = 0.72,
+    collision_margin: float = 0.05,
+    hold_yaw: bool = False,
+    limits: bool = False,
+    aggressiveness: float | tuple[float, float] = (0.0, 1.0),
+    pretrain_aggressiveness: float | tuple[float, float] | None = None,
+    hover_centered: bool = False,
+    takeoff_timeout_s: float | None = None,
+    eval_aggressiveness: float | None = None,
     n_gates: int = 2,
     official_start_prob: float = 0.5,
     max_episode_steps: int = 750,
@@ -139,6 +172,7 @@ def train(
     pretrain_progress: float | None = None,
     pretrain_path_lateral: float | None = None,
     race_steps: int = 12_000_000_000,
+    total_steps: int | None = None,
     switch_success: float = 0.3,
     critic_only_iterations: int = 10,
     start_params: str | None = None,
@@ -156,6 +190,9 @@ def train(
     race_lap: float | None = 10.0,
     race_lap_bonus: float | None = None,
     race_lap_ref: float | None = None,
+    cmd_rate: float | None = None,
+    cmd_rate_ref: float | None = None,
+    ang_vel: float | None = None,
     # PPO (Brax): one iteration = num_envs * unroll_length * (batch * minibatches / num_envs).
     num_envs: int = 16384,
     unroll_length: int = 32,
@@ -230,6 +267,8 @@ def train(
         "progress": pretrain_progress,
         "path_lateral": pretrain_path_lateral,
     }
+    shared = {"cmd_rate": cmd_rate, "cmd_rate_ref": cmd_rate_ref, "ang_vel": ang_vel}
+    overrides.update(shared)
     pretrain_reward = {key: value for key, value in overrides.items() if value is not None}
     race_reward = {
         key: value
@@ -240,9 +279,31 @@ def train(
             "lap": race_lap,
             "lap_bonus": race_lap_bonus,
             "lap_ref": race_lap_ref,
+            **shared,
         }.items()
         if value is not None
     }
+    if isinstance(aggressiveness, (int, float)):
+        aggressiveness = (float(aggressiveness), float(aggressiveness))
+    limit_cfg = LimitConfig(enabled=limits, aggressiveness=tuple(aggressiveness))
+    if pretrain_aggressiveness is None:
+        pretrain_limit_cfg = limit_cfg
+    else:
+        if isinstance(pretrain_aggressiveness, (int, float)):
+            pretrain_aggressiveness = (float(pretrain_aggressiveness),) * 2
+        pretrain_limit_cfg = LimitConfig(
+            enabled=limits, aggressiveness=tuple(float(v) for v in pretrain_aggressiveness)
+        )
+    if eval_aggressiveness is None:
+        eval_aggressiveness = limit_cfg.aggressiveness[0]
+    eval_limit_cfg = limit_cfg.fixed(eval_aggressiveness)
+    # Pre-training evaluations (and the switch) run at the low end of the pre-training range, so a
+    # run that pre-trains at a = 0 and races at a = 1 switches on its a = 0 success.
+    pretrain_eval_limit_cfg = (
+        eval_limit_cfg
+        if pretrain_aggressiveness is None
+        else pretrain_limit_cfg.fixed(pretrain_limit_cfg.aggressiveness[0])
+    )
     step_offset = start_step
     params = load_params(start_params) if start_params else None
     stage_log: list[dict[str, Any]] = []
@@ -265,6 +326,11 @@ def train(
                 thrust_max_fraction,
                 track_bounds,
                 thrust_cap,
+                collision_margin,
+                pretrain_limit_cfg if stage == "pretrain" else limit_cfg,
+                hold_yaw,
+                hover_centered,
+                takeoff_timeout_s,
             )
             eval_cfg = env_config(
                 stage,
@@ -280,11 +346,21 @@ def train(
                 thrust_max_fraction,
                 track_bounds,
                 thrust_cap,
+                collision_margin,
+                pretrain_eval_limit_cfg if stage == "pretrain" else eval_limit_cfg,
+                hold_yaw,
+                hover_centered,
+                takeoff_timeout_s,
             )
             env = RaceEnv(num_envs, cfg, config_path=config, device=device, seed=seed)
             eval_env = RaceEnv(
                 num_eval_envs, eval_cfg, config_path=config, device=device, seed=seed + 10_000
             )
+            if stage == "race" and total_steps is not None:
+                race_steps = total_steps - step_offset
+                if race_steps <= 0:
+                    print(f"No race steps left of total_steps={total_steps:,d}.", flush=True)
+                    break
             steps = {"pretrain": pretrain_max_steps, "race": race_steps, "anneal": anneal_steps}[
                 stage
             ]
@@ -294,10 +370,12 @@ def train(
                         "stage": stage,
                         "config_path": str(env.config_path),
                         "env": asdict(cfg),
+                        "eval_aggressiveness": eval_aggressiveness,
                         "network": network,
                         "freq": env.freq,
                         "thrust_min": env.action_cfg.thrust_min,
                         "thrust_max": env.action_cfg.thrust_max,
+                        "thrust_hover": env.action_cfg.thrust_hover,
                         "settings": {
                             k: str(v) if isinstance(v, Path) else v for k, v in settings.items()
                         },
@@ -447,7 +525,23 @@ def train(
                 seeds=final_eval_seeds,
                 batch_size=final_eval_batch_size,
                 device=device,
+                aggressiveness=eval_aggressiveness if limits else None,
             )
+            levels = (0.0, 1 / 3, 2 / 3, 1.0)
+            if limits and limit_cfg.aggressiveness[0] < limit_cfg.aggressiveness[1]:
+                for level in levels:
+                    extra = evaluate(
+                        str(run_dir),
+                        stage=stage_log[-1]["stage"],
+                        episodes=final_eval_episodes,
+                        seeds=final_eval_seeds,
+                        batch_size=final_eval_batch_size,
+                        device=device,
+                        aggressiveness=level,
+                        report_name=f"final_a{round(level * 3)}of3",
+                    )
+                    for key in ("success_rate", "mean_success_time", "mean_gates"):
+                        report[f"a{round(level * 3)}of3/{key}"] = extra[key]
             if wandb_run is not None:
                 wandb_run.log(
                     {f"final/{k}": v for k, v in report.items() if isinstance(v, (int, float))},

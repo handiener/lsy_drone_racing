@@ -347,6 +347,7 @@ class RaceCoreEnv:
         seed: int | None = None,
         max_episode_steps: int = 1500,
         device: Literal["cpu", "gpu"] = "cpu",
+        collision_margin: float = 0.0,
     ):
         """Initialize the DroneRacingEnv.
 
@@ -364,6 +365,8 @@ class RaceCoreEnv:
             max_episode_steps: Maximum number of steps per episode. Needs to be tracked manually for
                 vectorized environments.
             device: Device used for the environment and the simulation.
+            collision_margin: Grow the drone's collision box by this much [m] on every side (for
+                training with a safety margin to gates and obstacles; 0 is the real size).
         """
         super().__init__()
         # 1) Sanitize args
@@ -395,7 +398,7 @@ class RaceCoreEnv:
             xml_path=Path(p) if (p := getattr(sim_config, "xml_path", None)) else None,
         )
         self._load_track_into_sim(track)
-        _use_box_collision(self.sim)
+        _use_box_collision(self.sim, margin=collision_margin)
 
         # 4) Create the environment data and settings
         self.track = track
@@ -834,19 +837,23 @@ def _mark_drones_for_reset(data: EnvData) -> EnvData:
     return data.replace(marked_for_reset=marked_for_reset)
 
 
-def _use_box_collision(sim: Sim):
-    """Collide with the drone's box instead of its 8.6 cm sphere.
+def _use_box_collision(sim: Sim, margin: float = 0.0):
+    """Collide with the drone's box instead of its 8.6 cm sphere, grown by ``margin`` on each side.
 
     crazyflow's ``use_box_collision`` matches ``col_box``/``col_sphere`` at the start of the geom
     name, but the drone bodies are attached with an ``<i>:`` prefix since crazyflow main, so it
     silently keeps the sphere. Match the name after the prefix instead.
     """
+    if margin < 0:
+        raise ValueError("collision margin must be non-negative")
     for geom in sim.spec.geoms:
         name = geom.name.rsplit(":", 1)[-1]
         if name.startswith("col_sphere") or name.startswith("col_box"):
             box = name.startswith("col_box")
             geom.contype = geom.conaffinity = int(box)
             geom.rgba[3] = float(box)
+            if box:
+                geom.size = [s + margin for s in geom.size]
     sim.build_mjx()
 
 

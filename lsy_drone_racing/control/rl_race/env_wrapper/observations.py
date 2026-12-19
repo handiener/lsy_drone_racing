@@ -20,13 +20,22 @@ class ObsConfig:
 
     n_gates: int = 2
     n_obstacles: int = 4
+    action_dim: int = 4  # size of the previous (applied) action
+    aggressiveness: bool = False  # append the episode's aggressiveness input
 
     @property
     def size(self) -> int:
-        """Flattened feature dimension for a ``action_dim``-free layout plus 4 previous actions."""
-        # pos 3, rotation 9, body vel 3, ang vel 3, previous action 4, progress 1,
-        # per gate: center 3 + normal 3 + valid 1, per obstacle: relative position 3.
-        return 23 + 7 * self.n_gates + 3 * self.n_obstacles
+        """Flattened feature dimension."""
+        # pos 3, rotation 9, body vel 3, ang vel 3, previous action, progress 1,
+        # per gate: center 3 + normal 3 + valid 1, per obstacle: relative position 3,
+        # aggressiveness 1 (optional, last).
+        return (
+            19
+            + self.action_dim
+            + 7 * self.n_gates
+            + 3 * self.n_obstacles
+            + int(self.aggressiveness)
+        )
 
 
 def squeeze_drone_axis(raw: dict[str, Array]) -> dict[str, Array]:
@@ -34,13 +43,16 @@ def squeeze_drone_axis(raw: dict[str, Array]) -> dict[str, Array]:
     return {key: value[:, 0] for key, value in raw.items()}
 
 
-def encode(raw: dict[str, Array], previous_action: Array, cfg: ObsConfig) -> Array:
+def encode(
+    raw: dict[str, Array], previous_action: Array, cfg: ObsConfig, aggressiveness: Array | None = None
+) -> Array:
     """Encode one batch of squeezed observations into features of shape (n, cfg.size).
 
     Args:
         raw: Output of ``race_core.obs`` after ``squeeze_drone_axis``.
-        previous_action: (n, 4) last policy action in [-1, 1].
+        previous_action: (n, cfg.action_dim) last (applied) action in [-1, 1].
         cfg: Feature layout.
+        aggressiveness: (n,) input in [0, 1]; required when ``cfg.aggressiveness``.
     """
     pos = raw["pos"]
     count = pos.shape[0]
@@ -84,4 +96,6 @@ def encode(raw: dict[str, Array], previous_action: Array, cfg: ObsConfig) -> Arr
         if missing > 0:
             nearest = jnp.concatenate([nearest, jnp.zeros((count, missing, 3))], axis=1)
         features.append(nearest.reshape(count, -1))
+    if cfg.aggressiveness:
+        features.append(jnp.reshape(aggressiveness, (count, 1)))
     return jnp.concatenate(features, axis=1).astype(jnp.float32)

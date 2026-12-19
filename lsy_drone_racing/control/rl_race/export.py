@@ -82,6 +82,7 @@ def export(
             },
             "thrust_min": config["thrust_min"],
             "thrust_max": config["thrust_max"],
+            "thrust_hover": config.get("thrust_hover"),
         },
         "network": config["network"],
         "freq": config["freq"],

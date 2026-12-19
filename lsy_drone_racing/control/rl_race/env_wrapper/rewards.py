@@ -19,7 +19,7 @@ from dataclasses import dataclass, replace
 import jax.numpy as jnp
 from jax import Array
 
-COMPONENTS = ("gate", "lap", "time", "ang_vel", "crash", "progress", "lap_bonus")
+COMPONENTS = ("gate", "lap", "time", "ang_vel", "crash", "progress", "lap_bonus", "cmd_rate")
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,11 @@ class RewardConfig:
     path_lateral: float = 1.0  # Weight of the distance-to-path term in the path potential.
     lap_bonus: float = 0.0  # Per second the lap is faster than lap_ref (negative if slower).
     lap_ref: float = 4.0  # Reference lap time of the lap bonus, in seconds.
+    # Penalty on the applied roll/pitch command rate (step-to-step change times the control
+    # frequency), -cmd_rate * (w_roll^2 + w_pitch^2) / cmd_rate_ref^2 per step, after Pasumarti et
+    # al. 2025 (their -0.15 on commanded body rates). cmd_rate_ref in rad/s.
+    cmd_rate: float = 0.0
+    cmd_rate_ref: float = 10.0
 
 
 REWARD_PRESETS = {"race": RewardConfig(), "dense_path": RewardConfig(progress=15.0)}
@@ -61,6 +66,7 @@ def compute(
     ang_vel: Array,
     progress: Array,
     lap_seconds: Array | None = None,
+    cmd_rate_sq: Array | None = None,
 ) -> tuple[Array, dict[str, Array]]:
     """Total reward and its components, each (n,).
 
@@ -72,6 +78,7 @@ def compute(
             crash steps.
         lap_seconds: (n,) episode time in seconds, used on the finishing step for the lap bonus;
             ``None`` means no bonus.
+        cmd_rate_sq: (n,) squared roll/pitch command rate in (rad/s)^2; ``None`` means zero.
     """
     if lap_seconds is None:
         lap_seconds = jnp.full(event["gates"].shape, cfg.lap_ref, dtype=jnp.float32)
@@ -86,5 +93,9 @@ def compute(
         * event["finished"].astype(jnp.float32)
         * (cfg.lap_ref - lap_seconds),
     }
+    if cmd_rate_sq is not None:
+        components["cmd_rate"] = -cfg.cmd_rate * cmd_rate_sq / cfg.cmd_rate_ref**2
+    else:
+        components["cmd_rate"] = jnp.zeros(event["gates"].shape, dtype=jnp.float32)
     total = sum(components.values())
     return total.astype(jnp.float32), components

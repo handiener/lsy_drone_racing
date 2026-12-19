@@ -13,6 +13,7 @@ import numpy as np
 from .controller import policy_mean_action
 from .env_wrapper.actions import ActionConfig
 from .env_wrapper.env import EnvConfig, RaceEnv
+from .env_wrapper.limits import LimitConfig
 from .env_wrapper.observations import ObsConfig
 from .env_wrapper.rewards import RewardConfig
 from .env_wrapper.starts import StartConfig
@@ -36,8 +37,13 @@ def evaluate(
     batch_size: int = 256,
     device: str = "gpu",
     report_name: str = "final",
+    aggressiveness: float | None = None,
 ) -> dict:
-    """Evaluate `episodes` official-start episodes per seed; write JSON and episode rows."""
+    """Evaluate `episodes` official-start episodes per seed; write JSON and episode rows.
+
+    ``aggressiveness`` fixes the limits' input (runs trained with ``--limits``); default: the
+    stage's evaluation value, else the low end of its training range.
+    """
     if episodes < 1 or batch_size < 1 or not seeds:
         raise ValueError("Positive episode count, batch size and nonempty seeds required")
     if not report_name or Path(report_name).name != report_name or report_name in {".", ".."}:
@@ -45,13 +51,20 @@ def evaluate(
     run = Path(run_dir).resolve()
     config = json.loads((run / f"{stage}_config.json").read_text())
     c = config["env"]
+    limit_cfg = LimitConfig(**c.get("limits", {}))
+    if aggressiveness is None:
+        aggressiveness = config.get("eval_aggressiveness", limit_cfg.aggressiveness[0])
+    limit_cfg = limit_cfg.fixed(float(aggressiveness))
     cfg = EnvConfig(
         max_episode_steps=c["max_episode_steps"],
         track_bounds=c.get("track_bounds", False),
+        collision_margin=c.get("collision_margin", 0.0),
         action=ActionConfig(**c["action"]),
         obs=ObsConfig(**c["obs"]),
         reward=RewardConfig(**c["reward"]),
         start=StartConfig(official_prob=1.0),
+        limits=limit_cfg,
+        takeoff_timeout_s=c.get("takeoff_timeout_s"),
     )
     arrays = jax.tree.map(
         jnp.asarray,
@@ -109,6 +122,7 @@ def evaluate(
     report = dict(
         stage=stage,
         report_name=report_name,
+        aggressiveness=float(aggressiveness) if limit_cfg.enabled else None,
         batch_size=count,
         episodes=len(rows),
         episodes_per_seed=episodes,

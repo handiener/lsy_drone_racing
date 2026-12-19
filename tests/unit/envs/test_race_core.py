@@ -520,3 +520,33 @@ def test_stacked_gate_has_no_stand(pos: list[float], yaw: float, has_stand: bool
     ]
     assert stands == [True, has_stand]
     env.close()
+
+
+@pytest.mark.unit
+def test_collision_margin_grows_only_the_drone_box():
+    """The training-only margin enlarges the drone's collision box; other geoms keep their size."""
+    from lsy_drone_racing.envs.drone_race import VecDroneRaceEnv
+
+    config = load_config(CONFIG_PATH / "level0.toml")
+
+    def sizes(margin: float) -> tuple[np.ndarray, np.ndarray]:
+        env = VecDroneRaceEnv(
+            num_envs=1,
+            freq=config.env.freq,
+            sim_config=config.sim,
+            track=config.env.track,
+            sensor_range=config.env.sensor_range,
+            collision_margin=margin,
+        )
+        m = env.sim.mj_model
+        names = [m.geom(i).name.rsplit(":", 1)[-1] for i in range(m.ngeom)]
+        box = np.array([m.geom_size[i] for i, n in enumerate(names) if n.startswith("col_box")])
+        other = np.array([m.geom_size[i] for i, n in enumerate(names) if not n.startswith("col_box")])
+        env.close()
+        return box, other
+
+    box0, other0 = sizes(0.0)
+    box5, other5 = sizes(0.05)
+    assert len(box0) > 0
+    np.testing.assert_allclose(box5, box0 + 0.05, atol=1e-9)
+    np.testing.assert_allclose(other5, other0)

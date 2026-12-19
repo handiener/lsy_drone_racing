@@ -5,7 +5,15 @@ used with ``wrap_env=False`` in Brax PPO. It performs its own auto-reset (offici
 starts for a share of the done worlds) and maintains the fields Brax expects in ``State.info``:
 ``truncation``, ``steps``, ``episode_done`` and ``episode_metrics``.
 
-Episode ends: crash/out of bounds (terminated), lap finished (on the step the last gate is
+With ``EnvConfig.limits`` enabled, each episode draws an aggressiveness input a (policy input),
+the applied command is rate-limited and floored, and exceeding the speed limit ends the episode
+as a crash (see ``limits.py``).
+
+With ``EnvConfig.takeoff_timeout_s`` set, an episode that has not risen ``takeoff_height_m``
+above its start height within that time ends as a crash (official starts begin on the pad; path
+starts are airborne from the first step).
+
+Episode ends: crash/out of bounds/over speed/no takeoff (terminated), lap finished (on the step the last gate is
 passed) or the time limit (truncation, bootstrapped by Brax's truncation masking).
 """
 
@@ -21,10 +29,10 @@ import numpy as np
 from brax.envs.base import Env, State
 from jax import Array
 
-from lsy_drone_racing.control.rl_race.env_wrapper import path, rewards
+from lsy_drone_racing.control.rl_race.env_wrapper import limits, path, rewards
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
-    ACTION_SIZE,
     ActionConfig,
+    to_action,
     to_command,
 )
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import (
@@ -55,6 +63,8 @@ METRICS = (
     "gates",
     "finished",
     "crashed",
+    "overspeed",
+    "no_takeoff",
     "timeout",
     "official_done",
     "success",
@@ -75,6 +85,14 @@ class EnvConfig:
     obs: ObsConfig = field(default_factory=ObsConfig)
     reward: rewards.RewardConfig = field(default_factory=rewards.RewardConfig)
     start: StartConfig = field(default_factory=StartConfig)
+    # Training-only safety margin [m]: the drone's collision box grows by this much on every side,
+    # so policies keep clear of gate frames and poles. 0 keeps the real size (earlier runs).
+    collision_margin: float = 0.0
+    limits: limits.LimitConfig = field(default_factory=limits.LimitConfig)
+    # End an episode as a crash if the drone has not climbed ``takeoff_height_m`` above its start
+    # height within this many seconds. None disables the check (earlier runs).
+    takeoff_timeout_s: float | None = None
+    takeoff_height_m: float = 0.1
 
 
 class RaceEnv(Env):
@@ -110,6 +128,7 @@ class RaceEnv(Env):
             seed=seed,
             max_episode_steps=self.cfg.max_episode_steps,
             device=device,
+            collision_margin=self.cfg.collision_margin,
         )
         if self.cfg.track_bounds:
             limits = config.env.track.safety_limits
@@ -138,7 +157,14 @@ class RaceEnv(Env):
             yaw_limit_deg=action_cfg.yaw_limit_deg,
             thrust_min=float(low[3] + (high[3] - low[3]) * action_cfg.thrust_min_fraction),
             thrust_max=thrust_max,
+            hold_yaw=action_cfg.hold_yaw,
+            hover_centered=action_cfg.hover_centered,
+            thrust_hover=hover_thrust(config, float(np.mean(core.drone_mass))) if action_cfg.hover_centered else None,
         )
+        if self.cfg.obs.action_dim != self.action_cfg.size:
+            raise ValueError("ObsConfig.action_dim must match the number of actions")
+        if self.cfg.obs.aggressiveness and not self.cfg.limits.enabled:
+            raise ValueError("The aggressiveness input needs the limits enabled")
         self.start_pos = jnp.asarray(np.asarray(config.env.track.drones[0]["pos"], np.float32))
         self._path_start = build_path_start(
             self.cfg.start, core.build_contact_check_fn(), self.start_pos
@@ -154,8 +180,8 @@ class RaceEnv(Env):
 
     @property
     def action_size(self) -> int:
-        """[roll, pitch, yaw, thrust]."""
-        return ACTION_SIZE
+        """[roll, pitch, yaw, thrust], or [roll, pitch, thrust] with a held yaw."""
+        return self.action_cfg.size
 
     @property
     def backend(self) -> str:
@@ -167,7 +193,7 @@ class RaceEnv(Env):
         from lsy_drone_racing.envs.race_core import obs as race_obs
 
         key = rng[0]
-        key, sim_key, start_key = jax.random.split(key, 3)
+        key, sim_key, start_key, aggr_key = jax.random.split(key, 4)
         data = self._template
         # Brax passes raw uint32 keys; crazyflow stores typed keys (jax.random.key).
         sim_key = jax.random.wrap_key_data(sim_key)
@@ -176,15 +202,22 @@ class RaceEnv(Env):
         )
         data, _ = self._core._reset(data, None, None)
         everyone = jnp.ones(self.n_envs, dtype=bool)
-        data, official = self._apply_starts(data, everyone, start_key)
-        previous_action = jnp.zeros((self.n_envs, ACTION_SIZE), jnp.float32)
+        aggr = limits.sample(self.cfg.limits, aggr_key, self.n_envs)
+        data, official = self._apply_starts(data, everyone, start_key, aggr)
+        applied = self._initial_command()
+        previous_action = to_action(applied, self.action_cfg)
         raw = squeeze_drone_axis(race_obs(data))
         zeros = jnp.zeros(self.n_envs, jnp.float32)
+        start_z = raw["pos"][:, 2]
         metrics = {name: zeros for name in METRICS}
         info = {
             "rng": key,
             "previous_action": previous_action,
+            "applied": applied,
+            "aggressiveness": aggr,
             "official": official.astype(jnp.float32),
+            "start_z": start_z,
+            "airborne": (~official).astype(jnp.float32),
             "truncation": zeros,
             "steps": zeros,
             "episode_done": zeros,
@@ -192,7 +225,7 @@ class RaceEnv(Env):
         }
         return State(
             pipeline_state=data,
-            obs=encode(raw, previous_action, self.cfg.obs),
+            obs=encode(raw, previous_action, self.cfg.obs, aggr),
             reward=zeros,
             done=zeros,
             metrics=metrics,
@@ -206,11 +239,28 @@ class RaceEnv(Env):
         data = state.pipeline_state
         prev = squeeze_drone_axis(race_obs(data))
         prev_passed = prev["n_gates_passed"].astype(jnp.int32)
-        data, (raw, _, terminated, truncated, _) = self._core._step(
-            data, to_command(action, self.action_cfg)
+        aggr = state.info["aggressiveness"]
+        command = limits.apply(
+            self.cfg.limits,
+            to_command(action, self.action_cfg),
+            state.info["applied"],
+            aggr,
+            self.freq,
         )
+        data, (raw, _, terminated, truncated, _) = self._core._step(data, command)
         raw = squeeze_drone_axis(raw)
         terminated, truncated = terminated[:, 0], truncated[:, 0]
+        overspeed = jnp.linalg.norm(raw["vel"], axis=-1) > limits.max_speed(self.cfg.limits, aggr)
+        overspeed = overspeed & ~terminated
+        airborne = (state.info["airborne"] > 0) | (
+            raw["pos"][:, 2] > state.info["start_z"] + self.cfg.takeoff_height_m
+        )
+        if self.cfg.takeoff_timeout_s is None:
+            no_takeoff = jnp.zeros_like(terminated)
+        else:
+            late = data.steps >= round(self.cfg.takeoff_timeout_s * self.freq)
+            no_takeoff = late.reshape(-1) & ~airborne & ~terminated & ~overspeed
+        terminated = terminated | overspeed | no_takeoff
         passed = raw["n_gates_passed"].astype(jnp.int32)
         event = rewards.events(prev_passed, passed, terminated, self.n_seq)
         progress = path.arc_progress(
@@ -223,12 +273,16 @@ class RaceEnv(Env):
             prev["pos"],
             raw["pos"],
             lateral_weight=self.cfg.reward.path_lateral,
+            obstacles_pos=data.obstacles_pos,
         )
         official = state.info["official"]
         seconds = data.steps.astype(jnp.float32) / self.freq
         lap_seconds = jnp.where(official > 0, seconds, self.cfg.reward.lap_ref)
+        cmd_rate_sq = jnp.sum(
+            ((command[:, :2] - state.info["applied"][:, :2]) * self.freq) ** 2, axis=-1
+        )
         reward, components = rewards.compute(
-            self.cfg.reward, event, raw["ang_vel"], progress, lap_seconds
+            self.cfg.reward, event, raw["ang_vel"], progress, lap_seconds, cmd_rate_sq
         )
 
         done = terminated | truncated | event["finished"]
@@ -240,6 +294,8 @@ class RaceEnv(Env):
             "gates": event["gates"].astype(jnp.float32),
             "finished": finishedf,
             "crashed": event["crashed"].astype(jnp.float32),
+            "overspeed": overspeed.astype(jnp.float32),
+            "no_takeoff": no_takeoff.astype(jnp.float32),
             "timeout": timeout.astype(jnp.float32),
             "official_done": donef * official,
             "success": finishedf * official,
@@ -255,16 +311,24 @@ class RaceEnv(Env):
             episode[name] = episode[name] + value
 
         # Auto-reset finished worlds: official reset, then path starts for a share of them.
-        key, start_key = jax.random.split(state.info["rng"])
+        key, start_key, aggr_key = jax.random.split(state.info["rng"], 3)
+        aggr = jnp.where(done, limits.sample(self.cfg.limits, aggr_key, self.n_envs), aggr)
         data, _ = self._core._reset(data, None, done)
-        data, new_official = self._apply_starts(data, done, start_key)
+        data, new_official = self._apply_starts(data, done, start_key, aggr)
         official = jnp.where(done, new_official.astype(jnp.float32), official)
-        previous_action = jnp.where(done[:, None], 0.0, jnp.clip(action, -1.0, 1.0))
+        applied = jnp.where(done[:, None], self._initial_command(), command)
+        previous_action = jnp.clip(to_action(applied, self.action_cfg), -1.0, 1.0)
         next_raw = squeeze_drone_axis(race_obs(data))
+        start_z = jnp.where(done, next_raw["pos"][:, 2], state.info["start_z"])
+        airborne = jnp.where(done, official == 0, airborne)
         info = {
             "rng": key,
             "previous_action": previous_action,
+            "applied": applied,
+            "aggressiveness": aggr,
             "official": official,
+            "start_z": start_z,
+            "airborne": airborne.astype(jnp.float32),
             "truncation": timeout.astype(jnp.float32),
             "steps": steps_taken,  # episode length including this step (read by Brax eval)
             "episode_done": donef,
@@ -272,7 +336,7 @@ class RaceEnv(Env):
         }
         return State(
             pipeline_state=data,
-            obs=encode(next_raw, previous_action, self.cfg.obs),
+            obs=encode(next_raw, previous_action, self.cfg.obs, aggr),
             reward=reward,
             done=donef,
             metrics=metrics,
@@ -281,14 +345,40 @@ class RaceEnv(Env):
 
     # Helpers ------------------------------------------------------------------------------------
 
-    def _apply_starts(self, data: Any, mask: Array, key: Array) -> tuple[Any, Array]:
+    def _initial_command(self) -> Array:
+        """(n, 4) command an episode starts from: level, zero yaw, mid thrust (action 0)."""
+        zero = jnp.zeros((self.n_envs, self.action_cfg.size), jnp.float32)
+        return to_command(zero, self.action_cfg)
+
+    def _apply_starts(
+        self, data: Any, mask: Array, key: Array, aggr: Array
+    ) -> tuple[Any, Array]:
         """Turn a share of the freshly reset worlds in ``mask`` into path starts.
 
-        Returns the data and a (n,) flag that is True where the world uses an official start.
+        Path starts fly at most 90 % of the episode's speed limit. Returns the data and a (n,)
+        flag that is True where the world uses an official start.
         """
         choose_key, path_key = jax.random.split(key)
         want_path = mask & (
             jax.random.uniform(choose_key, (self.n_envs,)) >= self.cfg.start.official_prob
         )
-        data, accepted = self._path_start(data, want_path, path_key)
+        speed_cap = 0.9 * limits.max_speed(self.cfg.limits, aggr)
+        data, accepted = self._path_start(data, want_path, path_key, speed_cap)
         return data, ~accepted
+
+
+def hover_thrust(config: Any, nominal_mass: float) -> float:
+    """Commanded collective thrust [N] that holds the track config's mean drone in hover.
+
+    Uses the mean of the ``drone_mass_total`` randomization (else ``nominal_mass``, the sim's)
+    divided by the mean ``thrust_gain`` (else 1), since the gain scales the achieved thrust.
+    """
+    rand = config.env.get("randomizations") or {}
+    mass = nominal_mass
+    if "drone_mass_total" in rand:
+        mass = float(np.mean(rand["drone_mass_total"]["kwargs"]["means"]))
+    gain = 1.0
+    if "thrust_gain" in rand:
+        kwargs = rand["thrust_gain"]["kwargs"]
+        gain = 0.5 * (float(kwargs["minval"]) + float(kwargs["maxval"]))
+    return mass * 9.81 / gain

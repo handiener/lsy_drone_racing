@@ -51,7 +51,9 @@ def build_path_start(
     """
     from lsy_drone_racing.envs.race_core import _reset_env_data
 
-    def path_start(data: Any, mask: Array, key: Array) -> tuple[Any, Array]:
+    def path_start(
+        data: Any, mask: Array, key: Array, speed_cap: Array | None = None
+    ) -> tuple[Any, Array]:
         count = data.steps.shape[0]
         n_seq = data.gate_sequence.shape[0]
         k_leg, k_s, k_pos, k_speed, k_dir = jax.random.split(key, 5)
@@ -65,7 +67,7 @@ def build_path_start(
             leg,
             start_pos,
         )
-        point, tangent = path.hermite(*controls, s)
+        point, tangent = path.leg_point(*controls, s, data.obstacles_pos)
         position = point + jax.random.uniform(
             k_pos, (count, 3), minval=-cfg.pos_noise_m, maxval=cfg.pos_noise_m
         )
@@ -77,6 +79,8 @@ def build_path_start(
         speed = jax.random.uniform(
             k_speed, (count, 1), minval=cfg.speed_min_mps, maxval=cfg.speed_max_mps
         )
+        if speed_cap is not None:
+            speed = jnp.minimum(speed, speed_cap[:, None])
         velocity = speed * direction
 
         states = data.sim_data.states

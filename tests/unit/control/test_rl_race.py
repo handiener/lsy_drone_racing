@@ -39,9 +39,39 @@ def test_leg_controls_use_start_then_previous_gate():
         )
         np.testing.assert_allclose(c[0][0], p0, atol=1e-6)
         np.testing.assert_allclose(c[2][0], GATES_POS[0, leg], atol=1e-6)
-        # Straight course along +x: both tangents point along +x with the chord length.
-        np.testing.assert_allclose(c[1][0], [2.0, 0, 0], atol=1e-6)
+        # Straight course along +x: the gate tangents point along +x with the chord length; leg 0
+        # leaves the takeoff position straight up.
+        start_tangent = [0.0, 0, 2.0] if leg == 0 else [2.0, 0, 0]
+        np.testing.assert_allclose(c[1][0], start_tangent, atol=1e-6)
         np.testing.assert_allclose(c[3][0], [2.0, 0, 0], atol=1e-6)
+
+
+def test_avoid_poles_bends_smoothly_and_only_below_the_pole_top():
+    line = jnp.stack([jnp.linspace(-2.0, 2.0, 41), jnp.zeros(41), jnp.ones(41)], axis=-1)[None]
+    pole = jnp.array([[[0.0, 0.05, 1.5]]])  # 5 cm beside the line, top above it
+    moved = np.asarray(path.avoid_poles(line, pole, clearance=0.3))[0]
+    gap = np.linalg.norm(moved[:, :2] - np.array([0.0, 0.05]), axis=-1)
+    assert gap.min() >= 0.3 - 1e-5
+    assert moved[:, 1].max() <= 1e-6  # bent away from the pole's side only
+    np.testing.assert_allclose(moved[[0, -1]], np.asarray(line)[0, [0, -1]], atol=1e-6)
+    seg = np.diff(moved[:, :2], axis=0)
+    turn = np.degrees(np.arccos(np.clip(np.sum(seg[1:] * seg[:-1], -1) / (np.linalg.norm(seg[1:], axis=-1) * np.linalg.norm(seg[:-1], axis=-1)), -1, 1)))
+    assert turn.max() < 45  # no hooks
+    low_pole = jnp.array([[[0.0, 0.05, 0.5]]])  # ends below the line
+    np.testing.assert_allclose(path.avoid_poles(line, low_pole, clearance=0.3), line, atol=1e-6)
+    np.testing.assert_allclose(path.avoid_poles(line, None), line)
+
+
+def test_polyline_routes_a_leg_around_a_pole():
+    controls = path.leg_control_points(
+        GATES_POS, GATES_QUAT, SEQUENCE, DIRECTION, jnp.array([1]), START
+    )
+    pole = jnp.array([[[2.0, 0.02, 1.5]]])  # on the straight leg from (1, 0, 1) to (3, 0, 1)
+    points, cumulative = path.polyline(*controls, obstacles_pos=pole)
+    gap = np.linalg.norm(np.asarray(points)[0, :, :2] - np.array([2.0, 0.02]), axis=-1)
+    assert gap.min() >= 0.3 - 1e-5
+    np.testing.assert_allclose(points[0, [0, -1]], GATES_POS[0], atol=1e-6)  # gates unchanged
+    assert float(cumulative[0, -1]) > 2.0  # the detour is longer than the straight leg
 
 
 def test_straight_leg_arc_length_projection_and_progress():
@@ -142,6 +172,15 @@ def test_lap_bonus_pays_only_on_the_finishing_step():
     np.testing.assert_allclose(comp["lap_bonus"], [10.0, -4.0, 0.0], atol=1e-5)
 
 
+def test_cmd_rate_penalty_scales_with_squared_rate():
+    ev = rewards.events(jnp.array([1, 1]), jnp.array([1, 1]), jnp.zeros(2, bool), n_seq=5)
+    cfg = rewards.preset("race", cmd_rate=0.15, cmd_rate_ref=10.0)
+    _, comp = rewards.compute(cfg, ev, jnp.zeros((2, 3)), jnp.zeros(2), None, jnp.array([0.0, 25.0]))
+    np.testing.assert_allclose(comp["cmd_rate"], [0.0, -0.15 * 25.0 / 100.0], rtol=1e-6)
+    _, comp = rewards.compute(rewards.preset("race"), ev, jnp.zeros((2, 3)), jnp.zeros(2))
+    np.testing.assert_allclose(comp["cmd_rate"], [0.0, 0.0])
+
+
 def test_path_potential_penalizes_passing_beside_the_gate():
     args = (GATES_POS, GATES_QUAT, SEQUENCE, DIRECTION, jnp.array([1]), START)
     before = jnp.array([[2.5, 0.0, 1.0]])  # on the path, 0.5 m before gate 1 (x = 3)
@@ -222,7 +261,7 @@ def test_four_action_independent_limits_and_history():
     features = encode(_raw([0.0, 0.0, 1.0]), previous, ObsConfig())
     assert features.shape == (1, 49)
     np.testing.assert_allclose(features[0, 18:22], previous[0])
-    with pytest.raises(ValueError, match="four actions"):
+    with pytest.raises(ValueError, match="Expected 4 actions"):
         to_command(jnp.zeros((1, 3)), cfg)
 
 
@@ -289,3 +328,54 @@ def test_resolve_config_accepts_names_in_config_dir_and_paths(tmp_path: Path):
     assert resolve_config(own) == own.resolve()
     with pytest.raises(FileNotFoundError):
         resolve_config("does_not_exist.toml")
+
+
+def test_limits_rate_limit_thrust_floor_and_speed():
+    from lsy_drone_racing.control.rl_race.env_wrapper import limits
+
+    cfg = limits.LimitConfig(enabled=True)
+    a = jnp.array([0.0, 1.0, 1 / 3])
+    previous = jnp.zeros((3, 4))
+    target = jnp.tile(jnp.array([[1.0, 1.0, 0.2, 0.1]]), (3, 1))
+    out = np.asarray(limits.apply(cfg, target, previous, a, 50.0))
+    step = np.linalg.norm(out[:, :2], axis=-1)
+    np.testing.assert_allclose(np.degrees(step), [250 / 50, 1750 / 50, 750 / 50], rtol=1e-5)
+    np.testing.assert_allclose(out[:, 0], out[:, 1], rtol=1e-6)  # direction kept
+    np.testing.assert_allclose(out[:, 2], 0.2)
+    np.testing.assert_allclose(out[:, 3], [0.3, 0.1, 0.2], rtol=1e-5)
+    np.testing.assert_allclose(limits.max_speed(cfg, a), [2.5, 7.0, 4.0], rtol=1e-6)
+    off = limits.LimitConfig()
+    np.testing.assert_allclose(limits.apply(off, target, previous, a, 50.0), target)
+    assert np.isinf(np.asarray(limits.max_speed(off, a))).all()
+    assert limits.LimitConfig(aggressiveness=[0.5, 0.5]).fixed(0.2).aggressiveness == (0.2, 0.2)
+
+
+def test_hold_yaw_actions_round_trip():
+    from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
+        ActionConfig,
+        to_action,
+        to_command,
+    )
+
+    cfg = ActionConfig(hold_yaw=True, thrust_min=0.1, thrust_max=0.7)
+    action = jnp.array([[0.5, -0.25, 0.0]])
+    command = to_command(action, cfg)
+    assert command.shape == (1, 4) and float(command[0, 2]) == 0.0
+    np.testing.assert_allclose(to_action(command, cfg), action, atol=1e-6)
+
+
+def test_hover_centered_thrust_mapping():
+    """Action 0 is the hover thrust, the ends stay at min/max and to_action inverts it."""
+    from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
+        ActionConfig,
+        to_action,
+        to_command,
+    )
+
+    cfg = ActionConfig(thrust_min=0.1, thrust_max=0.7, thrust_hover=0.46, hold_yaw=True)
+    actions = jnp.array([[0.0, 0.0, a] for a in (-1.0, -0.5, 0.0, 0.5, 1.0)])
+    thrust = to_command(actions, cfg)[:, 3]
+    np.testing.assert_allclose(thrust, [0.1, 0.28, 0.46, 0.58, 0.7], atol=1e-6)
+    np.testing.assert_allclose(to_action(to_command(actions, cfg), cfg), actions, atol=1e-6)
+    with pytest.raises(ValueError):
+        ActionConfig(thrust_min=0.1, thrust_max=0.7, thrust_hover=0.8)

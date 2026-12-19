@@ -1,0 +1,75 @@
+# Aggressiveness-dependent limits from the sim-to-real gap analysis (env_wrapper/limits.py):
+# roll/pitch command rate 250 + 1500 a deg/s (combined), thrust floor 0.3 (1 - a) N, episode end
+# above 2.5 + 4.5 a m/s; a is a policy input (0: strictest, deployment default). Yaw held at 0
+# (3 actions), previous *applied* command in the observation. Training-only 5 cm collision margin,
+# nominal path with vertical takeoff and 0.3 m pole clearance. 2.5 B steps in total, no anneal.
+#   conditioned  a ~ U(0, 1) per episode, evaluated (and pretrain switch) at a = 0; 3 seeds
+#   fixed_aK     a fixed at K/3 during training and evaluation; 1 seed each
+# Rerun (gap_limits_r2): the 5 trials of sweep 90w43wi4 that ran out of memory on a 16 GB RTX 5080
+# (run on RTX 5090s only) and fixed a = 1 again, which never passed a gate. No time penalty in
+# either stage: over 2000-step episodes it made an early crash pay (-20 vs -400 / -100 per
+# episode); discounting still rewards speed. 90w43wi4's conditioned seed 2 (s9zq6q81) had it.
+# Run from the worktree ../lsy_gap_limits (sweep_agents.sh with PIXI_MANIFEST=<main>/pyproject.toml).
+name: gap_limits_r2
+program: lsy_drone_racing/control/rl_race/sweep.py
+method: grid
+run_cap: 6
+metric:
+  name: final/leaderboard_score
+  goal: minimize
+command:
+  - ${env}
+  - python
+  - -m
+  - lsy_drone_racing.control.rl_race.sweep
+parameters:
+  experiment:
+    values:
+      - {name: conditioned, seed: 1, aggressiveness: [0.0, 1.0]}
+      - {name: conditioned, seed: 3, aggressiveness: [0.0, 1.0]}
+      - {name: fixed_a0, seed: 1, aggressiveness: 0.0}
+      - {name: fixed_a1of3, seed: 1, aggressiveness: 0.3333333333}
+      - {name: fixed_a2of3, seed: 1, aggressiveness: 0.6666666667}
+      - {name: fixed_a3of3, seed: 1, aggressiveness: 1.0}
+  config: {value: real_track.toml}
+  track_bounds: {value: true}
+  limits: {value: true}
+  hold_yaw: {value: true}
+  collision_margin: {value: 0.05}
+  max_episode_steps: {value: 2000}
+  tilt_limit_deg: {value: 80}
+  yaw_limit_deg: {value: 70}
+  thrust_cap: {value: 0.72}
+  n_gates: {value: 2}
+  start_stage: {value: pretrain}
+  start_params: {value: null}
+  pretrain_max_steps: {value: 2013265920}
+  total_steps: {value: 2500000000}
+  anneal_steps: {value: 0}
+  switch_success: {value: 0.3}
+  num_envs: {value: 16384}
+  batch_size: {value: 4096}
+  num_minibatches: {value: 32}
+  unroll_length: {value: 32}
+  num_updates_per_batch: {value: 4}
+  policy_layers: {value: [256, 256, 256]}
+  value_layers: {value: [256, 256, 256, 256]}
+  activation: {value: swish}
+  official_start_prob: {value: 0.5}
+  learning_rate: {value: 0.0003}
+  policy_lr_after_switch: {value: 0.0001}
+  entropy_cost: {value: 0.005}
+  pretrain_time: {value: 0.0}
+  pretrain_crash: {value: 20}
+  race_gate: {value: 5}
+  race_lap: {value: 10}
+  race_time: {value: 0.0}
+  race_crash: {value: 20}
+  eval_every_steps: {value: 83886080}
+  num_eval_envs: {value: 512}
+  final_eval_episodes: {value: 1024}
+  final_eval_seeds: {value: [610000, 620000, 630000]}
+  final_eval_batch_size: {value: 256}
+  upload_checkpoint: {value: true}
+  sweep_trial_count: {value: 6}
+  cloud_checkpoint_budget_gb: {value: 50}
