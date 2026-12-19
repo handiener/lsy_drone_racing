@@ -20,7 +20,7 @@ import fire
 import numpy as np
 from flax import serialization
 
-from .env_wrapper.actions import ACTION_ORDER, ACTION_SIZE
+from .env_wrapper.actions import ACTION_ORDER
 
 RL_DIR = Path(__file__).resolve().parent
 
@@ -60,19 +60,26 @@ def export(
     arrays = policy_arrays(params)
     from .env_wrapper.observations import ObsConfig
 
-    if arrays["mean"].shape != (ObsConfig(**config["env"]["obs"]).size,) or arrays["layers"][-1][
-        "bias"
-    ].shape != (8,):
-        raise ValueError("Checkpoint must use four actions and the matching observation layout")
+    obs_cfg = ObsConfig(**config["env"]["obs"])
+    action_dim = obs_cfg.action_dim
+    if arrays["mean"].shape != (obs_cfg.size,) or arrays["layers"][-1]["bias"].shape != (
+        2 * action_dim,
+    ):
+        raise ValueError("Checkpoint does not match the run's observation and action layout")
+    env_action = config["env"]["action"]
+    hold_yaw = bool(env_action.get("hold_yaw", False))
+    if action_dim != (3 if hold_yaw else 4):
+        raise ValueError("Action dimension does not match hold_yaw")
+    limits = config["env"].get("limits")
     if target.exists():
         if not overwrite:
             raise FileExistsError(f"{target} exists; pass --overwrite=True to replace it")
         shutil.rmtree(target)
     target.mkdir(parents=True)
     bundle = {
-        "format_version": 2,
-        "action_order": list(ACTION_ORDER),
-        "action_dim": ACTION_SIZE,
+        "format_version": 3,
+        "action_order": [n for n in ACTION_ORDER if not (hold_yaw and n == "yaw")],
+        "action_dim": action_dim,
         "observation_dim": int(arrays["mean"].shape[0]),
         "obs": config["env"]["obs"],
         "action": {
@@ -83,7 +90,14 @@ def export(
             "thrust_min": config["thrust_min"],
             "thrust_max": config["thrust_max"],
             "thrust_hover": config.get("thrust_hover"),
+            "hold_yaw": hold_yaw,
+            "hover_centered": bool(env_action.get("hover_centered", False)),
         },
+        # Aggressiveness limits (env_wrapper/limits.py), applied by the controller exactly as in
+        # training; "aggressiveness" in limits is the training range, "default_aggressiveness"
+        # the run's evaluation level.
+        "limits": limits if limits and limits.get("enabled") else None,
+        "default_aggressiveness": config.get("eval_aggressiveness"),
         "network": config["network"],
         "freq": config["freq"],
         "track_config": config.get("config_path"),

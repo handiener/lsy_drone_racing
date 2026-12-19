@@ -1,8 +1,13 @@
-"""Competition controller for exported ``rl_race`` policies (four-action absolute attitude).
+"""Competition controller for exported ``rl_race`` policies (absolute attitude commands).
 
 Loads ``deploy_model/`` next to this file (or ``controller.model_dir`` from the level config),
 encodes the official observation exactly as in training, and applies the deterministic action.
 Requires only jax/flax, not Brax.
+
+Format 3 exports (``--hold_yaw``/``--limits`` runs) also carry the aggressiveness limits: the
+controller feeds the aggressiveness ``a`` to the policy, applies the same command-rate limit and
+thrust floor as training, and puts the previously *applied* command into the observation. ``a`` is
+``controller.aggressiveness`` from the level config, else the run's evaluation level.
 """
 
 from __future__ import annotations
@@ -17,10 +22,11 @@ import numpy as np
 from flax import serialization
 
 from lsy_drone_racing.control.controller import Controller
+from lsy_drone_racing.control.rl_race.env_wrapper import limits as limits_lib
 from lsy_drone_racing.control.rl_race.env_wrapper.actions import (
     ACTION_ORDER,
-    ACTION_SIZE,
     ActionConfig,
+    to_action,
     to_command,
 )
 from lsy_drone_racing.control.rl_race.env_wrapper.observations import ObsConfig, encode
@@ -44,19 +50,22 @@ def policy_mean_action(policy: dict[str, Any], features: jax.Array, activation: 
 def load_policy(model_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return the export's config and its arrays (layers as a list of dicts)."""
     config = json.loads((model_dir / "config.json").read_text())
-    if (
-        config.get("format_version") != 2
-        or config.get("action_order") != list(ACTION_ORDER)
-        or config.get("action_dim") != 4
+    version = config.get("format_version")
+    if version == 2 and (
+        config.get("action_order") != list(ACTION_ORDER) or config.get("action_dim") != 4
     ):
-        raise ValueError("Incompatible export: retrain and export the four-action format v2")
+        raise ValueError("Incompatible format 2 export: expected four actions")
+    if version not in (2, 3) or config.get("action_dim") not in (3, 4):
+        raise ValueError("Incompatible export: re-export with the current export.py")
     arrays = serialization.msgpack_restore((model_dir / "policy.msgpack").read_bytes())
     layers = arrays["layers"]
     if isinstance(layers, dict):  # some serializers store lists as {"0": ..., "1": ...}
         layers = [layers[key] for key in sorted(layers, key=int)]
     arrays["layers"] = list(layers)
-    if arrays["mean"].shape != (config["observation_dim"],) or layers[-1]["bias"].shape != (8,):
-        raise ValueError("Export observation or action dimensions do not match format v2")
+    if arrays["mean"].shape != (config["observation_dim"],) or layers[-1]["bias"].shape != (
+        2 * config["action_dim"],
+    ):
+        raise ValueError("Export observation or action dimensions do not match its config")
     return config, arrays
 
 
@@ -82,21 +91,50 @@ class RaceController(Controller):
         action_cfg = ActionConfig(**bundle["action"])
         activation = bundle["network"]["activation"]
         policy = jax.tree.map(jnp.asarray, arrays)
+        limit_cfg = None
+        if bundle.get("limits"):
+            limit_cfg = limits_lib.LimitConfig(**bundle["limits"])
+        aggressiveness = config.controller.get("aggressiveness", None)
+        if aggressiveness is None:
+            aggressiveness = bundle.get("default_aggressiveness")
+        if obs_cfg.aggressiveness or limit_cfg is not None:
+            if aggressiveness is None or limit_cfg is None:
+                raise ValueError("Export needs limits and an aggressiveness")
+            low, high = limit_cfg.aggressiveness
+            if not low - 1e-6 <= float(aggressiveness) <= high + 1e-6:
+                raise ValueError(
+                    f"aggressiveness {aggressiveness} outside the trained range [{low}, {high}]"
+                )
+            limit_cfg = limit_cfg.fixed(float(aggressiveness))
+        self.aggressiveness = None if aggressiveness is None else float(aggressiveness)
+        aggr = jnp.full((1,), 0.0 if aggressiveness is None else float(aggressiveness), jnp.float32)
+        freq = float(bundle["freq"])
+        self._action_cfg = action_cfg
 
-        def predict(observation: dict, previous: jax.Array) -> tuple[jax.Array, jax.Array]:
+        def predict(observation: dict, applied: jax.Array) -> jax.Array:
+            """Next applied command (4,) from the observation and the last applied command."""
             batch = {key: jnp.asarray(value)[None] for key, value in observation.items()}
-            action = policy_mean_action(policy, encode(batch, previous[None], obs_cfg), activation)
-            return action[0], to_command(action, action_cfg)[0]
+            previous = jnp.clip(to_action(applied[None], action_cfg), -1.0, 1.0)
+            features = encode(batch, previous, obs_cfg, aggr if obs_cfg.aggressiveness else None)
+            action = policy_mean_action(policy, features, activation)
+            target = to_command(action, action_cfg)
+            if limit_cfg is not None:
+                target = limits_lib.apply(limit_cfg, target, applied[None], aggr, freq)
+            return target[0]
 
         self._predict = jax.jit(predict)
-        self._previous = jnp.zeros(ACTION_SIZE, jnp.float32)
-        self._predict(obs, self._previous)[1].block_until_ready()  # compile outside the loop
+        self._applied = self._initial_command()
+        self._predict(obs, self._applied).block_until_ready()  # compile outside the loop
+
+    def _initial_command(self) -> jax.Array:
+        """Command an episode starts from, as in training: level, zero yaw, action 0 thrust."""
+        zero = jnp.zeros((1, self._action_cfg.size), jnp.float32)
+        return to_command(zero, self._action_cfg)[0]
 
     def compute_control(self, obs: dict, info: dict | None = None) -> np.ndarray:
-        """Return [roll, pitch, yaw, thrust]; the policy action is kept for the next features."""
-        action, command = self._predict(obs, self._previous)
-        self._previous = action
-        return np.asarray(command, dtype=np.float32)
+        """Return [roll, pitch, yaw, thrust]; the applied command feeds the next observation."""
+        self._applied = self._predict(obs, self._applied)
+        return np.asarray(self._applied, dtype=np.float32)
 
     def step_callback(
         self,
@@ -111,8 +149,8 @@ class RaceController(Controller):
         return False
 
     def episode_reset(self) -> None:
-        """Clear the previous action between episodes."""
-        self._previous = jnp.zeros(ACTION_SIZE, jnp.float32)
+        """Restart from the initial command between episodes."""
+        self._applied = self._initial_command()
 
     def reset(self) -> None:
         """Alias used by some runners."""
