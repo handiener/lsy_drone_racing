@@ -178,7 +178,7 @@ class StepController(Controller):
         amp = self.steps[self._i] if self._phase in ("tilt", "swing", "recover") else 0.0
         return {
             "phase": self._phase,
-            "step": int(self._i),
+            "doublet_index": int(self._i),
             "amplitude_deg": float(amp),
             "cmd_tilt_deg": float(self._cmd_tilt) if self._phase in ("tilt", "swing") else None,
             "commanded_thrust": float(self._last[3]),
