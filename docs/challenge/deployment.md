@@ -73,15 +73,18 @@ The script saves the measured gate, obstacle, and drone starting poses to `confi
 
 ## Recording hardware deployments
 
-Enable the host recorder in the deployment terminal:
+Record a flight with `--log` in the deployment terminal:
 
 ```bash
-python scripts/deploy.py --config level2.toml --record=True
+python scripts/deploy.py --config level2.toml --log
+python scripts/deploy.py --config level2.toml --log "new battery"
 ```
 
-Each invocation creates a new `runs/deploy_<UTC timestamp>/` directory. To choose the
-location, pass `--output_dir runs/hardware_001` (this also enables recording).
-Existing directories are refused before connecting to the drone.
+`--log` records the host events and the onboard telemetry (see below) to a new directory
+`runs/deploy_<UTC timestamp>/`, e.g. `runs/deploy_20261201T132920/`. A description appends a
+suffix made of its lowercase letters, digits and underscores, with any other characters
+replaced by `-` (`runs/deploy_20261201T132920_new-battery/`), and is stored as `run_name` in
+`metadata.json`. Existing directories are refused before connecting to the drone.
 
 The directory contains:
 
@@ -102,6 +105,12 @@ Controllers may optionally provide `enable_deployment_recording(obs)` and
 The Crazyflie wrapper also records converted attitude/full-state commands after submission
 to cflib2, external mocap poses sent to the onboard estimator, high-level return/landing
 commands, and emergency stops. Submission does not confirm receipt or execution onboard.
+Before arming, the wrapper reads the battery voltage at rest (median of ten `pm.vbatMV`
+readings) and records it as a `battery_rest` event and as `battery_rest_v` in the `reset`
+event. This happens on every deployment, with or without `--log`, and is printed to
+the console. Under load the battery sags by up to about 0.9 V, so this value, not a reading
+taken in flight, describes the state of charge. A failed read is logged and does not stop the
+flight (the value is then `null`).
 External-pose events continue through return/landing while the connection remains open;
 policy-loop observations stop when the race loop exits. Exceptions, interrupts, race-end,
 and cleanup events delimit the phases.
@@ -119,12 +128,12 @@ snapshots, not atomic measurements. `next_obs` is read immediately after sending
 it is not a measurement of the response over a complete 20 ms control interval. Copying and
 policy diagnostics add some host overhead; inspect loop timing for overruns.
 
-Add `--onboard_log=True` to capture onboard IMU, motor outputs, battery, controller signals,
-and attitude alongside the host recording in `onboard.jsonl`. Both streams use the same host
+`--log` also captures onboard IMU, motor outputs, battery, controller signals, and attitude
+alongside the host recording in `onboard.jsonl`. Both streams use the same host
 monotonic clock; onboard samples also include firmware timestamps. Firmware variables that
 are unavailable are listed in the onboard metadata. Onboard logging starts after reset and
 continues through return/landing until the drone closes. Its final summary is independent
-of the host `summary.json`. With only `--onboard_log=True`, output stays in `logs/onboard/`.
+of the host `summary.json`.
 Record ROS topics separately with `ros2 bag` for full-rate, source-stamped mocap streams.
 
 For machine-specific settings, copy `config/level2.toml` to `config/level2.local.toml`, add
