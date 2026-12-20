@@ -1,0 +1,68 @@
+{
+  "format_version": 3,
+  "action_order": [
+    "roll",
+    "pitch",
+    "thrust"
+  ],
+  "action_dim": 3,
+  "observation_dim": 49,
+  "obs": {
+    "n_gates": 2,
+    "n_obstacles": 4,
+    "action_dim": 3,
+    "aggressiveness": true
+  },
+  "action": {
+    "roll_limit_deg": 80,
+    "pitch_limit_deg": 80,
+    "yaw_limit_deg": 70,
+    "thrust_min": 0.08545052260160446,
+    "thrust_max": 0.72,
+    "thrust_hover": null,
+    "hold_yaw": true,
+    "hover_centered": false
+  },
+  "limits": {
+    "enabled": true,
+    "aggressiveness": [
+      0.0,
+      0.0
+    ],
+    "rate_deg_s": [
+      250.0,
+      1750.0
+    ],
+    "speed_mps": [
+      2.5,
+      7.0
+    ],
+    "thrust_floor_n": [
+      0.3,
+      0.0
+    ]
+  },
+  "default_aggressiveness": 0.0,
+  "network": {
+    "policy_layers": [
+      256,
+      256,
+      256
+    ],
+    "value_layers": [
+      256,
+      256,
+      256,
+      256
+    ],
+    "activation": "swish",
+    "distribution": "tanh_normal"
+  },
+  "freq": 50,
+  "track_config": "/u/halle/dieh/home_at/lsy_gap_limits/config/real_track.toml",
+  "source": {
+    "run_dir": "/u/halle/dieh/home_at/lsy_gap_limits/lsy_drone_racing/control/rl_race/outputs/sweeps/nn2v2mrb/runs/kecpykgr_s1",
+    "stage": "race",
+    "checkpoint": "final"
+  }
+}
