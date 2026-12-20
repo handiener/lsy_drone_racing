@@ -1,10 +1,11 @@
 """Solo dense -> solo sparse -> frozen-opponent league, using the vendored Brax PPO.
 
-``knob`` other than ``none`` trains a solo aggressiveness-knob LSTM (pretrain/race only, no
-sim-to-real wrapper yet): every episode draws a in [0, 1], appended to the observation, which
-sets the tilt limit, motor penalty, time cost and pretrain progress cap (``aggr_*`` arguments,
-see env_wrapper/aggressiveness.py). ``knob`` picks how the network reads it (network.py).
-Evaluation runs the fixed levels ``aggr_eval_levels``.
+``knob`` other than ``none`` trains an aggressiveness-knob LSTM (no sim-to-real wrapper yet):
+every episode draws a in [0, 1], appended to the observation, which sets the tilt limit, motor
+penalty, time cost and pretrain progress cap (``aggr_*`` arguments, see
+env_wrapper/aggressiveness.py). ``knob`` picks how the network reads it (network.py). Evaluation
+runs the fixed levels ``aggr_eval_levels``. In Multi every knob opponent flies at its own a, drawn
+from ``aggr_opponent_range``; ``league_mix`` sets the share of each opponent kind.
 """
 
 import inspect
@@ -35,7 +36,7 @@ from .env_wrapper.sim_to_real_wrapper import SimToRealConfig
 from .env_wrapper.sim_to_real_wrapper.finetune_profiles import run_profiles
 from .env_wrapper.starts import StartConfig
 from .league import League
-from .network import NetworkConfig, OpponentInputSchedule, reset_policy_std
+from .network import NetworkConfig, OpponentInputSchedule, reset_policy_std, scale_opponent_inputs
 from .optim import iteration_updates, lr_at_step, separate_lr
 
 RL_DIR = Path(__file__).resolve().parent
@@ -228,7 +229,7 @@ def _train(
     finetune_profiles: str = "all",
     finetune_dry_run: bool = False,
     sim_to_real: str = "none",
-    multi_sim_to_real: str = "residual",
+    multi_sim_to_real: str = "none",
     multi_sim_to_real_nominal_prob: float | None = None,
     sim_to_real_nominal_prob: float | None = None,
     sim_to_real_nominal_decay_fraction: float = 0.0,
@@ -238,7 +239,7 @@ def _train(
     sim_to_real_boundary_margin_y: float = 0.08,
     multi_reward: str = "competitive_sparse",
     multi_reward_overrides: dict | None = None,
-    opponent_input_ramp_iterations: int = 512,
+    opponent_input_ramp_iterations: int = 0,
     multi_initial_std: float | None = 0.25,
     roll_limit_deg: float = 80.0,
     pitch_limit_deg: float = 80.0,
@@ -264,6 +265,7 @@ def _train(
     league_manifest: str | None = None,
     league_weights: str | None = None,
     fixed_opponent_fraction: float = 0.25,
+    league_mix: dict[str, float] | None = None,
     solo_config: str | None = None,
     multi_config: str | None = None,
     pretrain_crash: float = 20.0,
@@ -307,9 +309,11 @@ def _train(
     aggr_motor_penalty: tuple[float, float] = (0.2, 0.0),
     aggr_time_scale: tuple[float, float] = (1.0, 1.0),
     aggr_progress_speed: tuple[float, float] = (3.0, 8.3),
+    aggr_collision_scale: tuple[float, float] = (1.0, 1.0),
     aggr_endpoint_prob: float = 2 / 3,
     aggr_redraw_prob: float = 0.0,
     aggr_eval_levels: tuple[float, ...] = (0.0, 0.5, 1.0),
+    aggr_opponent_range: tuple[float, float] = (0.0, 1.0),
     warmup_iterations: int = 0,
     lr_decay_to: float = 1.0,
     checkpoint_every_iterations: int | None = None,
@@ -400,7 +404,9 @@ def _train(
         sim_to_real_nominal_final_prob=sim_to_real_nominal_final_prob,
         multi_sim_to_real_nominal_prob=multi_sim_to_real_nominal_prob,
     )
-    competition = rewards.multi_preset(multi_reward, **(multi_reward_overrides or {}))
+    # W&B delivers 80.0 as the integer 80, which would change the dtype of the reward metrics.
+    overrides = {name: float(value) for name, value in (multi_reward_overrides or {}).items()}
+    competition = rewards.multi_preset(multi_reward, **overrides)
     if final_eval_opponents not in {"all", "fixed"}:
         raise ValueError("final_eval_opponents must be all or fixed")
     if warmup_iterations < 0 or not 0 < lr_decay_to <= 1:
@@ -494,15 +500,19 @@ def _train(
     )
     knob_cfg = eval_knob_cfg = None
     if knob != "none":
-        if end_stage == "multi" or sim_to_real != "none":
-            raise ValueError("Knob policies are solo-only (end_stage race, sim_to_real none)")
+        if (end_stage == "multi" and multi_sim_to_real != "none") or (
+            start_stage != "multi" and sim_to_real != "none"
+        ):
+            raise ValueError("Knob policies need sim_to_real and multi_sim_to_real none")
         knob_cfg = AggressivenessConfig(
             tilt_deg=tuple(aggr_tilt_deg),
             motor_penalty=tuple(aggr_motor_penalty),
             time_scale=tuple(aggr_time_scale),
             progress_speed=tuple(aggr_progress_speed),
+            collision_scale=tuple(aggr_collision_scale),
             endpoint_prob=aggr_endpoint_prob,
             redraw_prob=aggr_redraw_prob,
+            opponent_range=tuple(aggr_opponent_range),
         )
         eval_knob_cfg = replace(
             knob_cfg, redraw_prob=0.0, eval_levels=tuple(float(v) for v in aggr_eval_levels)
@@ -565,6 +575,10 @@ def _train(
     try:
         for stage in stages:
             dense = stage == "pretrain"
+            if stage == "multi" and source_stage not in (None, "multi"):
+                if opponent_input_ramp_iterations == 0:
+                    # Solo never trained these weights: start at zero instead of random.
+                    params = scale_opponent_inputs(params, 0.0)
             if stage == "multi" and params is not None and multi_initial_std is not None:
                 params = reset_policy_std(params, multi_initial_std, noise_scale)
                 print(
@@ -665,6 +679,7 @@ def _train(
                     league_manifest,
                     weights_dir=league_weights,
                     fixed_fraction=fixed_opponent_fraction,
+                    mix=league_mix,
                 )
                 env = MultiRaceEnv(
                     num_envs,

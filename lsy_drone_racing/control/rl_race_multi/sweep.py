@@ -62,6 +62,7 @@ def run_trial() -> None:
             "aggr_motor_penalty",
             "aggr_time_scale",
             "aggr_progress_speed",
+            "aggr_collision_scale",
             "aggr_eval_levels",
         ):
             if name in args:

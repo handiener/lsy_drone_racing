@@ -3,6 +3,11 @@
 New reward profiles end training at the learner's own terminal event or deadline;
 opponent failure never interrupts a live learner. Official evaluation waits for
 both agents. Archived profiles retain their first-event training rules.
+
+With ``aggressiveness`` set (pure simulation only) every drone has its own knob ``a``: the
+learner's is drawn as in the solo stages, the opponent's uniformly from ``opponent_range``. Each
+``a`` sets that drone's tilt limit; the motor penalty and time cost follow the learner's. Opponents
+without a knob fly under the a = 1 limit.
 """
 
 from dataclasses import asdict, replace
@@ -19,12 +24,12 @@ from lsy_drone_racing.envs import race_core
 from lsy_drone_racing.envs.multi_drone_race import VecMultiDroneRaceEnv
 
 from ..network import reset_carry, zeros
-from . import rewards
+from . import aggressiveness, rewards
 from .actions import to_command
 from .downwash import ACTIVE_KEY, integrate_with_downwash
 from .env import METRICS, EnvConfig, RaceEnv, load_track
 from .observations import encode
-from .sim_to_real_wrapper import SimToReal, SimToRealConfig
+from .sim_to_real_wrapper import SimToReal, SimToRealConfig, rules
 from .sim_to_real_wrapper.config import environment_options
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[4] / "config/multi_level2_RL.toml"
@@ -46,6 +51,8 @@ MULTI_METRICS = (
     "opponent_tilt_failure",
     "opponent_takeoff_failure",
 )
+# Knob policies: speed and knob sums over the learner's active steps.
+KNOB_METRICS = ("aggressiveness_sum", "opponent_aggressiveness_sum", "speed_sum", "active_steps")
 
 
 def outcome(finished: Any, crashed: Any, timeout: Any) -> tuple:
@@ -88,12 +95,11 @@ class MultiRaceEnv(RaceEnv):
         deterministic_opponent: bool = True,
     ):
         """Construct both drones with the same profile distribution and independent samples."""
-        if cfg.aggressiveness is not None:
-            raise ValueError("The aggressiveness knob is solo-only for now")
         if cfg.sim_to_real is None:
-            cfg = replace(cfg, sim_to_real=SimToRealConfig("residual"))
-        # train() defaults to the residual plant for Multi; preserve explicit
-        # profiles here so nominal evaluation can still request clean physics.
+            cfg = replace(cfg, sim_to_real=SimToRealConfig("none"))
+        knob = cfg.aggressiveness
+        if knob is not None and cfg.sim_to_real.preset != "none":
+            raise ValueError("The aggressiveness knob supports multi_sim_to_real=none only")
         self.cfg, self.n_envs, self.league, self.network = cfg, int(n_envs), league, network
         self.seed = seed
         self.config_path = Path(config_path or DEFAULT_CONFIG).resolve()
@@ -126,6 +132,20 @@ class MultiRaceEnv(RaceEnv):
         if cfg.multi_downwash:
             pipeline = self._core.sim.step_pipeline
             pipeline["integration"] = integrate_with_downwash(pipeline["integration"])
+        if knob is not None:
+            # The solo stages' tilt and motor rules, plus the floor and takeoff rules: without
+            # them a policy that stays on the ground avoids every collision.
+            self._rule_cfg = replace(
+                cfg.sim_to_real,
+                max_tilt_deg=max(knob.tilt_deg),
+                motor_free_fraction=knob.motor_free_fraction,
+            )
+            self._core.sim.data = self._core.data.sim_data
+            rules.install(self._core.sim, self._rule_cfg)
+            self._core.data = self._core.data.replace(sim_data=self._core.sim.data)
+            self._core._reset = self._core.build_reset_fn()
+        self.metric_names = METRICS + MULTI_METRICS + (KNOB_METRICS if knob is not None else ())
+        league.prepare(config.env.track)
         self._template = self._core.data
         low, high = self._core.single_action_space.low[0], self._core.single_action_space.high[0]
         self.action_cfg = cfg.action.with_thrust_bounds(float(low[3]), float(high[3]))
@@ -224,17 +244,54 @@ class MultiRaceEnv(RaceEnv):
             )
         return race_core._reset_env_data(data, mask)
 
-    def _features(self, data: Any, previous: Any, solo_opponent: Any, perturb: Any = None) -> tuple:
+    def _reset_rules(self, data: Any, mask: Any, a: Any, opponent_knob: Any) -> Any:
+        """Re-arm the rules of the drones in ``mask`` with the tilt limit of each drone's a."""
+        a = a.at[:, 1].set(jnp.where(opponent_knob, a[:, 1], 1.0))
+        cos_tilt = aggressiveness.knobs(self.cfg.aggressiveness, a)["cos_tilt"]
+        return data.replace(sim_data=rules.reset(data.sim_data, mask, self._rule_cfg, cos_tilt))
+
+    def _draw_delay(self, key: Any, late: Any) -> Any:
+        """Seconds that each opponent waits at its start; zero for all but late boomers."""
+        late_key, key = jax.random.split(key)
+        delay = jax.random.uniform(key, (self.n_envs,), minval=late[:, 1], maxval=late[:, 2])
+        return jax.random.bernoulli(late_key, late[:, 0]) * delay
+
+    def _hold(self, prev: Any, data: Any, a: Any, opponent_knob: Any, delay: Any) -> Any:
+        """Keep a waiting opponent at its start; its takeoff rule starts with its flight."""
+        held = (prev.steps < delay * self.freq)[:, None] & jnp.array([False, True])
+        held &= ~data.disabled_drones
+        states = jax.tree.map(
+            lambda old, new: jnp.where(held.reshape(*held.shape, *[1] * (new.ndim - 2)), old, new),
+            prev.sim_data.states,
+            data.sim_data.states,
+        )
+        data = data.replace(sim_data=data.sim_data.replace(states=states))
+        return self._reset_rules(data, held, a, opponent_knob)
+
+    def _sample_knobs(self, key: Any) -> Any:
+        """(n, 2) knobs: the learner's distribution, then the opponents' uniform range."""
+        cfg = self.cfg.aggressiveness
+        own_key, other_key = jax.random.split(key)
+        low, high = cfg.opponent_range
+        other = jax.random.uniform(other_key, (self.n_envs,), minval=low, maxval=high)
+        return jnp.stack([aggressiveness.sample(cfg, own_key, self.n_envs), other], axis=1)
+
+    def _features(
+        self, data: Any, previous: Any, solo_opponent: Any, perturb: Any = None, a: Any = None
+    ) -> tuple:
+        """Learner features (with its knob) and the 57 league features of the opponent."""
         raw = race_core.obs(data)
         if perturb is not None:
             raw = self._s2r.observe(raw, perturb)
-        a = {k: v[:, 0] for k, v in raw.items()}
-        b = {k: v[:, 1] for k, v in raw.items()}
+        own_a = None if a is None else a[:, 0]
+        own = {k: v[:, 0] for k, v in raw.items()}
+        other = {k: v[:, 1] for k, v in raw.items()}
         alive = ~data.disabled_drones
         if self.cfg.multi_reward is not None:
             alive &= data.n_gates_passed < self.n_seq
-        ego = encode(a, previous[:, 0], self.cfg.obs, b, alive[:, 1])
-        opponent = encode(b, previous[:, 1], self.cfg.obs, a, alive[:, 0] & ~solo_opponent)
+        ego = encode(own, previous[:, 0], self.cfg.obs, other, alive[:, 1], own_a)
+        league_obs = replace(self.cfg.obs, knob_frequencies=None)
+        opponent = encode(other, previous[:, 1], league_obs, own, alive[:, 0] & ~solo_opponent)
         return ego, opponent
 
     def _sample(self, key: Any, pool: Any) -> Any:
@@ -267,9 +324,15 @@ class MultiRaceEnv(RaceEnv):
             else jnp.full((self.n_envs,), fixed_opponent, jnp.int32)
         )
         prev = jnp.zeros((self.n_envs, 2, 4))
-        obs, opp = self._features(data, prev, pool["solo"][index], perturb)
+        a = None
+        if self.cfg.aggressiveness is not None:
+            key, knob_key = jax.random.split(key)
+            a = self._sample_knobs(knob_key)
+            everyone = jnp.ones((self.n_envs, 1), bool)
+            data = self._reset_rules(data, everyone, a, pool["knob"][index])
+        obs, opp = self._features(data, prev, pool["solo"][index], perturb, a)
         z = jnp.zeros(self.n_envs)
-        metrics = {k: z for k in (*METRICS, *MULTI_METRICS)}
+        metrics = {k: z for k in self.metric_names}
         info = dict(
             rng=key,
             previous_action=prev,
@@ -292,6 +355,10 @@ class MultiRaceEnv(RaceEnv):
         )
         if perturb is not None:
             info["sim_to_real"] = perturb
+        if a is not None:
+            info["aggressiveness"] = a
+            # A key of its own leaves the random numbers of all other draws unchanged.
+            info["delay"] = self._draw_delay(jax.random.fold_in(knob_key, 1), pool["late"][index])
         if fixed_opponent is not None:
             info["evaluation_opponent"] = fixed_opponent
         return State(pipeline_state=data, obs=obs, reward=z, done=z, metrics=metrics, info=info)
@@ -301,6 +368,8 @@ class MultiRaceEnv(RaceEnv):
         info = state.info
         pool, index = info["league"], info["opponent_index"]
         key, opp_key, swap_key, sample_key = jax.random.split(info["rng"], 4)
+        a = info.get("aggressiveness")
+        knob = None if a is None else aggressiveness.knobs(self.cfg.aggressiveness, a[:, 0])
         opponent_carry, opponent_action, opponent_command = self.league.predict(
             pool,
             index,
@@ -308,6 +377,8 @@ class MultiRaceEnv(RaceEnv):
             info["opponent_carry"],
             opp_key,
             self.deterministic_opponent,
+            a=None if a is None else a[:, 1],
+            data=state.pipeline_state,
         )
         opponent_carry, opponent_action, opponent_command = jax.tree.map(
             jax.lax.stop_gradient, (opponent_carry, opponent_action, opponent_command)
@@ -319,9 +390,16 @@ class MultiRaceEnv(RaceEnv):
         if self._s2r is not None:
             commands, perturb = self._s2r.command(commands, perturb)
         data, pair, positions = self._physics(prev, commands)
+        if a is not None:
+            data = self._hold(prev, data, a, pool["knob"][index], info["delay"])
         if self._s2r is not None:
             data = data.replace(
                 disabled_drones=data.disabled_drones | self._s2r.guard(data, perturb)
+            )
+        if a is not None:
+            data = data.replace(
+                disabled_drones=data.disabled_drones
+                | (rules.failed(data.sim_data) & ~prev.disabled_drones)
             )
         passed = data.n_gates_passed
         before = prev.n_gates_passed
@@ -350,6 +428,26 @@ class MultiRaceEnv(RaceEnv):
                     rule_metrics[f"opponent_{name}"] = jnp.where(
                         ~prev.disabled_drones[:, 1], value[:, 1], 0.0
                     )
+        if a is not None:
+            p = data.sim_data.plugins[rules.PLUGIN]
+            # A rule failure ends the episode and voids a gate crossed on the same step.
+            failed = rules.failed(data.sim_data) & ~prev.disabled_drones
+            passed = jnp.where(failed, before, passed)
+            data = data.replace(n_gates_passed=passed)
+            cost = (p.motor_cost_sum / jnp.maximum(p.motor_samples, 1))[:, 0]
+            motor_penalty = jnp.where(active, -knob["motor_penalty"] * cost, 0.0)
+            rule_metrics["motor_peak_fraction_sum"] = jnp.where(
+                active, p.peak_motor_fraction[:, 0], 0.0
+            )
+            for name, value in (
+                ("low_height_failure", p.height_failed),
+                ("tilt_failure", p.tilt_failed),
+                ("takeoff_failure", p.takeoff_failed),
+            ):
+                rule_metrics[name] = jnp.where(active, value[:, 0], 0.0)
+                rule_metrics[f"opponent_{name}"] = jnp.where(
+                    ~prev.disabled_drones[:, 1], value[:, 1], 0.0
+                )
         finished = (passed >= self.n_seq) & (before < self.n_seq)
         crashed = data.disabled_drones & ~(passed >= self.n_seq)
         timeout = data.steps >= self.cfg.max_episode_steps
@@ -408,6 +506,8 @@ class MultiRaceEnv(RaceEnv):
                 timed_out,
                 active,
                 opponent_active,
+                1.0 if knob is None else knob["time_scale"],
+                1.0 if knob is None else knob["collision_scale"],
             )
             # The 25 s race deadline is a terminal failure, not an artificial rollout cut.
             trunc = jnp.zeros_like(done)
@@ -437,7 +537,7 @@ class MultiRaceEnv(RaceEnv):
             perturb = self._s2r.update(
                 perturb, race_core.obs(data), jnp.zeros_like(done), perturb_key
             )
-        terminal, _ = self._features(data, joint, pool["solo"][index], perturb)
+        terminal, _ = self._features(data, joint, pool["solo"][index], perturb, a)
         outside = (
             jnp.any((positions < data.pos_limit_low) | (positions > data.pos_limit_high), axis=-1)
             & crash_event
@@ -465,6 +565,14 @@ class MultiRaceEnv(RaceEnv):
             outcome_done=done.astype(float),
             unresolved=unresolved.astype(float),
         )
+        if a is not None:
+            speed = jnp.linalg.norm(data.sim_data.states.vel[:, 0], axis=-1)
+            metrics.update(
+                aggressiveness_sum=active * a[:, 0],
+                opponent_aggressiveness_sum=active * a[:, 1],
+                speed_sum=active * jnp.where(data.disabled_drones[:, 0], 0.0, speed),
+                active_steps=active.astype(float),
+            )
         keep = 1 - info["episode_done"]
         episode = {k: v * keep for k, v in info["episode_metrics"].items()}
         episode["sum_reward"] += reward
@@ -485,7 +593,17 @@ class MultiRaceEnv(RaceEnv):
         )
         next_index = jnp.where(done, sampled, index)
         previous = jnp.where(done[:, None, None], 0.0, jnp.clip(joint, -1.0, 1.0))
-        obs, opponent_obs = self._features(reset, previous, pool["solo"][next_index], perturb)
+        if a is not None:
+            key, knob_key, redraw_key = jax.random.split(key, 3)
+            redraw = done | (
+                jax.random.uniform(redraw_key, (self.n_envs,)) < self.cfg.aggressiveness.redraw_prob
+            )
+            # Only the learner's knob changes within a race; opponents keep theirs.
+            fresh = self._sample_knobs(knob_key)
+            a = jnp.where(jnp.stack([redraw, done], axis=1), fresh, a)
+            reset = self._reset_rules(reset, done[:, None], a, pool["knob"][next_index])
+            delay = self._draw_delay(jax.random.fold_in(knob_key, 1), pool["late"][next_index])
+        obs, opponent_obs = self._features(reset, previous, pool["solo"][next_index], perturb, a)
         next_info = dict(
             info,
             rng=key,
@@ -503,6 +621,9 @@ class MultiRaceEnv(RaceEnv):
         )
         if perturb is not None:
             next_info["sim_to_real"] = perturb
+        if a is not None:
+            next_info["aggressiveness"] = a
+            next_info["delay"] = jnp.where(done, delay, info["delay"])
         return State(
             pipeline_state=reset,
             obs=obs,

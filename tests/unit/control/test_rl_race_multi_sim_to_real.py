@@ -189,10 +189,10 @@ def test_explicit_python_defaults_override_yaml(
     assert calls == [dict(unroll_length=32, batch_size=512)]
 
 
-def test_solo_defaults_unchanged_multi_defaults_mixed_and_old_records_nominal():
+def test_solo_and_multi_defaults_and_old_records_nominal():
     signature = inspect.signature(train)
     assert signature.parameters["sim_to_real"].default == "none"
-    assert signature.parameters["multi_sim_to_real"].default == "residual"
+    assert signature.parameters["multi_sim_to_real"].default == "none"
     assert signature.parameters["multi_sim_to_real_nominal_prob"].default is None
     record = asdict(EnvConfig())
     record.pop("sim_to_real")

@@ -194,7 +194,7 @@ class MultiRewardConfig:
         values = [v for k, v in vars(self).items() if k != "mode"]
         if not all(math.isfinite(v) and v >= 0 for v in values):
             raise ValueError("Multi reward coefficients must be finite and nonnegative")
-        if self.time <= self.ranking / 2:
+        if self.ranking and self.time <= self.ranking / 2:
             raise ValueError("Time cost must exceed the maximum stationary ranking reward")
         if min(self.collision_distance, self.proximity_speed_scale) <= 0:
             raise ValueError("Multi reward distance/speed scales must be positive")
@@ -280,6 +280,8 @@ def multi_compute(
     timeout: Array,
     active: Array,
     opponent_active: Array,
+    time_scale: Array | float = 1.0,
+    collision_scale: Array | float = 1.0,
 ) -> tuple[Array, dict[str, Array]]:
     """Reward only the learner's active trajectory; opponent failure alone pays nothing."""
     ordinary = active & ~event["crashed"]
@@ -293,7 +295,7 @@ def multi_compute(
     parts = dict(
         gate=cfg.gate * event["gates"],
         lap=cfg.lap * event["finished"],
-        time=-cfg.time * jnp.ones_like(progress),
+        time=-cfg.time * time_scale * jnp.ones_like(progress),
         ang_vel=-cfg.ang_vel * jnp.linalg.norm(ang_vel, axis=-1),
         progress=cfg.progress * progress,
         competition_progress=cfg.lead_bonus * event["gates"] * gate_first,
@@ -306,7 +308,7 @@ def multi_compute(
     parts = {k: jnp.where(ordinary, v, 0.0) for k, v in parts.items()}
     parts.update(
         crash=-cfg.crash * event["crashed"] * active,
-        inter_collision=-(cfg.inter_collision - cfg.crash)
+        inter_collision=-(cfg.inter_collision * collision_scale - cfg.crash)
         * pair_collision
         * event["crashed"]
         * active,

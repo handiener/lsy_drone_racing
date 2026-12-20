@@ -1,0 +1,32 @@
+# Legacy, see ../README.md. Boomer (agent 0) against a learning racer (agent 1); run with rl_race_multi_ippo.train.
+seed: 1
+start0: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+start1: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/x7c6k4uw_s1.pkl
+initial_std: 0.25
+iterations: 1000
+num_envs: 4096
+boomer:
+  ram: 200.0
+  chase: 10.0
+  strength: [0.0, 1.0]
+  hunt_after_s: 2.0
+  always: false
+  delay_s: [0.0, 4.0]
+  late_share: 0.5
+ppo:
+  discounting: 0.99
+  unroll_length: 64
+  num_minibatches: 4
+  num_updates: 4
+  policy_lr: 2.0e-4
+  value_lr: 3.0e-4
+  critic_only_iterations: 20
+  entropy_cost: 1.0e-3
+aggressiveness:
+  redraw_prob: 0.001
+  motor_penalty: [0.6, 0.0]
+reward:
+  collision: 80.0
+downwash: true
+eval_every: 50
+checkpoint_every: 100

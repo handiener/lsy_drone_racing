@@ -55,6 +55,7 @@ def load(path: str | Path, payload: Any = None) -> dict:
                 noise_scale=config["network"].get(
                     "noise_scale", config.get("settings", {}).get("noise_scale", 1.0)
                 ),
+                knob_frequencies=config["env"]["obs"].get("knob_frequencies"),
             ),
             env=dict(config["env"], action=action),
             freq=config["freq"],
@@ -64,11 +65,11 @@ def load(path: str | Path, payload: Any = None) -> dict:
         )
     if model.get("kind") != "mlp" or model.get("freq") != 50:
         raise ValueError("External MLP opponents must use 50 Hz attitude control")
-    if model["env"]["obs"] != dict(n_gates=2, n_obstacles=4):
-        raise ValueError("Single-racer opponents need the 49D two-gate/four-obstacle layout")
+    obs_cfg = ObsConfig(**model["env"]["obs"])
+    size = 49 + obs_cfg.knob_size
     stats, actor, _ = model["params"]
-    if np.shape(stats.mean) != (49,) or np.shape(stats.std) != (49,):
-        raise ValueError("Single-racer normalizer must have 49 observations")
+    if np.shape(stats.mean) != (size,) or np.shape(stats.std) != (size,):
+        raise ValueError(f"Single-racer normalizer must have {size} observations")
     if (
         not np.isfinite(np.asarray(stats.mean)).all()
         or not np.isfinite(np.asarray(stats.std)).all()
@@ -89,8 +90,8 @@ def load(path: str | Path, payload: Any = None) -> dict:
     }:
         raise ValueError("Unsupported MLP opponent network/distribution")
     layers = actor["params"]
-    names = sorted(layers, key=lambda name: int(name.split("_")[-1]))
-    widths = [49, *network["policy_layers"], 8]
+    names = layer_names(actor)
+    widths = [size, *network["policy_layers"], 8]
     if len(names) != len(widths) - 1:
         raise ValueError("MLP opponent layer metadata does not match weights")
     for i, name in enumerate(names):
@@ -105,18 +106,30 @@ def load(path: str | Path, payload: Any = None) -> dict:
     return model
 
 
+def layer_names(actor: Any) -> list[str]:
+    """Dense layers in order, without the FiLM layers of knob policies."""
+    names = [name for name in actor["params"] if name.startswith("hidden_")]
+    return sorted(names, key=lambda name: int(name.split("_")[-1]))
+
+
 def predict(
     model: dict, bank: dict, index: Any, features: Any, key: Any, deterministic: bool = True
 ) -> Any:
     """Batch inference with per-opponent weights and the original unclipped normalizer."""
     actor = jax.tree.map(lambda x: x[index], bank["actor"])
     x = (features - bank["mean"][index]) / bank["std"][index]
-    names = sorted(actor["params"], key=lambda name: int(name.split("_")[-1]))
+    names = layer_names(actor)
+    knob = x[..., 49:]
     activation = getattr(jax.nn, model["network"]["activation"])
     for i, name in enumerate(names):
         layer = actor["params"][name]
         x = jnp.einsum("bi,bij->bj", x, layer["kernel"]) + layer["bias"]
         if i < len(names) - 1:
+            if model["network"].get("film"):
+                film = actor["params"][f"film_{i}"]
+                scale = jnp.einsum("bi,bij->bj", knob, film["kernel"]) + film["bias"]
+                gamma, beta = jnp.split(scale, 2, axis=-1)
+                x = x * (1.0 + gamma) + beta
             x = activation(x)
     raw = x[..., :4]
     if not deterministic:
@@ -143,6 +156,10 @@ class RaceController(Controller):
         if not path.is_absolute():
             path = Path(__file__).resolve().parent / path
         model = load(path)
+        if model["network"].get("knob_frequencies") is not None:
+            raise ValueError(
+                "Run knob MLPs through rl_race_controller.py and their exported bundle"
+            )
         agent = config.env.kwargs[self.rank] if "kwargs" in config.env else config.env
         mode = config.env.get("control_mode", agent["control_mode"])
         frequency = int(config.env.get("freq", agent["freq"]))

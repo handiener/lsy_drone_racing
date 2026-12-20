@@ -39,7 +39,13 @@ class League:
         manifest: str | None = None,
         weights_dir: str | Path | None = None,
         fixed_fraction: float = 0.25,
+        mix: dict[str, float] | None = None,
     ):
+        """``mix`` maps opponent kinds (pd, solo, ippo, boomer, history) to their share of episodes.
+
+        Kinds without members are dropped and the rest rescaled, e.g. history before the first
+        snapshot. Without ``mix`` the fixed pool keeps ``fixed_fraction``.
+        """
         if capacity < 2 or not 0 <= solo_fraction <= 1 or exponent < 0:
             raise ValueError("Invalid league capacity/probabilities")
         if not 0 <= fixed_fraction <= 1:
@@ -51,6 +57,13 @@ class League:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.capacity, self.solo_fraction, self.exponent = capacity, solo_fraction, exponent
         self.fixed_fraction = fixed_fraction
+        mix = mix or (document or {}).get("mix")
+        if mix is not None and (
+            set(mix) - set(opponents.KINDS) or min(mix.values()) < 0 or not sum(mix.values())
+        ):
+            raise ValueError(f"League mix needs nonnegative shares of {opponents.KINDS}")
+        self.mix = mix
+        self.plans = {}
         self.entries, self.models, self.specs = [], [], []
         self.next_generation = 0
         self._sources = set()
@@ -84,7 +97,7 @@ class League:
         if weights_dir and not weights.is_dir():
             raise ValueError(f"league_weights directory does not exist: {weights}")
         if weights is not None and weights.is_dir():
-            for path in sorted(weights.rglob("*.pkl")):
+            for path in sorted([*weights.rglob("*.pd.json"), *weights.rglob("*.pkl")]):
                 if path.resolve() in self._sources:
                     continue
                 if not self.add(path, solo=None, fixed=True):
@@ -120,7 +133,7 @@ class League:
             source, self.network if strict else None, self.action if strict else None
         )
         if solo is None:
-            solo = payload["kind"] == "mlp" or payload["stage"] != "multi"
+            solo = payload["kind"] != "lstm" or payload["stage"] != "multi"
         key = opponents.signature(payload)
         signatures = [opponents.signature(model) for model in self.specs]
         if key not in signatures:
@@ -151,12 +164,29 @@ class League:
             target.parent.mkdir(parents=True, exist_ok=True)
             if not target.exists():
                 target.write_bytes(encoded)
+        boomer = payload["env"].get("ippo", {}).get("boomer")
         entry = dict(
             checkpoint=str(target),
             source_checkpoint=str(source),
             solo=bool(solo),
             fixed=bool(fixed),
             bank=bank,
+            kind=(
+                "history"
+                if not fixed
+                else "pd"
+                if payload["kind"] == "pd"
+                else "solo"
+                if solo
+                else "boomer"
+                if boomer is not None
+                else "ippo"
+            ),
+            knob=opponents.has_knob(payload),
+            # Boomers start as late as in their training: (share of races, shortest, longest delay).
+            late=[boomer["late_share"], *boomer["delay_s"]]
+            if boomer and "late_share" in boomer
+            else [0.0, 0.0, 0.0],
             stage=payload["stage"],
             steps=payload["steps"],
             network=payload["network"],
@@ -170,12 +200,13 @@ class League:
         )
         self.next_generation += 1
         self._sources.update([source, target.resolve()])
+        model = None if payload["kind"] == "pd" else checkpoint.inference_params(payload)
         if slot == len(self.entries):
             self.entries.append(entry)
-            self.models.append(checkpoint.inference_params(payload))
+            self.models.append(model)
         else:
             self.entries[slot] = entry
-            self.models[slot] = checkpoint.inference_params(payload)
+            self.models[slot] = model
         self._persist()
         return True
 
@@ -202,8 +233,17 @@ class League:
             solo_fraction=self.solo_fraction,
             exponent=self.exponent,
             fixed_fraction=self.fixed_fraction,
+            mix=self.mix,
             replacement="oldest inactive history slot; never replace fixed or active opponents",
         )
+
+    def prepare(self, track: Any) -> None:
+        """Plan the routes of PD opponents on this track, before the environment is compiled."""
+        self.plans = {
+            i: opponents.pd.prepare(spec["network"], track)
+            for i, spec in enumerate(self.specs)
+            if spec["kind"] == "pd"
+        }
 
     def packed(self) -> dict:
         """Pack stable-shape inference banks; each actor retains its own normalizer and scaling."""
@@ -211,6 +251,9 @@ class League:
         models = self.models + [self.models[0]] * (self.capacity - len(self.models))
         banks = []
         for i, spec in enumerate(self.specs):
+            if spec["kind"] == "pd":
+                banks.append(None)
+                continue
             dummy = checkpoint.inference_params(spec)
             selected = [m if entry["bank"] == i else dummy for entry, m in zip(slots, models)]
             banks.append(
@@ -228,12 +271,26 @@ class League:
             offset=jnp.asarray(offsets),
             fixed=jnp.asarray([e["fixed"] for e in slots]),
             solo=jnp.asarray([e["solo"] for e in slots]),
+            knob=jnp.asarray([e["knob"] for e in slots]),
+            late=jnp.asarray([e["late"] for e in slots], jnp.float32),
+            category=jnp.asarray([opponents.KINDS.index(e["kind"]) for e in slots], jnp.int32),
             count=jnp.array(len(self.entries), jnp.int32),
             ranks=self.ranks(),
         )
 
     def probabilities(self, pool: dict) -> Any:
-        """Split fixed/history mass only when a manual fixed pool is present."""
+        """Share of every slot: by kind with ``mix``, else fixed/history for a manual pool."""
+        if self.mix is not None:
+            valid = jnp.arange(self.capacity) < pool["count"]
+            total = jnp.zeros(self.capacity)
+            for i, kind in enumerate(opponents.KINDS):
+                member = valid & (pool["category"] == i)
+                weight = pool["ranks"] ** self.exponent if kind == "history" else 1.0
+                weight = jnp.where(member, weight, 0.0)
+                total += self.mix.get(kind, 0.0) * weight / jnp.maximum(weight.sum(), 1e-6)
+            # Only absent kinds so far (e.g. a pure history mix): race the starting policy.
+            total = jnp.where(total.sum() > 0, total, jnp.zeros(self.capacity).at[0].set(1.0))
+            return total / total.sum()
         if not any(e["fixed"] for e in self.entries[1:]):
             return probabilities(
                 pool["count"], self.capacity, self.solo_fraction, self.exponent, pool["ranks"]
@@ -248,13 +305,34 @@ class League:
         return fraction * fp + (1 - fraction) * hp
 
     def predict(
-        self, pool: dict, index: Any, obs: Any, carry: Any, key: Any, deterministic: bool = True
+        self,
+        pool: dict,
+        index: Any,
+        obs: Any,
+        carry: Any,
+        key: Any,
+        deterministic: bool = True,
+        a: Any = None,
+        data: Any = None,
     ) -> tuple:
-        """Return frozen memory, normalized actions, and each opponent's physical command."""
+        """Return frozen memory, normalized actions, and each opponent's physical command.
+
+        ``obs`` are the 57 league features, ``a`` the opponents' knobs (default 1, the fastest) and
+        ``data`` the simulator state that PD controllers track directly.
+        """
+        a = jnp.ones(obs.shape[0]) if a is None else a
+        pd_command = jnp.zeros((obs.shape[0], 4), jnp.float32)
         memory = jax.tree.map(jnp.zeros_like, carry)
         action = jnp.zeros((obs.shape[0], 4), jnp.float32)
         selected = pool["kind"][index]
         for i, spec in enumerate(self.specs):
+            if spec["kind"] == "pd":
+                local, values = opponents.pd.command(spec["network"], data, self.plans[i], carry, a)
+                memory = jax.tree.map(
+                    lambda x, y: jnp.where((selected == i)[:, None], y, x), memory, local
+                )
+                pd_command = jnp.where((selected == i)[:, None], values, pd_command)
+                continue
             local, values = opponents.predict_bank(
                 spec,
                 pool["banks"][i],
@@ -263,12 +341,16 @@ class League:
                 carry,
                 jax.random.fold_in(key, i) if i else key,
                 deterministic,
+                a,
             )
             memory = jax.tree.map(
-                lambda a, b: jnp.where((selected == i)[:, None], b, a), memory, local
+                lambda x, y: jnp.where((selected == i)[:, None], y, x), memory, local
             )
             action = jnp.where((selected == i)[:, None], values, action)
         command = action * pool["scale"][index] + pool["offset"][index]
+        is_pd = (pool["category"][index] == opponents.KINDS.index("pd"))[:, None]
+        command = jnp.where(is_pd, pd_command, command)
+        action = jnp.where(is_pd, (command - pool["offset"][index]) / pool["scale"][index], action)
         return memory, action, command
 
     def sample(self, key: Any, count: int) -> Any:

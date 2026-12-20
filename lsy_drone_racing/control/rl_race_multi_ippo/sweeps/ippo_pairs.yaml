@@ -1,0 +1,33 @@
+# 3 starting pairs x 2 discounts x 2 seeds = 12 runs; different pairs give different opponents.
+# 2,000 iterations/run: 524M transitions per agent, 32,000 updates, ~45 min on a free RTX 5090
+# (11 GiB; about twice the time if another job shares the GPU).
+name: ippo-pairs
+program: lsy_drone_racing/control/rl_race_multi_ippo/sweep.py
+method: grid
+run_cap: 12
+metric: {name: final/success, goal: maximize}
+command:
+  # A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead of the
+  # rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to the
+  # training process, so it never keeps running alone.
+  - ${env}
+  - bash
+  - -c
+  - 'pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi_ippo.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
+parameters:
+  config_file: {value: lsy_drone_racing/control/rl_race_multi_ippo/configs/full.yaml}
+  iterations: {value: 2000}
+  # The dictionary replaces the one in the YAML; unset fields keep the PPOConfig defaults.
+  ppo: {values: [{discounting: 0.995}, {discounting: 0.998}]}
+  seed: {values: [1, 2]}
+  experiment:
+    values:
+      - name: poxezooq_x7c6k4uw
+        start0: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+        start1: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/x7c6k4uw_s1.pkl
+      - name: eiuxelhb_zsn0nqce
+        start0: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/eiuxelhb_s1.pkl
+        start1: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/zsn0nqce_s1.pkl
+      - name: poxezooq_zsn0nqce
+        start0: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+        start1: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/zsn0nqce_s1.pkl

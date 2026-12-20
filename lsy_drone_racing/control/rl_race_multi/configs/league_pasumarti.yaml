@@ -1,0 +1,63 @@
+# Multi learner with the reward of Pasumarti et al. against the Pasumarti pool (IPPO agents of
+# rl_race_multi_ippo_pasumarti, solo LSTMs, PD). Same recipe as the league_knob sweep otherwise:
+# 512 sequences x 4 minibatches x 64 steps = 131,072 transitions per iteration, 2,000 iterations
+# (262M transitions), 16 updates each; about 45 min and 6 GiB on a free RTX 5090.
+# Gate 5 (+5 first), 50 for finishing first, crash and collision -2, no time or timeout cost.
+seed: 1
+start_stage: multi
+end_stage: multi
+start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+league_weights: lsy_drone_racing/control/rl_race_multi/league_pool_pasumarti/weights
+knob: append_film
+knob_frequencies: 3
+aggr_redraw_prob: 0.001
+hidden_size: 256
+policy_layers:
+- 512
+- 512
+value_layers:
+- 512
+- 512
+multi_sim_to_real: none
+multi_downwash: true
+num_envs: 2048
+batch_size: 512
+unroll_length: 64
+num_minibatches: 4
+num_updates_per_batch: 4
+learning_rate: 0.0003
+policy_lr_after_switch: 0.0001
+lr_decay_to: 0.3
+entropy_cost: 0.001
+critic_only_iterations: 20
+opponent_input_ramp_iterations: 0
+multi_initial_std: 0.25
+multi_steps: 262144000
+eval_every_steps: 262144000
+snapshot_interval: 100
+league_capacity: 64
+league_mix:
+  pd: 0.15
+  solo: 0.25
+  ippo: 0.25
+  history: 0.35
+final_eval_episodes: 16
+final_eval_batch_size: 16
+final_eval_opponents: fixed
+discounting: 0.995
+multi_reward_overrides:
+  gate: 5.0
+  lead_bonus: 5.0
+  lap: 0.0
+  win_bonus: 50.0
+  time: 0.0
+  timeout: 0.0
+  crash: 2.0
+  inter_collision: 2.0
+aggr_collision_scale:
+- 1.0
+- 1.0
+aggr_motor_penalty:
+- 0.4
+- 0.0

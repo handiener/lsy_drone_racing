@@ -66,6 +66,9 @@ def test_collision_penalty_is_once_and_never_double_counts_crash(pair: bool, exp
     event = dict(gates=jnp.array([0]), finished=jnp.array([False]), crashed=jnp.array([True]))
     result, _ = reward(event=event, pair_collision=jnp.array([pair]))
     assert result[0] == expected
+    # The knob scales the cost of a collision, never the one of an own crash.
+    scaled, _ = reward(event=event, pair_collision=jnp.array([pair]), collision_scale=3.0)
+    assert scaled[0] == (3 * expected if pair else expected)
     inactive, _ = reward(event=event, pair_collision=jnp.array([pair]), active=jnp.array([False]))
     assert inactive[0] == 0
 

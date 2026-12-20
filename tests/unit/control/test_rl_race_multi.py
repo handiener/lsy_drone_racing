@@ -716,11 +716,13 @@ def test_warm_resume_retains_global_progress_but_starts_new_rollouts(
         restored = kwargs["restore_params"]
         obs = jnp.ones((2, 57))
         carry = zeros((2,), 8)
-        _, before = nets.policy_network.apply(params[0], params[1], obs, carry)
+        # Solo starts with zero opponent weights; a Multi resume keeps the learned ones.
+        expected = scale_opponent_inputs(params, 0.0) if source_stage == "race" else params
+        _, before = nets.policy_network.apply(expected[0], expected[1], obs, carry)
         _, after = nets.policy_network.apply(restored[0], restored[1], obs, carry)
         np.testing.assert_array_equal(before[..., :4], after[..., :4])
         if initial_std is None:
-            for a, b in zip(jax.tree.leaves(params), jax.tree.leaves(restored), strict=True):
+            for a, b in zip(jax.tree.leaves(expected), jax.tree.leaves(restored), strict=True):
                 np.testing.assert_array_equal(a, b)
         else:
             np.testing.assert_allclose(

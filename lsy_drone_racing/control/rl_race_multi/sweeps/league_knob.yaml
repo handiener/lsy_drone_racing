@@ -1,0 +1,54 @@
+# Knob learner against pd + solo + ippo + history in plain simulation.
+# 2 motor penalties x 2 collision ranges x 2 starts x 2 seeds = 16 runs. 2,000 PPO iterations/run:
+# 262M transitions, 32,000 updates, ~45 min and 6 GiB on a free RTX 5090, ~200 MB of disk.
+name: league-knob
+program: lsy_drone_racing/control/rl_race_multi/sweep.py
+method: grid
+run_cap: 16
+metric: {name: final/completion_rate_vs_fixed, goal: maximize}
+command:
+  # A failed run (OOM, crash) stops this agent, so a broken GPU loses one run instead of the
+  # rest of the grid; restart the agent there. The trap passes a W&B stop or Ctrl-C on to the
+  # training process, so it never keeps running alone.
+  - ${env}
+  - bash
+  - -c
+  - 'pixi run -e gpu python -m lsy_drone_racing.control.rl_race_multi.sweep & trap "kill -TERM $!; wait $!; exit 143" TERM INT; wait $! || kill -TERM $PPID'
+parameters:
+  config_file: {value: lsy_drone_racing/control/rl_race_multi/configs/full.yaml}
+  # Cost at [a = 0, a = 1]. The collision range multiplies inter_collision.
+  aggr_motor_penalty: {values: [[0.4, 0.0], [0.6, 0.0]]}
+  aggr_collision_scale: {values: [[1.5, 1.0], [2.5, 1.0]]}
+  seed: {values: [1, 2]}
+  experiment:
+    values:
+      - name: poxezooq
+        start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+        solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/poxezooq_s1.pkl
+      - name: x7c6k4uw
+        start_params: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/x7c6k4uw_s1.pkl
+        solo_checkpoint: lsy_drone_racing/control/rl_race_multi/league_pool/weights/lstm/solo/x7c6k4uw_s1.pkl
+  # A crash costs as much as a collision at a = 1, so crashing never becomes the cheap way out.
+  multi_reward_overrides: {value: {crash: 80.0, inter_collision: 80.0}}
+  discounting: {value: 0.995}
+  league_mix: {value: {pd: 0.15, solo: 0.25, ippo: 0.25, history: 0.35}}
+  league_weights: {value: lsy_drone_racing/control/rl_race_multi/league_pool/weights}
+  snapshot_interval: {value: 100}
+  start_stage: {value: multi}
+  end_stage: {value: multi}
+  knob: {value: append_film}
+  knob_frequencies: {value: 3}
+  aggr_redraw_prob: {value: 0.001}
+  multi_downwash: {value: true}
+  num_envs: {value: 2048}
+  batch_size: {value: 512}
+  unroll_length: {value: 64}
+  learning_rate: {value: 0.0003}
+  policy_lr_after_switch: {value: 0.0001}
+  lr_decay_to: {value: 0.3}
+  entropy_cost: {value: 0.001}
+  critic_only_iterations: {value: 20}
+  multi_steps: {value: 262144000}
+  eval_every_steps: {value: 262144000}
+  final_eval_opponents: {value: fixed}
+  upload_checkpoint: {value: false}

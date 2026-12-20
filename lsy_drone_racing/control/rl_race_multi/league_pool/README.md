@@ -1,7 +1,7 @@
 # Frozen opponent league pool
 
 Drop trusted local opponents into the matching category under `weights/`, or set
-`--league_weights=OTHER_FOLDER`. All `*.pkl` files are scanned recursively, once
+`--league_weights=OTHER_FOLDER`. All `*.pkl` and `*.pd.json` files are scanned recursively, once
 when a fresh Multi stage starts. Existing files directly under `weights/` also work.
 No import/conversion command, training job or sim-to-real wrapper is needed.
 
@@ -9,11 +9,15 @@ No import/conversion command, training job or sim-to-real wrapper is needed.
   names. One file contains the architecture, normalizer and action mapping. LSTM widths and
   MLP head sizes may differ from the learner. Solo checkpoints receive zero opponent features;
   Multi checkpoints receive the other drone's features.
+* **PD controllers:** a `*.pd.json` with `route` (`racing`, `high` or `low`), `lap_time` (seconds for
+  the 23 passes at a = 0 and a = 1) and the gains `kp`, `kd`, `ki`. The three files in `weights/pd`
+  fly the course in 100 s (a = 0) to about 32–36 s (a = 1).
+* **IPPO agents:** v3 checkpoints in `lstm/ippo/`, written by `rl_race_multi_ippo.export`.
 * **Existing `rl_race` MLP weights:** copy a pickle and its original stage config as a
   same-stem pair, e.g. `H1.pkl` + `H1.json`. Rename the original `race_config.json` (or
   `anneal_config.json` for those weights) to `H1.json`; do not construct new metadata by hand.
   The old pickle has no architecture/action metadata. Each MLP uses its original 49 ego
-  features, normalizer and physical action limits, including differing tilt limits.
+  features (plus its knob and FiLM layers, if trained with one), normalizer and physical action limits, including differing tilt limits.
 
 The learner remains an LSTM. MLP weights are frozen opponents, not learner resume weights.
 Supported external MLPs use the existing two-gate/four-obstacle 49D layout, tanh-normal actor,
@@ -40,18 +44,22 @@ cost; an empty directory preserves the original single-architecture path.
 ```text
 league_pool/
   __init__.py  # Model contracts, LSTM inference and dispatch
-  brax_mlp.py  # Brax 49D MLP loading, inference and simulator controller
+  brax_mlp.py  # Brax 49D/knob MLP loading, inference and simulator controller
+  pd.py        # Analytic knob opponents: route planning and tracking
   weights/
+    pd/        # *.pd.json, tracked in Git
     mlp/       # Brax MLP .pkl + same-stem .json in this directory
     lstm/
       solo/    # LSTM stage=pretrain or race; .pkl is self-contained
       multi/   # LSTM stage=multi; .pkl is self-contained
+      ippo/    # Exported IPPO agents (also stage=multi)
 ```
 
 These directories organize models for people. Model kind, architecture and solo/Multi
 behavior are still read from metadata; moving a file does not rewrite its stage.
 Sampling shares apply to individual models, not categories: splitting directories
-does not give a category an extra share. Keep each legacy MLP's JSON next to its pickle.
+does not give a category an extra share. `--league_mix` instead sets shares per kind: `pd`, `solo`
+(MLP and solo LSTM), `ippo` (every other manual LSTM with stage multi), `boomer` (legacy, no members) and `history` (own snapshots). Keep each legacy MLP's JSON next to its pickle.
 
 `../league.py` manages sampling and snapshots; the environment wrapper calls the
 adapters here. Production code never imports the old `control/rl_race` package.

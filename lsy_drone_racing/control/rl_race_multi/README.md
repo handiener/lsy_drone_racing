@@ -115,14 +115,15 @@ TOML's controller entries, so sharing this file does not change policy selection
 during training. The original `multi_level2.toml` remains the old default course
 for generic environment examples/tests.
 
-Multi training and evaluation enable [Crazyflow downwash](https://learnsyslab.github.io/crazyflow/examples/plugins/#downwash)
-with first-principles dynamics. Pass `--multi_downwash=False` for an evaluation
-of the same checkpoint without aerodynamic interaction between drones.
+Multi runs in plain simulation by default. `--multi_sim_to_real=residual` adds the learned plant
+together with shrunk gates and boundaries and a floor rule. `--multi_downwash=True` enables
+[Crazyflow downwash](https://learnsyslab.github.io/crazyflow/examples/plugins/#downwash)
+between the drones (default off; a saved run is evaluated with its own setting).
 
-## Aggressiveness knob (solo)
+## Aggressiveness knob
 
-The `rl_race` knob also exists for the solo LSTM stages (pretrain/race, opponent input zero,
-`sim_to_real=none`; Multi, league and residual fine-tuning do not accept knob policies yet).
+The `rl_race` knob also exists for all three LSTM stages (`sim_to_real=none` and
+`multi_sim_to_real=none`; residual fine-tuning does not accept knob policies yet).
 Each episode draws `a` in [0, 1]; a = 0 is the most conservative, a = 1 the fastest.
 `a` sets the tilt limit (crash beyond it, checked at 500 Hz), the motor penalty, the time
 cost and the pretrain progress cap, all linear in `a` (`--aggr_*`, defaults as in `rl_race`:
@@ -169,6 +170,26 @@ Result (W&B `9k81bcvx`, 53 of 60 runs finished):
 
 Use `append_film` with the default range and redraw 0.0005–0.002.
 
+### Knob and opponent mix in Multi
+
+With `--knob`, both drones of a race have their own `a`: the learner's is drawn as in the solo
+stages, the opponent's uniformly from `--aggr_opponent_range` (default 0 to 1) and fixed for the
+race. Every opponent reads it in its own way: knob LSTMs and MLPs through their own encoding, PD
+controllers as cruise speed. Policies without a knob ignore it. The environment checks each drone's
+tilt limit at 500 Hz in plain simulation. Unlike the solo stages it also requires takeoff within 1 s
+and at least 10 cm of height afterwards, so waiting on the ground is no way to avoid collisions.
+
+`--aggr_collision_scale='[1.5, 1]'` multiplies the cost of a collision with the knob: careful drones avoid
+contact more than fast ones (default `[1, 1]`: the same cost for all). Keep the crash cost close to it:
+if a crash is much cheaper than a collision, careful drones crash on purpose.
+
+`--league_mix='{"pd":0.15,"solo":0.25,"ippo":0.25,"history":0.35}'` sets the share of races per
+opponent kind (pool members of a kind are drawn uniformly, snapshots by rank). Kinds without members
+leave their share to the others. `final_evaluation.json` reports every learner level against every
+kind in `per_kind`. See [league_pool](league_pool/README.md) for the kinds and
+[rl_race_multi_ippo](../rl_race_multi_ippo/README.md) for training IPPO opponents. The `boomer` kind is legacy (see
+[rl_race_boomer](../rl_race_multi_ippo/rl_race_boomer/README.md)); the pool holds no boomers.
+
 ## Multi rewards
 
 Select `--multi_reward=competitive_sparse` or `--multi_reward=safe_progress`.
@@ -199,12 +220,14 @@ std remains learnable. Use `--multi_initial_std=None` to inherit the saved std,
 or a larger value to increase initial exploration. Solo stages and frozen
 opponents are unaffected.
 
-The actor and critic receive
-normalized opponent features multiplied by a gain that increases linearly from
-0 to 1 over `--opponent_input_ramp_iterations=512` actor PPO iterations, after
-critic-only warmup. Set 0 for immediate full input. Rollout and PPO loss use the
-same gain; checkpoints, evaluation, exports and frozen opponents retain it.
-Multi resume continues the saved ramp and speed; legacy Multi starts at gain 1.
+Solo never trains the opponent input weights, so they hold random values. With
+the default `--opponent_input_ramp_iterations=0` Multi starts them at zero: the
+policy first flies like Solo and learns to use the opponent. A positive value
+keeps the random weights and multiplies the normalized opponent features by a
+gain that rises linearly from 0 to 1 over that many actor PPO iterations, after
+critic-only warmup. Rollout and PPO loss use the same gain; checkpoints,
+evaluation, exports and frozen opponents retain it. Multi resume continues the
+saved weights, ramp and speed; legacy Multi starts at gain 1.
 The reward sweep compares 128/512/1536 iterations. New profiles retain at least
 `fixed_opponent_fraction` against the original Solo when no manual pool exists.
 Use `--multi_reward=legacy` for the archived rewards and first-event training.
@@ -395,6 +418,12 @@ tmux new -s multi-night 'pixi run -e gpu python -m lsy_drone_racing.control.rl_r
 ```
 
 Use the same sweep ID on every machine; agents stop after the shared 18-trial budget.
+
+[sweeps/league_knob.yaml](sweeps/league_knob.yaml) trains the aggressiveness knob against the mixed
+league (PD, solo, IPPO and own history) in plain simulation: 16 runs over the knob's motor and
+collision costs, two starting policies and two seeds. Create and join it in the same way.
+[sweeps/league_boomer.yaml](sweeps/league_boomer.yaml) (legacy) compared opponent mixes with a few
+boomers and more PD opponents: 18 runs over three mixes, two starting policies and three seeds.
 
 ## Evaluation and official simulation
 

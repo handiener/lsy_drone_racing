@@ -2,6 +2,8 @@
 
 Knob policies are evaluated separately at every level in ``levels`` with the same seeds; the
 top-level numbers then belong to the most aggressive level and ``per_level`` holds all levels.
+Multi reports add ``per_kind``: results against each kind of opponent (pd, solo, ippo, history),
+whose own knobs are drawn uniformly from ``opponent_range``.
 """
 
 import hashlib
@@ -37,6 +39,25 @@ def ranking_score(
         if success_rate >= minimum_success and lap_time is not None
         else 100 + 100 * max(minimum_success - success_rate, 0.0)
     )
+
+
+def race_summary(rows: list[dict]) -> dict:
+    """Completion, time, failures and, for races, the outcome rates of a group of episodes."""
+    times = [r["lap_time"] for r in rows if r["success"] > 0]
+    speed, steps = (
+        ("speed_sum", "active_steps") if "win" in rows[0] else ("a0_speed_sum", "a0_steps")
+    )
+    summary = dict(
+        success_rate=float(np.mean([r["success"] for r in rows])),
+        mean_success_time=float(np.mean(times)) if times else None,
+        crash_rate=float(np.mean([r["crashed"] for r in rows])),
+        tilt_failure_rate=float(np.mean([r["tilt_failure"] for r in rows])),
+        mean_speed=float(sum(r[speed] for r in rows) / sum(r[steps] for r in rows)),
+    )
+    if "win" in rows[0]:
+        for key in ("win", "loss", "draw", "collision", "opponent_finished", "opponent_crashed"):
+            summary[f"{key}_rate"] = float(np.mean([r[key] for r in rows]))
+    return summary
 
 
 def config_from_record(record: dict) -> EnvConfig:
@@ -82,6 +103,7 @@ def evaluate(
     multi_downwash: bool | None = None,
     track_config: str | None = None,
     levels: tuple[float, ...] = (0.0, 0.5, 1.0),
+    opponent_range: tuple[float, float] | None = None,
 ) -> dict:
     """Evaluate a selected checkpoint with its saved profile or an explicit override."""
     if min(episodes, batch_size) < 1 or not seeds:
@@ -145,11 +167,19 @@ def evaluate(
             cfg
             if level is None
             else replace(
-                cfg, aggressiveness=replace(knob_cfg, eval_levels=(level,), redraw_prob=0.0)
+                cfg,
+                aggressiveness=replace(
+                    knob_cfg,
+                    eval_levels=(level,),
+                    redraw_prob=0.0,
+                    opponent_range=tuple(opponent_range or knob_cfg.opponent_range),
+                ),
             )
         )
         env = (
-            MultiRaceEnv(count, cfg, pool, nets, track_path, device, 1, True, full_race=official)
+            MultiRaceEnv(
+                count, level_cfg, pool, nets, track_path, device, 1, True, full_race=official
+            )
             if pool
             else RaceEnv(count, level_cfg, track_path, device, 1)
         )
@@ -181,6 +211,7 @@ def evaluate(
                                     )
                                     if pool
                                     else True,
+                                    opponent_kind=pool.entries[opponent]["kind"] if pool else None,
                                     opponent_solo=bool(pool.entries[opponent]["solo"])
                                     if pool
                                     else True,
@@ -196,17 +227,7 @@ def evaluate(
     per_level = {}
     if knob_cfg is not None:
         for level in level_list:
-            group = [r for r in rows if r["level"] == level]
-            times = [r["lap_time"] for r in group if r["success"] > 0]
-            per_level[str(level)] = dict(
-                success_rate=float(np.mean([r["success"] for r in group])),
-                mean_success_time=float(np.mean(times)) if times else None,
-                crash_rate=float(np.mean([r["crashed"] for r in group])),
-                tilt_failure_rate=float(np.mean([r["tilt_failure"] for r in group])),
-                mean_speed=float(
-                    sum(r["a0_speed_sum"] for r in group) / sum(r["a0_steps"] for r in group)
-                ),
-            )
+            per_level[str(level)] = race_summary([r for r in rows if r["level"] == level])
         rows_top = [r for r in rows if r["level"] == max(level_list)]
     else:
         rows_top = rows
@@ -236,6 +257,16 @@ def evaluate(
     )
     if per_level:
         report.update(levels=level_list, per_level=per_level)
+        if pool:
+            report["per_kind"] = {
+                kind: {
+                    str(level): race_summary(
+                        [r for r in rows if r["opponent_kind"] == kind and r["level"] == level]
+                    )
+                    for level in level_list
+                }
+                for kind in sorted({r["opponent_kind"] for r in rows})
+            }
     report["leaderboard_score"] = ranking_score(rate, report["mean_success_time"])
     report["balanced_score"] = ranking_score(rate, report["mean_success_time"], 0.8)
     if pool:
