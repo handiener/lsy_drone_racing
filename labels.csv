@@ -91,3 +91,19 @@ deploy_20261201T131551.096832Z,fixed_gain,models/fixed_gain_ekfkemag,0.8,real_tr
 deploy_20261201T132340.488835Z,fixed_gain,models/fixed_gain_ekfkemag,0.8,real_track_fixed_gain.toml
 deploy_20261201T132557.563193Z,fixed_gain,models/fixed_gain_ekfkemag,0.8,real_track_fixed_gain.toml
 deploy_20261201T132920.751029Z,fixed_gain,models/fixed_gain_ekfkemag,0.8,real_track_fixed_gain.toml
+deploy_20261220T094341,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a0of3.toml; aggressiveness=0; battery GE (individual pack ID not recorded)
+deploy_20261220T094502,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
+deploy_20261220T094634,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a2of3.toml; aggressiveness=0.666667; battery GE (individual pack ID not recorded)
+deploy_20261220T095721,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a3of3.toml; aggressiveness=1; battery GE (individual pack ID not recorded)
+deploy_20261220T100309,rl_race,models/cont_r20_s2_3B,0.72,deploy_cont_r20_s2_3B_a0of3.toml; aggressiveness=0; battery GE (individual pack ID not recorded)
+deploy_20261220T100418,rl_race,models/cont_r20_s2_3B,0.72,deploy_cont_r20_s2_3B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
+deploy_20261220T100540,rl_race,models/cont_r20_s2_3B,0.72,deploy_cont_r20_s2_3B_a2of3.toml; aggressiveness=0.666667; battery GE (individual pack ID not recorded); TimeoutError: Timeout while fetching initial positions for tracked objects.  TF data is missing for ['cf2']. Is ros2 publishing tf poses?
+deploy_20261220T100710,rl_race,models/cont_r20_s2_3B,0.72,deploy_cont_r20_s2_3B_a2of3.toml; aggressiveness=0.666667; battery GE (individual pack ID not recorded)
+deploy_20261220T100912,rl_race,models/cont_r20_s1_3B,0.72,deploy_cont_r20_s1_3B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
+deploy_20261220T101037,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
+deploy_20261220T101228_a0-5,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.5; battery GE (individual pack ID not recorded); run name: a0.5
+deploy_20261220T101354_a0point7,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.7; battery GE (individual pack ID not recorded); run name: a0point7
+deploy_20261220T101616_a0point6,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.6; battery GE (individual pack ID not recorded); run name: a0point6
+deploy_20261220T103654,rl_race,models/pas2_2B,0.72,deploy_pas2_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
+deploy_20261220T104435,rl_race,models/pas2_2B,0.72,deploy_pas2_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
+deploy_20261220T104543,rl_race,models/pas2_2B,0.72,deploy_pas2_2B_a2of3.toml; aggressiveness=0.666667; battery GE (individual pack ID not recorded)
