@@ -107,3 +107,13 @@ deploy_20261220T101616_a0point6,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r
 deploy_20261220T103654,rl_race,models/pas2_2B,0.72,deploy_pas2_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
 deploy_20261220T104435,rl_race,models/pas2_2B,0.72,deploy_pas2_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded)
 deploy_20261220T104543,rl_race,models/pas2_2B,0.72,deploy_pas2_2B_a2of3.toml; aggressiveness=0.666667; battery GE (individual pack ID not recorded)
+deploy_20261220T110246,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.333333; battery GE (individual pack ID not recorded); initial mocap yaw=1.26 deg
+deploy_20261220T110402_a0point5,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.5; battery GE (individual pack ID not recorded); initial mocap yaw=-6.89 deg; run name: a0point5
+deploy_20261220T110504_a0point55,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.55; battery GE (individual pack ID not recorded); initial mocap yaw=-1.45 deg; run name: a0point55
+deploy_20261220T110623_a0point6,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.6; battery GE (individual pack ID not recorded); initial mocap yaw=5.70 deg; run name: a0point6
+deploy_20261220T110739_a0point65,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.65; battery GE (individual pack ID not recorded); initial mocap yaw=-2.42 deg; run name: a0point65
+deploy_20261220T110919_a0point65,rl_race,models/cont_r20_s2_2B,0.72,deploy_cont_r20_s2_2B_a1of3.toml; aggressiveness=0.65; battery GE (individual pack ID not recorded); initial mocap yaw=-6.90 deg; run name: a0point65
+deploy_20261220T111024_a0point65,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a1of3.toml; aggressiveness=0.5; battery GE (individual pack ID not recorded); interrupted before reset/first pose; no flight; initial heading unavailable; run name: a0point65
+deploy_20261220T111038_a0point5,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a1of3.toml; aggressiveness=0.5; battery GE (individual pack ID not recorded); initial mocap yaw=1.85 deg; run name: a0point5
+deploy_20261220T111149_a0point5,rl_race,models/cont_r20_s1_2B,0.72,deploy_cont_r20_s1_2B_a1of3.toml; aggressiveness=0.5; battery GE (individual pack ID not recorded); initial mocap yaw=0.88 deg; run name: a0point5
+deploy_20261220T111622,step_controller,,0.72,step_test.toml; scripted pitch attitude-step test; battery GE (individual pack ID not recorded); TimeoutError before reset/first pose: TF data missing for cf2; no flight; initial heading unavailable

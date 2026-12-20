@@ -1,0 +1,3 @@
+{"kind": "exception", "monotonic_ns": 162119386676993, "type": "KeyboardInterrupt", "message": ""}
+{"kind": "cleanup_start", "monotonic_ns": 162119386708221}
+{"kind": "cleanup_end", "monotonic_ns": 162119386713808}
